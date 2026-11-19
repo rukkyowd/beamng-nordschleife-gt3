@@ -1,0 +1,85 @@
+{
+  "frontFromOriginM": 1.876114791,
+  "referenceOriginToRearAxleM": 1.8939376454999999,
+  "kind": "physical_axle_static_calibration",
+  "vehicleModel": "scintilla",
+  "vehicleConfig": "sro_gt3_sequential",
+  "wheelbaseM": 2.6596438004999996,
+  "frontReferenceToRearAxleM": 3.7700524365,
+  "points": [
+    {
+      "input": -1,
+      "wheelAngleRad": 0.5586995227234816,
+      "repeatSpanRad": 0.0,
+      "samples": 1
+    },
+    {
+      "input": -0.75,
+      "wheelAngleRad": 0.4173834128780907,
+      "repeatSpanRad": 0.014870776253629425,
+      "samples": 2
+    },
+    {
+      "input": -0.5,
+      "wheelAngleRad": 0.27326076489762857,
+      "repeatSpanRad": 0.010683837893370352,
+      "samples": 2
+    },
+    {
+      "input": -0.25,
+      "wheelAngleRad": 0.1334400219337164,
+      "repeatSpanRad": 0.01047588735958313,
+      "samples": 2
+    },
+    {
+      "input": -0.1,
+      "wheelAngleRad": 0.05281789981839735,
+      "repeatSpanRad": 0.012560119588759744,
+      "samples": 2
+    },
+    {
+      "input": 0,
+      "wheelAngleRad": 0.0,
+      "repeatSpanRad": 0.012223755233072774,
+      "samples": 2
+    },
+    {
+      "input": 0.1,
+      "wheelAngleRad": -0.05462735566339983,
+      "repeatSpanRad": 0.005815937478556257,
+      "samples": 2
+    },
+    {
+      "input": 0.25,
+      "wheelAngleRad": -0.13431266331968078,
+      "repeatSpanRad": 0.005575493118448155,
+      "samples": 2
+    },
+    {
+      "input": 0.5,
+      "wheelAngleRad": -0.26960373175533586,
+      "repeatSpanRad": 0.004711933045474792,
+      "samples": 2
+    },
+    {
+      "input": 0.75,
+      "wheelAngleRad": -0.41790154916579075,
+      "repeatSpanRad": 0.018995365853333,
+      "samples": 2
+    },
+    {
+      "input": 1,
+      "wheelAngleRad": -0.5550536359019108,
+      "repeatSpanRad": 0.0,
+      "samples": 1
+    }
+  ],
+  "source": "steering_20261110T181558Z.json",
+  "sourceSha256": "2cdaa8ef6e977b447203521285da00675c432e4a1d9d7b85b722ca7b8ed0dbb8",
+  "referenceSha256": "7e13566c1d32a808691b888b2a0f32eb42302b645f6db1f08ea1d0cee0a5ed70",
+  "runtimeEnabled": false,
+  "limitations": [
+    "Static axle steering includes loaded toe/compliance and measured hysteresis.",
+    "Dynamic tyre slip and steering response still require live validation."
+  ]
+}

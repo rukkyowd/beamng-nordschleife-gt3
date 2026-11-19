@@ -1,0 +1,45 @@
+{
+  "0-100 km/h":3.7,
+  "0-100 mph":7,
+  "0-200 km/h":10.3,
+  "0-60 mph":3.6,
+  "100-0 km/h":23.1,
+  "100-200 km/h":6.6,
+  "60-0 mph":70.6,
+  "60-100 mph":3.4,
+  "BoundingBox":[
+    [
+      -0.816,
+      -1.876,
+      -0.1469
+    ],
+    [
+      1.416,
+      2.833957358,
+      1.056724874
+    ]
+  ],
+  "Braking G":1.704,
+  "Config Type":"Custom",
+  "Configuration":"GT3 - Balanced (Sequential)",
+  "Description":"The factory-made racing car entered by Civetta in the 2021 season of the Selecta GT3 championship, setup for a balanced experience on medium speed tracks.",
+  "Drivetrain":"RWD",
+  "Fuel Type":"Gasoline",
+  "Induction Type":"NA",
+  "Population":0,
+  "Off-Road Score":19,
+  "Power":454,
+  "PowerPeakRPM":"7000 - 8300",
+  "Propulsion":"ICE",
+  "Top Speed":79.97255272,
+  "Torque":460,
+  "TorquePeakRPM":"5350 - 7150",
+  "Transmission":"Sequential",
+  "Value":700000,
+  "Weight":1320,
+  "Weight/Power":2.907488987,
+  "Years":{
+    "max":2021,
+    "min":2021
+  }
+}

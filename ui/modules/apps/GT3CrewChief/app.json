@@ -1,0 +1,18 @@
+{
+  "name": "GT3 Crew Chief",
+  "author": "Scintilla GT3 Races",
+  "version": "0.3.0",
+  "description": "Priority-driven race-engineer radio. Flags, laps, position, gaps, driver aids, fuel, reliability and single-class traffic calls, played through the engine intercom channel, with a 'clear, no coaching' mute. No safety car, no multi-class, no pit window.",
+  "directive": "gt3CrewChief",
+  "domElement": "<gt3-crew-chief></gt3-crew-chief>",
+  "css": {
+    "width": "240px",
+    "height": "60px",
+    "bottom": "272px",
+    "left": "20px"
+  },
+  "preserveAspectRatio": false,
+  "types": [
+    "ui.apps.categories.racing"
+  ]
+}

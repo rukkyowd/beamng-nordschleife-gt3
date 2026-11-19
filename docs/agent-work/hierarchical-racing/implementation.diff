@@ -1,0 +1,2019 @@
+--- baseline/lua/vehicle/controller/gt3RacePilot.lua
++++ current/lua/vehicle/controller/gt3RacePilot.lua
+@@ -1,293 +1,255 @@
+--- Runs before vehicleController (order 500), after native AI/input/electrics.
+--- Approach 1: Supercharged Native Racing AI.
+--- Leaves pedal & steering input authority 100% with BeamNG's native C++ AI driver
+--- while injecting hyper-aggressive racing parameters, unfreezing grid staging on green,
+--- and broadcasting live telemetry to GT3 Race Control.
++-- Custom vehicle-local control; pedals at order 500, steering next graphics tick.
+ local M={type='auxiliary',defaultOrder=450}
+-local planner=require('gt3/racePlanner')
++local base=require('gt3/racePlanner')
++local trajectory=require('gt3/raceTrajectory')
+ local calibration=require('gt3/raceProfiles')
++local finite,clamp=calibration.finite,base.clamp
++local SOURCE='gt3RacePilot'
++local channels={'steering','throttle','brake','parkingbrake'}
+ local state={active=false,phase='inactive',reason='inactive',throttle=0,brake=0,steering=0}
+-local track,p,saved,previousIndex,traffic,trafficAge,reportAge
++local track,p,memory,previousIndex,traffic,trafficAge,reportAge,saved,owned,opponentIndices,dryMass
+ local MODEL='levels/gheo_nordschleife_2026/scenarios/gt3_ai_model.json'
+-local finite=calibration.finite
+-local clamp=planner.clamp
+-
++local function copy(t) local r={};for k,v in pairs(t or {}) do r[k]=v end;return r end
++local function vector(v) return {x=v.x,y=v.y,z=v.z} end
++local function valid(v) return type(v)=='table' and finite(v.x) and finite(v.y) and finite(v.z) end
++-- Native AI filter bypasses user steering assists; its normal rate smoothing remains.
++local function event(k,v) input.event(k,v,k=='steering' and 'FILTER_AI' or (FILTER_DIRECT or 0),nil,nil,nil,SOURCE) end
+ local function player()
+   if state.humanVehicleId and obj:getID()==state.humanVehicleId then return true end
+-  -- Opponents remain autonomous while spectated unless user disables AI to drive manually
+-  if state.allowSpectating and (ai and ai.mode~='disabled') then return false end
++  if state.allowSpectating and ai and ai.mode~='disabled' and ai.mode~='stop' then return false end
+   return playerInfo and (playerInfo.anyPlayerSeated or playerInfo.firstPlayerSeated)
+ end
+-
+ local function report()
+   if obj and obj.queueGameEngineLua and serialize then
+     obj:queueGameEngineLua('if extensions.gt3RaceControl then extensions.gt3RaceControl.receiveTelemetry('..obj:getID()..','..serialize(state)..') end')
+   end
+ end
+-
+-local function applySuperchargedAI(frictionMult, aggressionVal)
+-  if not ai then return end
+-  local f = frictionMult or 1.05
+-  local a = aggressionVal or 1.0
+-  ai.setRacing(true)
+-  ai.setAggression(a)
+-  ai.setSpeedMode('off')
+-  ai.setSpeedProfileMode('Back')
+-  ai.setTractionModel(2)
+-  ai.setAvoidCars('on')
+-  ai.setParameters({
+-    staticFrictionCoefMult = f,
+-    turnForceCoef = 2.0,
+-    lookAheadKv = 0.85,
+-    minStTargetDist = 5.0,
+-    understeerThrottleControl = 'on',
+-    oversteerThrottleControl = 'on',
+-    throttleTcs = 'on',
+-    abBrakeControl = 'off',
+-    underSteerBrakeControl = 'off',
+-    throttleKp = 0.8,
+-    targetSpeedSmootherRate = 15,
+-    springForceIntegratorDispLim = 0.10,
+-    awarenessForceCoef = 0.35
+-  })
+-end
+-
++local function permitted(k)
++  local t=input.allowedInputSources and input.allowedInputSources[k]
++  if not t or t[SOURCE]~=true then return false end
++  for name,v in pairs(t) do if name~=SOURCE and v then return false end end
++  return true
++end
+ function M.release(reason)
+   local e=electrics and electrics.values
+-  if e then
+-    e.throttleOverride=nil
+-    e.brakeOverride=nil
+-    e.steeringOverride=nil
+-    if e.parkingbrake==1 then e.parkingbrake=0 end
+-  end
+-  if input and input.setAllowedInputSource then
+-    input.setAllowedInputSource("steering",nil)
+-    input.setAllowedInputSource("parkingbrake",nil)
+-  end
+-  if controller and controller.setFreeze then
+-    controller.setFreeze(0)
+-  elseif controller and controller.mainController and controller.mainController.setFreeze then
+-    controller.mainController.setFreeze(0)
+-  end
+-  if saved and ai then
+-    ai.setParameters(saved.parameters);ai.setAggression(saved.aggression)
+-    ai.setSpeedMode(saved.speedMode);ai.setAvoidCars(saved.avoidCars)
+-  end
+-  saved=nil;state.active=false;state.phase='inactive';state.reason=reason or 'released'
++  if owned and e then for k,v in pairs(owned) do if e[k]==v then e[k]=nil end end end
++  if saved and input and input.setAllowedInputSource then
++    for _,k in ipairs(channels) do
++      if permitted(k) then
++        local s=input.state and input.state[k]
++        if not s or s.source==SOURCE then event(k,0) end
++        input.setAllowedInputSource(k,nil)
++        for name,enabled in pairs(saved.sources[k] or {}) do input.setAllowedInputSource(k,name,enabled) end
++      end
++    end
++  end
++  local main=controller and controller.mainController
++  if saved and main and main.setGearboxMode and main.gearboxBehavior==saved.ownedGearbox then
++    main.setGearboxMode(saved.gearboxBehavior)
++  end
++  saved=nil;owned=nil;state.active=false;state.phase='inactive';state.reason=reason or 'released'
+   state.throttle=0;state.brake=0;state.steering=0;state.plan=nil
+   report()
+ end
+-
++local function apply(throttle,brake,steer,park)
++  local e=electrics.values
++  local main=controller and controller.mainController
++  if saved and main and main.setGearboxMode then
++    -- Arcade treats stopped brake input as reverse throttle. Use realistic brake
++    -- semantics while staging/recovering, returning to automatic arcade shifts to race.
++    local rec=state.plan and state.plan.recovery
++    local holding=state.phase=='staged' or ((state.speed or 0)<3 and brake>0.1)
++      or rec=='spin_hold' or rec=='rejoin_wait' or rec=='reset_required'
++      or (finite(e.gearIndex) and e.gearIndex<0 and brake>0)
++    local desired=holding and 'realistic' or 'arcade'
++    if main.gearboxBehavior~=desired then main.setGearboxMode(desired) end
++    saved.ownedGearbox=desired
++  end
++  e.throttleOverride=throttle;e.brakeOverride=brake
++  owned={throttleOverride=throttle,brakeOverride=brake}
++  event('throttle',throttle);event('brake',brake);event('steering',steer);event('parkingbrake',park or 0)
++  state.throttle=throttle;state.brake=brake;state.steering=steer
++end
++local function holdFault(reason)
++  apply(0,1,0,0);state.reason=reason
++  state.plan={zone='threshold_brake',reason=reason,recovery='reset_required',throttle=0,brake=1,
++    steering=0,customLineApplied=false,lineActuation='fault_brake_hold',trafficFresh=false}
++end
+ function M.configure(c)
+   if type(c)~='table' or type(c.session)~='string' or not finite(c.revision)
+-    or (c.phase~='staged' and c.phase~='racing') then return false end
+-
+-  local isHuman = c.humanVehicleId and obj:getID()==c.humanVehicleId
+-  if isHuman then M.release('player_vehicle');return false end
+-
+-  local spectating = c.allowSpectating==true and finite(c.humanVehicleId) and obj:getID()~=c.humanVehicleId
+-  if state.session==c.session and state.revision and c.revision<=state.revision then return false end
++    or (c.phase~='staged' and c.phase~='racing') then return false,'invalid_config' end
++  local spectating=c.allowSpectating==true and finite(c.humanVehicleId) and c.humanVehicleId>0
++  if (c.humanVehicleId and obj:getID()==c.humanVehicleId)
++    or (not spectating and playerInfo and (playerInfo.anyPlayerSeated or playerInfo.firstPlayerSeated)) then
++    M.release('player_vehicle');return false,'player_vehicle'
++  end
++  if state.session==c.session and state.revision and c.revision<=state.revision then return false,'stale_config' end
+   local clean,err=calibration.validate(c.calibration or {});if not clean then return false,err end
+-  if not electrics or not electrics.values or not ai then return false,'missing_subsystems' end
+-
+-  for _,name in ipairs({'getParameters','setParameters','setAggression','setRacing','setSpeedMode','setAvoidCars','setSpeedProfileMode','setTractionModel'}) do
+-    if type(ai[name])~='function' then return false,'missing_api_'..name end
+-  end
+-
+-  if state.session~=c.session then
+-    if state.active then M.release('new_session') end
+-    state.trafficSequence=nil;traffic=nil;trafficAge=1
+-  end
+-
+-  if not state.active then
+-    saved={parameters={},aggression=ai.extAggression,speedMode=ai.speedMode or 'off',avoidCars=ai.extAvoidCars or 'auto'}
+-    for k,v in pairs(ai.getParameters()) do saved.parameters[k]=v end
+-    state.active=true
+-    if input and input.setAllowedInputSource then
+-      input.setAllowedInputSource("steering",nil)
+-      input.setAllowedInputSource("parkingbrake",nil)
+-    end
+-  end
+-
+-  -- Guarantee clean authority for native AI: zero overrides
+-  if electrics and electrics.values then
+-    electrics.values.throttleOverride=nil
+-    electrics.values.brakeOverride=nil
+-    electrics.values.steeringOverride=nil
+-  end
+-
+-  p=calibration.resolve(1,clean)
++  if not electrics or not electrics.values or not ai or not input or not input.event
++    or not input.setAllowedInputSource or not controller or not controller.mainController
++    or not controller.mainController.setGearboxMode then return false,'missing_control_api' end
+   if not track then
+     local ok,model=pcall(jsonReadFile,MODEL)
+-    if ok then track,err=planner.build(model) else err=tostring(model) end
+-    if not track then M.release('invalid_track');return false,err end
+-  end
+-
+-  state.session=c.session;state.revision=c.revision;state.phase=c.phase;state.reason=c.phase
++    if ok then track,err=base.build(model) else err='track_read_failed' end
++    if not track then return false,err end
++  end
++  if state.session~=c.session and state.active then M.release('new_session') end
++  if not state.active then
++    if electrics.values.throttleOverride~=nil or electrics.values.brakeOverride~=nil then return false,'pedal_owner_conflict' end
++    saved={sources={},gearboxBehavior=controller.mainController.gearboxBehavior or 'arcade'}
++    for _,k in ipairs(channels) do
++      local old=input.allowedInputSources and input.allowedInputSources[k]
++      for name,enabled in pairs(old or {}) do
++        if enabled and name~='ai' and name~='local' and name~=SOURCE then saved=nil;return false,'input_owner_conflict' end
++      end
++      saved.sources[k]=old and copy(old) or nil
++    end
++    for _,k in ipairs(channels) do
++      input.setAllowedInputSource(k,nil);input.setAllowedInputSource(k,SOURCE,true)
++    end
++    memory=trajectory.newState();traffic=nil;trafficAge=1;state.trafficSequence=nil;opponentIndices={};previousIndex=nil
++    dryMass=0
++    for _,node in pairs(v and v.data and v.data.nodes or {}) do
++      if finite(node.nodeWeight) then dryMass=dryMass+node.nodeWeight end
++    end
++  end
++  p=calibration.resolve(1,clean)
++  state.active=true;state.session=c.session;state.revision=c.revision;state.phase=c.phase;state.reason=c.phase
+   state.allowSpectating=spectating;state.humanVehicleId=c.humanVehicleId
+-  previousIndex=nil
+-
+-  if controller and controller.mainController and controller.mainController.setGearboxBehavior then
+-    controller.mainController.setGearboxBehavior("arcade")
+-  end
+-
+   if c.phase=='staged' then
+-    electrics.values.parkingbrake=1
+-    if input and input.event then input.event("parkingbrake", 1, FILTER_DIRECT or 0) end
+-    if controller and controller.setFreeze then
+-      controller.setFreeze(1)
+-    elseif controller and controller.mainController and controller.mainController.setFreeze then
+-      controller.mainController.setFreeze(1)
+-    end
+-    state.plan={
+-      zone='staging',reason='grid_hold',throttle=0,brake=0,speedMps=0,
+-      friction=p.tireMu,lineOffsetM=0,customLineApplied=false,lineActuation='native_supercharged_ai'
+-    }
+-  elseif c.phase=='racing' then
+-    if electrics.values.parkingbrake==1 then electrics.values.parkingbrake=0 end
+-    if input and input.event then input.event("parkingbrake", 0, FILTER_DIRECT or 0) end
+-    if controller and controller.setFreeze then
+-      controller.setFreeze(0)
+-    elseif controller and controller.mainController and controller.mainController.setFreeze then
+-      controller.mainController.setFreeze(0)
+-    end
+-    applySuperchargedAI(p.tireMu, p.tireMu)
+-    state.plan={
+-      zone='flat_out',reason='green_launch',throttle=1,brake=0,speedMps=0,
+-      friction=p.tireMu,lineOffsetM=0,customLineApplied=false,lineActuation='native_supercharged_ai'
+-    }
+-  end
+-
++    apply(0,1,0,1)
++    state.plan={zone='staging',reason='grid_hold',throttle=0,brake=1,customLineApplied=false,lineActuation='custom_trajectory'}
++  else apply(0,0,0,0) end
+   report();return true
+ end
+-
+ function M.setTraffic(snapshot)
+   if type(snapshot)~='table' or snapshot.session~=state.session or not finite(snapshot.sequence)
+     or (state.trafficSequence and snapshot.sequence<=state.trafficSequence) or type(snapshot.cars)~='table' then return false end
+   local clean={}
+   for _,c in ipairs(snapshot.cars) do
+     if #clean>=64 then break end
+-    local valid=type(c)=='table' and finite(c.id) and type(c.position)=='table' and type(c.velocity)=='table'
+-    for _,axis in ipairs({'x','y','z'}) do valid=valid and finite(c.position[axis]) and finite(c.velocity[axis]) end
+-    if valid then clean[#clean+1]=c end
++    if type(c)=='table' and finite(c.id) and valid(c.position) and valid(c.velocity) then
++      clean[#clean+1]={id=c.id,position=copy(c.position),velocity=copy(c.velocity),
++        direction=valid(c.direction) and copy(c.direction) or nil,
++        halfWidth=finite(c.halfWidth) and clamp(c.halfWidth,0.5,4) or 1.08,
++        halfLength=finite(c.halfLength) and clamp(c.halfLength,1,12) or 2.35,
++        lap=finite(c.lap) and c.lap>=0 and c.lap or nil}
++    end
+   end
+   traffic=clean;trafficAge=0;state.trafficSequence=snapshot.sequence;return true
+ end
+-
+-local function vector(v) return {x=v.x,y=v.y,z=v.z} end
+ local function frame(id,pos,vel,index,width,length)
+-  local pr=planner.project(track,pos,index)
+-  return {id=id,pr=pr,speed=math.sqrt(planner.dot(vel,vel)),progress=planner.dot(vel,pr.sample.tangent),
+-    lateralSpeed=planner.dot(vel,pr.sample.left),halfWidth=width or 1.08,halfLength=length or 2.35}
+-end
+-
++  local pr=base.project(track,pos,index)
++  return {id=id,pos=pos,pr=pr,speed=math.sqrt(base.dot(vel,vel)),progress=base.dot(vel,pr.sample.tangent),
++    lateralSpeed=base.dot(vel,pr.sample.left),halfWidth=width or 1.08,halfLength=length or 2.35}
++end
++local function observations(ego)
++  local count,damaged,loads,drive,brake,slipAvailable,loadAvailable,brakeAvailable=0,0,0,0,0,false,false,false
++  local brakeFactor=1
++  local tireSlip
++  for _,w in pairs(wheels and wheels.wheels or {}) do
++    count=count+1
++    if w.isBroken or w.isTireDeflated then damaged=damaged+1 end
++    if finite(w.downForce) then loadAvailable=true;if w.downForce>50 then loads=loads+1 end end
++    if finite(w.lastSideSlip) and ego.speed>5 then tireSlip=math.max(tireSlip or 0,math.atan(math.abs(w.lastSideSlip)/ego.speed)) end
++    if finite(w.brakeThermalEfficiency) then brakeAvailable=true;brakeFactor=math.min(brakeFactor,clamp(w.brakeThermalEfficiency,0.2,1)) end
++    if finite(w.angularVelocity) and finite(w.radius) and ego.speed>5 then
++      slipAvailable=true
++      local ratio=(math.abs(w.angularVelocity*w.radius)-ego.speed)/ego.speed
++      if w.isPropulsed then drive=math.max(drive,ratio) end
++      brake=math.max(brake,-ratio)
++    end
++  end
++  memory.damage=math.max(memory.damage,count>0 and damaged/count or 0)
++  local deformation=0
++  for _,group in pairs(beamstate and beamstate.deformGroupDamage or {}) do
++    if finite(group.damage) then deformation=math.max(deformation,clamp(group.damage,0,1)) end
++  end
++  memory.deformation=math.max(memory.deformation or 0,deformation)
++  local fuelMass,fuelAvailable=0,false
++  if energyStorage and energyStorage.getStorages then
++    for _,storage in pairs(energyStorage.getStorages()) do
++      if finite(storage.remainingVolume) and finite(storage.fuelLiquidDensity) then
++        fuelAvailable=true;fuelMass=fuelMass+math.max(0,storage.remainingVolume*storage.fuelLiquidDensity)
++      end
++    end
++  end
++  ego.tireSlipAngle=tireSlip
++  ego.driveSlip=slipAvailable and drive or nil;ego.brakeSlip=slipAvailable and brake or nil
++  ego.lateralAccel=sensors and finite(sensors.gx2) and math.abs(sensors.gx2) or nil
++  ego.longitudinalAccel=sensors and finite(sensors.gy2) and sensors.gy2 or 0
++  ego.rough=loadAvailable and loads<count/2
++  local d=memory.damage;local deform=memory.deformation
++  local h={grip=(1-0.5*d)*(1-0.25*deform),brakes=brakeFactor*(1-0.4*d),aero=1-0.7*deform,
++    maxSpeed=d>0 and 22 or (deform>0.25 and 35 or p.maxSpeed),massRatio=fuelAvailable and dryMass>100 and (dryMass+fuelMass)/dryMass or 1,
++    damageFraction=math.max(d,deform),fuelMassKg=fuelAvailable and fuelMass or nil,deformationReserve=deform,
++    pitRouteAvailable=false,reason=(d>0 or deform>0.25) and 'damaged_limp_no_pit_route' or 'nominal'}
++  state.capabilities={wheelSlip=slipAvailable,yaw=true,bodySlip=true,wheelDamage=count>0,brakeTemperature=brakeAvailable,
++    tireSlipAngle=tireSlip~=nil,tireTemperature=false,tireWear=false,fuelMass=fuelAvailable and dryMass>100,
++    aeroDamage=false,deformationProxy=beamstate and beamstate.deformGroupDamage~=nil or false,pitRoute=false,
++    raceLaps=ego.lap~=nil,curbDetection=loadAvailable and 'wheel_contact_proxy' or 'unavailable',steeringCadence='next_graphics_update_ai_filter'}
++  return h
++end
+ local function step(dt)
+   if player() then M.release('player_vehicle');return end
+-  local e=electrics and electrics.values
+-  if not e then M.release('missing_electrics');return end
+-
+-  -- Approach 1: Native AI owns pedals and steering. Clear any stale overrides.
+-  if e.throttleOverride~=nil then e.throttleOverride=nil end
+-  if e.brakeOverride~=nil then e.brakeOverride=nil end
+-  if e.steeringOverride~=nil then e.steeringOverride=nil end
+-
+-  if state.phase=='staged' then
+-    e.parkingbrake=1
+-    if input and input.event then input.event("parkingbrake", 1, FILTER_DIRECT or 0) end
+-    if controller and controller.setFreeze then
+-      controller.setFreeze(1)
+-    elseif controller and controller.mainController and controller.mainController.setFreeze then
+-      controller.mainController.setFreeze(1)
+-    end
+-    if controller and controller.mainController and controller.mainController.setGearboxBehavior then
+-      controller.mainController.setGearboxBehavior("arcade")
+-    end
+-    state.speed=0;state.measuredThrottle=0;state.measuredBrake=0;state.measuredSteering=0
+-    state.throttle=0;state.brake=0;state.steering=0
+-    state.plan={
+-      zone='staging',reason='grid_hold',throttle=0,brake=0,speedMps=0,
+-      friction=p and p.tireMu or 1.35,lineOffsetM=0,customLineApplied=false,lineActuation='native_supercharged_ai'
+-    }
+-    return
+-  end
+-
+-  -- Racing phase: release staging locks
+-  if e.parkingbrake==1 then e.parkingbrake=0 end
+-  if input and input.event then input.event("parkingbrake", 0, FILTER_DIRECT or 0) end
+-  if controller and controller.setFreeze then
+-    controller.setFreeze(0)
+-  elseif controller and controller.mainController and controller.mainController.setFreeze then
+-    controller.mainController.setFreeze(0)
+-  end
+-  if controller and controller.mainController and controller.mainController.setGearboxBehavior then
+-    controller.mainController.setGearboxBehavior("arcade")
+-  end
+-
+-  -- Keep native AI active with supercharged parameters
+-  if ai and (ai.mode=='stop' or ai.mode=='disabled') then
+-    ai.setMode('manual')
+-    ai.setRacing(true)
+-    applySuperchargedAI()
+-  end
+-
+-  local pos=vector(obj:getPosition());local vel=vector(obj:getVelocity())
+-  for _,v in pairs(pos) do if not finite(v) then M.release('invalid_position');return end end
+-  for _,v in pairs(vel) do if not finite(v) then M.release('invalid_velocity');return end end
+-
++  if not electrics or not electrics.values then M.release('missing_electrics');return end
++  if state.phase=='racing' and (ai.mode=='disabled' or ai.mode=='stop') then M.release('manual_takeover');return end
++  for _,k in ipairs(channels) do if not permitted(k) then M.release('input_owner_conflict');return end end
++  for k,v in pairs(owned or {}) do if electrics.values[k]~=v then M.release('pedal_owner_conflict');return end end
++  local e=electrics.values
++  state.measuredThrottle=e.throttle or 0;state.measuredBrake=e.brake or 0;state.measuredSteering=e.steering_input or 0
++  if state.phase=='staged' then apply(0,1,0,1);state.speed=0;return end
++  local pos,vel=vector(obj:getPosition()),vector(obj:getVelocity())
++  local dir=vector(obj:getDirectionVector());local right=vector(obj:getDirectionVectorRight())
++  if not valid(pos) or not valid(vel) or not valid(dir) or not valid(right) then holdFault('invalid_kinematics');return end
+   local ego=frame(obj:getID(),pos,vel,previousIndex);previousIndex=ego.pr.index
+-
+-  local others={}
+-  if trafficAge<0.5 then
++  ego.dir=dir;ego.left={x=-right.x,y=-right.y,z=-right.z}
++  ego.slipAngle=ego.speed>0.5 and math.atan2(base.dot(vel,ego.left),base.dot(vel,dir)) or 0
++  ego.yawRate=-obj:getYawAngularVelocity()
++  if not finite(ego.yawRate) then holdFault('invalid_yaw');return end
++  local others={};local fresh=trafficAge<0.5
++  if fresh then
+     for _,c in ipairs(traffic or {}) do
+-      if c.id~=ego.id then
++      if c.id==ego.id then ego.lap=c.lap;ego.halfWidth=c.halfWidth;ego.halfLength=c.halfLength
++      else
+         local cp={x=c.position.x+c.velocity.x*trafficAge,y=c.position.y+c.velocity.y*trafficAge,z=c.position.z+c.velocity.z*trafficAge}
+-        local other=frame(c.id,cp,c.velocity,nil,c.halfWidth,c.halfLength)
+-        if other.pr.d2<100 and math.abs(other.pr.height-ego.pr.height)<3 then others[#others+1]=other end
+-      end
+-    end
+-  end
+-
+-  local tactical=planner.traffic(ego,others,track,p)
+-  local plan=planner.plan(track,ego.pr,ego.speed,p,tactical)
+-
+-  -- Telemetry calculations from vehicle sensors
+-  local ay=sensors and finite(sensors.gx2) and math.abs(sensors.gx2) or planner.lateralDemand(ego.pr.sample,ego.speed)
+-  local ax=sensors and finite(sensors.gy2) and math.abs(sensors.gy2) or 0
+-  local cap=plan.capacityG*9.81
+-
+-  plan.lineActuation='native_supercharged_ai'
+-  plan.customLineApplied=false
+-  plan.lateralG=ay/9.81
+-  plan.frictionUtilization=100*math.sqrt((ax/math.max(math.min(cap,p.brakeDecel),0.1))^2+(ay/math.max(cap,0.1))^2)
+-  plan.station=ego.pr.station
+-  plan.lineOffsetM=ego.pr.lateral
+-  plan.trafficFresh=trafficAge<0.5
+-
+-  -- Record actual vehicle control telemetry executed by native AI
+-  local actualThrottle = e.throttle or 0
+-  local actualBrake = e.brake or 0
+-  local actualSteer = e.steering_input or (e.steering and clamp(e.steering / 450, -1, 1)) or 0
+-
+-  state.throttle = actualThrottle
+-  state.brake = actualBrake
+-  state.steering = actualSteer
+-  state.measuredThrottle = actualThrottle
+-  state.measuredBrake = actualBrake
+-  state.measuredSteering = actualSteer
+-  state.speed = ego.speed
+-  state.plan = plan
+-  state.reason = plan.reason
+-end
+-
++        local other=frame(c.id,cp,c.velocity,opponentIndices[c.id],c.halfWidth,c.halfLength)
++        opponentIndices[c.id]=other.pr.index;other.lap=c.lap
++        if c.direction then
++          local along=math.abs(base.dot(c.direction,other.pr.sample.tangent))
++          local across=math.abs(base.dot(c.direction,other.pr.sample.left))
++          other.halfWidth=c.halfWidth*along+c.halfLength*across
++          other.halfLength=c.halfLength*along+c.halfWidth*across
++          other.spinning=across>0.5 and other.speed>2
++          if other.spinning then
++            local radius=math.sqrt(c.halfWidth*c.halfWidth+c.halfLength*c.halfLength)
++            other.halfWidth=radius;other.halfLength=radius
++          end
++        end
++        if other.pr.d2<225 and math.abs(other.pr.height-ego.pr.height)<3 then others[#others+1]=other end
++      end
++    end
++  end
++  if ego.pr.d2>900 or math.abs(ego.pr.height)>3 then
++    holdFault('invalid_track_projection');return
++  end
++  local plan=trajectory.step(track,memory,ego,others,p,dt,fresh,observations(ego))
++  for _,k in ipairs({'throttle','brake','steering','brakeEnvelope'}) do
++    if not finite(plan[k]) then holdFault('invalid_plan');return end
++  end
++  plan.station=ego.pr.station;plan.capabilities=state.capabilities
++  state.plan=plan;state.speed=ego.speed;state.reason=plan.reason
++  apply(plan.throttle,plan.brake,plan.steering,plan.recovery=='rejoin_wait' and ego.speed<1 and 1 or 0)
++end
+ function M.updateGFX(dt)
+   if not state.active then return end
+   dt=finite(dt) and math.max(0,dt) or 0
+   trafficAge=(trafficAge or 1)+dt;reportAge=(reportAge or 0)+dt
++  if dt==0 then return end
+   local ok,err=pcall(step,dt)
+   if not ok then M.release('pilot_error');if log then log('E','gt3RacePilot',tostring(err)) end end
+   if reportAge>=0.1 then reportAge=0;report() end
+ end
+-
+ function M.init() trafficAge=1;reportAge=0 end
+ function M.reset() M.release('vehicle_reset');track=nil;previousIndex=nil;traffic=nil;state.trafficSequence=nil end
+ function M.getState() return state end
+--- baseline/lua/ge/extensions/gt3RaceControl.lua
++++ current/lua/ge/extensions/gt3RaceControl.lua
+@@ -9,6 +9,18 @@
+ local document={revision=-1,grid={},vehicles={}}
+ local bridgeConfig,bridgeError
+ local humanVehicleId
++local raceProgress={}
++
++-- Current lap comes only from gameplay/race/race.lua's authoritative 0-based counter.
++function M.setRaceProgress(race)
++  if type(race)~='table' or type(race.states)~='table' then return end
++  for id,s in pairs(race.states) do
++    id=tonumber(id)
++    if id and type(s)=='table' and calibration.finite(s.currentLap) and s.currentLap>=0 then
++      raceProgress[id]={lap=s.currentLap,at=clock}
++    end
++  end
++end
+ 
+ local function object(id) return be and be:getObjectByID(id) end
+ local function isHuman(id)
+@@ -189,7 +201,11 @@
+       local hw,hl=1.08,2.35
+       local ok,ext=pcall(function() return o:getSpawnWorldOOBB():getHalfExtents() end)
+       if ok and ext then hw=math.max(0.5,ext.x);hl=math.max(1,ext.y) end
+-      cars[#cars+1]={id=o:getID(),position=vector(pos),velocity=vector(o:getVelocity()),halfWidth=hw,halfLength=hl}
++      local progress=raceProgress[o:getID()]
++      local heading
++      if o.getDirectionVector then heading=vector(o:getDirectionVector()) end
++      cars[#cars+1]={id=o:getID(),position=vector(pos),velocity=vector(o:getVelocity()),halfWidth=hw,halfLength=hl,
++        direction=heading,lap=progress and clock-progress.at<0.5 and progress.lap or nil}
+     end
+   end
+   trafficSequence=trafficSequence+1
+@@ -245,7 +261,7 @@
+ 
+ function M.onClientEndMission()
+   for id in pairs(vehicles) do M.unregister(id) end
+-  live={};grid={};humanVehicleId=nil
++  live={};grid={};humanVehicleId=nil;raceProgress={}
+ end
+ 
+ function M.onExtensionUnloaded() M.onClientEndMission() end
+--- baseline/lua/common/gt3/raceProfiles.lua
++++ current/lua/common/gt3/raceProfiles.lua
+@@ -10,6 +10,11 @@
+   lookahead={450,450},edgeMargin={0.25,1.5},turnForce={2,4},wakeGripLoss={0,0.5},
+   maintenanceThrottle={0.75,0.85},brakeSafety={0.8,1},slipTarget={0.1,0.3},
+   steerKe={0.5,5.0},steerVSoft={0.5,5.0},steerKYaw={0.0,0.5},steerMaxRate={2.0,20.0}}
++-- Physical/controller calibration; no named driver handicaps.
++local extra={sideCushion={0.7,0.5,1},followTime={0.65,0.3,1.5},emergencyTTC={0.8,0.3,1.5},
++ offlineGripLoss={0.08,0,0.15},wheelbase={2.7,2,4},maxSteerAngle={0.488,0.2,0.8},
++ steerLookahead={0.55,0.3,0.9},slipAngleTarget={0.14,0.07,0.22}}
++for k,b in pairs(extra) do M.defaults[k]=b[1];M.bounds[k]={b[2],b[3]} end
+ function M.finite(n) return type(n)=='number' and n==n and math.abs(n)<math.huge end
+ function M.validate(patch)
+   if type(patch)~='table' then return nil,'settings must be a table' end
+@@ -29,4 +34,4 @@
+   end
+   return p
+ end
+-return M
++return M
+--- baseline/tools/test_gt3_integration.lua
++++ current/tools/test_gt3_integration.lua
+@@ -1,145 +1,198 @@
+--- Execute real controller and director, using only engine boundary doubles.
+-local function v(x,y,z)
+- return {x=x,y=y,z=z,length=function(self) return math.sqrt(self.x^2+self.y^2+self.z^2) end,
+- squaredDistance=function(self,b) return (self.x-b.x)^2+(self.y-b.y)^2+(self.z-b.z)^2 end}
+-end
+-local planner=require('gt3/racePlanner')
+-local sample=_testCircle.samples[1]
+-local position=v(sample.pos.x,sample.pos.y,sample.pos.z)
+-local velocity=v(sample.tangent.x*20,sample.tangent.y*20,0)
+-local params={staticFrictionCoefMult=0.95,turnForceCoef=2,underSteerBrakeControl='on',abBrakeControl='on',throttleTcs='on'}
+-ai={mode='manual',extAggression=0.9,extAvoidCars='auto',speedMode='off'}
+-function ai.setParameters(t) for k,x in pairs(t) do params[k]=x end end
+-function ai.getParameters() return params end
+-function ai.setAggression(x) ai.extAggression=x end
+-function ai.setSpeedMode(x) ai.speedMode=x end
+-function ai.setAvoidCars(x) ai.extAvoidCars=x end
+-function ai.setRacing() end
+-function ai.setSpeedProfileMode() end
+-function ai.setTractionModel() end
+-input={throttle=0,brake=0,event=function() end};electrics={values={}};playerInfo={anyPlayerSeated=false}
+-sensors={gx2=0,gy2=0};wheels={wheels={}}
+-function serialize(t)
+- if type(t)=='string' then return string.format('%q',t) end
+- if type(t)~='table' then return tostring(t) end
+- local parts={};for k,val in pairs(t) do parts[#parts+1]='['..serialize(k)..']='..serialize(val) end
+- return '{'..table.concat(parts,',')..'}'
+-end
+-local car={};local playerId=-1;local exists=true;local commands={}
+-function car:getID() return 100 end
+-function car:isPlayerControlled() return playerId==100 end
+-function car:getPosition() return position end
+-function car:getVelocity() return velocity end
+-function car:getFrontPosition() return v(position.x+velocity.x/20*1.6,position.y+velocity.y/20*1.6,0) end
+-function car:getDirectionVector() return v(sample.tangent.x,sample.tangent.y,0) end
+-function car:getDirectionVectorRight() return v(-sample.left.x,-sample.left.y,0) end
+-function car:getYawAngularVelocity() return 0 end
+-function car:queueLuaCommand(code) commands[#commands+1]=code;assert(loadstring(code))() end
+-function car:queueGameEngineLua(code) assert(loadstring(code))() end
+-obj=car;be={getObjectByID=function(_,id) if id==100 and exists then return car end end,getPlayerVehicleID=function() return playerId end}
+-function getAllVehicles() return exists and {car} or {} end
+-local model={stationSamples={}}
+-for _,s in ipairs(_testCircle.samples) do model.stationSamples[#model.stationSamples+1]={position=s.pos,normal={x=0,y=0,z=1},widthEstimate=10} end
+-function jsonReadFile(path) if path:find('gt3_ai_model',1,true) then return model end end
+-guihooks={trigger=function() end};extensions={}
+-local pilot=dofile('lua/vehicle/controller/gt3RacePilot.lua');pilot.init()
+-local frozen=0
+-controller={getController=function() return pilot end,setFreeze=function(m) frozen=m end,mainController={shiftToGearIndex=function() end,setGearboxBehavior=function() end}}
+-extensions.gt3RaceControl=dofile('lua/ge/extensions/gt3RaceControl.lua')
+-local d=extensions.gt3RaceControl
+-assert(#d.getState().vehicles==0,'unregistered ambient Scintilla never discovered')
+-assert(d.register(100))
+-assert(electrics.values.throttleOverride==nil and electrics.values.brakeOverride==nil and electrics.values.parkingbrake==1,'stage zero-reverse safe')
+-assert(electrics.values.steeringOverride==nil,'stage steering unrestricted')
+-assert(frozen==1,'vehicle frozen while staged')
+-ai.mode='disabled';pilot.updateGFX(0.1)
+-assert(pilot.getState().active and electrics.values.parkingbrake==1,'stage with disabled AI')
+-ai.mode='manual';assert(d.setPhase(100,'racing'));pilot.updateGFX(0.02)
+-assert(electrics.values.parkingbrake==0,'parking brake released')
+-assert(frozen==0,'vehicle unfrozen on green launch')
+-assert(pilot.getState().plan.lineActuation=='native_supercharged_ai','native supercharged active')
+-local count=#commands
+-for i=1,100 do pilot.updateGFX(0.02) end
+-assert(#commands==count and pilot.getState().active,'no GE pedal lease required')
+-assert(params.staticFrictionCoefMult>=1.0 and ai.extAggression>=1.0,'both AI limits raised')
+-assert(params.lookAheadKv>=0.8,'lookahead stabilized for straight high speed tracking')
+-assert(params.throttleTcs=='on','traction control enabled to prevent fishtailing')
+-assert(params.oversteerThrottleControl=='on','oversteer catch enabled')
+-assert(d.getState().focusedVehicleId==100,'focus opponent not player ID')
+--- Sweeper maintenance and measured G-G telemetry.
+-velocity=v(sample.tangent.x*75,sample.tangent.y*75,0);pilot.updateGFX(0.1)
+-assert(pilot.getState().plan.zone=='lift')
+-velocity=v(sample.tangent.x*110,sample.tangent.y*110,0);pilot.updateGFX(0.1)
+-assert(pilot.getState().plan.zone=='threshold_brake')
+-sensors.gx2=12;pilot.updateGFX(0.1)
+-assert(pilot.getState().plan.frictionUtilization>0)
+-wheels.wheels={{angularVelocity=0,radius=0.3}};pilot.updateGFX(0.1)
+-wheels.wheels={};sensors.gx2=0
+-local state=pilot.getState()
+-assert(pilot.setTraffic({session=state.session,sequence=1,cars={}}))
+-assert(not pilot.setTraffic({session=state.session,sequence=1,cars={}}),'traffic replay')
+-pilot.updateGFX(0.6);assert(not pilot.getState().plan.trafficFresh,'stale traffic expires, not control')
+-playerInfo.anyPlayerSeated=true;pilot.updateGFX(0.01)
+-assert(not pilot.getState().active and electrics.values.throttleOverride==nil,'manual takeover')
+-assert(params.staticFrictionCoefMult==0.95 and ai.extAggression==0.9,'settings restored')
+-playerId=100;d.publish();assert(#d.getState().vehicles==0 and not d.register(100),'GE excludes player')
+-playerId=-1;playerInfo.anyPlayerSeated=false;velocity=v(sample.tangent.x*20,sample.tangent.y*20,0)
+-d.register(100);d.setPhase(100,'racing');pilot.updateGFX(0.1)
+-d.unregister(100);d.register(100)
+-d.setEnabled(false);assert(not pilot.getState().active)
+-d.setEnabled(true);assert(pilot.getState().active)
+-pilot.reset();assert(not pilot.getState().active)
+-d.onVehicleResetted(100);d.onUpdate(0.1,0.1)
+-assert(pilot.getState().active and pilot.getState().phase=='staged','reset restages')
+-exists=false;assert(#d.getState().vehicles==0,'orphan purged')
+-exists=true;d.register(100);d.onClientEndMission()
+-assert(#d.getState().vehicles==0 and not pilot.getState().active,'mission cleanup')
+-assert(not d.applyDocument({revision=1,grid={risk=1.7}}),'legacy risk mailbox rejected')
+-assert(d.applyDocument({revision=1,grid={tireMu=1.55}}))
+-assert(not d.applyDocument({revision=1,grid={}}),'stale calibration revision')
+-for _,code in ipairs(commands) do
+- assert(not code:find('throttle=') and not code:find('brake=') and not code:find('.accept('),'no serialized pedal decisions')
+-end
+-print('PASS local actuation, stage/green, trail/ABS, no lease, player, conflict, reset, telemetry, director lifecycle')
+--- Real lifecycle nodes: staging, green, individual finish, and graph shutdown.
+-ui_imgui={ImVec4=function() return {} end};_flowgraph_createNode=function(c) return c end
+-local Grid=dofile('flowEditor/RaceScenario/customNodes/gt3GridLifecycleNode.lua')
+-local gridNode=setmetatable({data={phase='staged'},mgr={variables={get=function(_,key) if key=='racer1Id' then return 100 end end}},
+- pinIn={flow={value=true},raceData={value=nil}},pinOut={flow={}}},{__index=Grid})
+-gridNode:work();assert(pilot.getState().phase=='staged')
+-gridNode.data.phase='racing';gridNode:work();assert(pilot.getState().phase=='racing')
+-gridNode.data.phase='monitor';gridNode.pinIn.raceData.value={states={[100]={complete=true}}}
+-gridNode:work();assert(#d.getState().vehicles==0 and not pilot.getState().active)
+-local Racer=dofile('flowEditor/RaceScenario/customNodes/aggressionModifierNode.lua')
+-local raceNode=setmetatable({pinIn={flow={value=true},vehId={value=100},raceData={value={states={[100]={complete=false}}}}},
+- pinOut={flow={},nodeName={}}},{__index=Racer})
+-raceNode:init();raceNode:work();assert(pilot.getState().phase=='racing')
+-raceNode.pinIn.raceData.value.states[100].complete=true;raceNode:work()
+-assert(#d.getState().vehicles==0 and not pilot.getState().active)
+-gridNode.data.phase='staged';gridNode:work();gridNode:_executionStopped()
+-assert(#d.getState().vehicles==0)
+--- New director sessions reset traffic sequence; missing API failures reach HUD.
+-local cfg={session='new-session',revision=1,phase='staged',calibration={}}
+-assert(pilot.configure(cfg));assert(pilot.setTraffic({session='new-session',sequence=1,cars={}}))
+-pilot.release('test_complete')
+-local old=ai.setRacing;ai.setRacing=nil
+-d.register(100);assert(d.getState().vehicles[1].status=='missing_api_setRacing')
+-ai.setRacing=old;d.onClientEndMission()
+-print('PASS real flowgraph node lifecycle, new session sequencing and capability failure reporting')
+--- Tab spectating an authorized AI must not revoke control of that opponent.
+-local originalLookup=be.getObjectByID
+-be.getObjectByID=function(self,id)
+- if id==7 then return {getID=function() return 7 end} end
+- return originalLookup(self,id)
+-end
+-assert(d.setRaceContext(7))
+-playerId=100;playerInfo.anyPlayerSeated=true;ai.mode='manual'
+-assert(d.register(100),'selected mission opponent can stage')
+-pilot.updateGFX(0.02);assert(pilot.getState().active,'spectating keeps grid hold')
+-d.setPhase(100,'racing');pilot.updateGFX(0.02)
+-assert(pilot.getState().active and #d.getState().vehicles==1,'Tab must retain pilot and HUD')
+-assert(not d.register(7),'original human car remains protected while watching AI')
+-ai.mode='disabled';pilot.updateGFX(0.02)
+-assert(not pilot.getState().active and electrics.values.throttleOverride==nil,'disable native AI to take manual control')
+-d.onClientEndMission();playerId=-1;playerInfo.anyPlayerSeated=false;ai.mode='manual';be.getObjectByID=originalLookup
+-print('PASS Tab spectating, stable mission human identity and explicit manual takeover')
++-- Execute real controller and director, using only engine boundary doubles.
++local function v(x,y,z)
++ return {x=x,y=y,z=z,length=function(self) return math.sqrt(self.x^2+self.y^2+self.z^2) end,
++ squaredDistance=function(self,b) return (self.x-b.x)^2+(self.y-b.y)^2+(self.z-b.z)^2 end}
++end
++local planner=require('gt3/racePlanner')
++local sample=_testCircle.samples[1]
++local position=v(sample.pos.x,sample.pos.y,sample.pos.z)
++local velocity=v(sample.tangent.x*20,sample.tangent.y*20,0)
++local params={staticFrictionCoefMult=0.95,turnForceCoef=2,underSteerBrakeControl='on',abBrakeControl='on',throttleTcs='on'}
++ai={mode='manual',extAggression=0.9,extAvoidCars='auto',speedMode='off'}
++function ai.setParameters(t) for k,x in pairs(t) do params[k]=x end end
++function ai.getParameters() return params end
++function ai.setAggression(x) ai.extAggression=x end
++function ai.setSpeedMode(x) ai.speedMode=x end
++function ai.setAvoidCars(x) ai.extAvoidCars=x end
++function ai.setRacing() end
++function ai.setSpeedProfileMode() end
++function ai.setTractionModel() end
++input={throttle=0,brake=0,state={},allowedInputSources={}}
++function input.setAllowedInputSource(k,source,enabled)
++ if not source then input.allowedInputSources[k]=nil;return end
++ input.allowedInputSources[k]=input.allowedInputSources[k] or {};input.allowedInputSources[k][source]=enabled
++end
++function input.event(k,value,filter,angle,lock,clock,source)
++ source=source or 'local';local allowed=input.allowedInputSources[k]
++ if not allowed or allowed[source] then input.state[k]={val=value,source=source,filter=filter} end
++end
++function log(_,_,message) error(message) end
++electrics={values={}};playerInfo={anyPlayerSeated=false}
++sensors={gx2=0,gy2=0};wheels={wheels={}}
++function serialize(t)
++ if type(t)=='string' then return string.format('%q',t) end
++ if type(t)~='table' then return tostring(t) end
++ local parts={};for k,val in pairs(t) do parts[#parts+1]='['..serialize(k)..']='..serialize(val) end
++ return '{'..table.concat(parts,',')..'}'
++end
++local car={};local playerId=-1;local exists=true;local commands={}
++function car:getID() return 100 end
++function car:isPlayerControlled() return playerId==100 end
++function car:getPosition() return position end
++function car:getVelocity() return velocity end
++function car:getFrontPosition() return v(position.x+velocity.x/20*1.6,position.y+velocity.y/20*1.6,0) end
++function car:getDirectionVector() return v(sample.tangent.x,sample.tangent.y,0) end
++function car:getDirectionVectorRight() return v(-sample.left.x,-sample.left.y,0) end
++function car:getYawAngularVelocity() return 0 end
++function car:queueLuaCommand(code) commands[#commands+1]=code;assert(loadstring(code))() end
++function car:queueGameEngineLua(code) assert(loadstring(code))() end
++obj=car;be={getObjectByID=function(_,id) if id==100 and exists then return car end end,getPlayerVehicleID=function() return playerId end}
++function getAllVehicles() return exists and {car} or {} end
++local model={stationSamples={}}
++for _,s in ipairs(_testCircle.samples) do model.stationSamples[#model.stationSamples+1]={position=s.pos,normal={x=0,y=0,z=1},widthEstimate=10} end
++function jsonReadFile(path) if path:find('gt3_ai_model',1,true) then return model end end
++guihooks={trigger=function() end};extensions={}
++local pilot=dofile('lua/vehicle/controller/gt3RacePilot.lua');pilot.init()
++local frozen=0
++controller={getController=function() return pilot end,setFreeze=function(m) frozen=m end,mainController={gearboxBehavior='arcade',shiftToGearIndex=function() end}}
++function controller.mainController.setGearboxMode(mode) controller.mainController.gearboxBehavior=mode end
++extensions.gt3RaceControl=dofile('lua/ge/extensions/gt3RaceControl.lua')
++local d=extensions.gt3RaceControl
++assert(#d.getState().vehicles==0,'unregistered ambient Scintilla never discovered')
++assert(d.register(100))
++assert(electrics.values.throttleOverride==0 and electrics.values.brakeOverride==1 and input.state.parkingbrake.val==1,'stage pedal hold')
++assert(electrics.values.steeringOverride==nil,'stage steering unrestricted')
++assert(input.allowedInputSources.steering.gt3RacePilot,'exclusive input authority while staged')
++assert(controller.mainController.gearboxBehavior=='realistic','grid brakes cannot select arcade reverse')
++ai.mode='disabled';pilot.updateGFX(0.1)
++assert(pilot.getState().active and input.state.parkingbrake.val==1,'stage with disabled AI')
++ai.mode='manual';assert(d.setPhase(100,'racing'));pilot.updateGFX(0.02)
++assert(input.state.parkingbrake.val==0,'parking brake released')
++assert(frozen==0,'vehicle unfrozen on green launch')
++assert(controller.mainController.gearboxBehavior=='arcade','native automatic race shifts restored on green')
++assert(pilot.getState().plan.lineActuation=='custom_trajectory','native supercharged active')
++local count=#commands
++for i=1,100 do pilot.updateGFX(0.02) end
++assert(#commands==count and pilot.getState().active,'no GE pedal lease required')
++assert(electrics.values.throttleOverride~=nil and input.state.steering.source=='gt3RacePilot','custom pedals and steering executed')
++assert(input.state.steering.filter=='FILTER_AI','user steering assists cannot reshape custom command')
++local before=input.state.steering.val
++input.event('steering',1,0,nil,nil,nil,'ai')
++assert(input.state.steering.val==before,'native AI cannot overwrite custom steering')
++assert(params.staticFrictionCoefMult==0.95,'native artificial grip is not raised')
++assert(d.getState().focusedVehicleId==100,'focus opponent not player ID')
++-- Sweeper maintenance and measured G-G telemetry.
++velocity=v(sample.tangent.x*75,sample.tangent.y*75,0);pilot.updateGFX(0.1)
++assert(pilot.getState().plan.brakeEnvelope<115,'executed path speed ceiling')
++velocity=v(sample.tangent.x*110,sample.tangent.y*110,0);pilot.updateGFX(0.1)
++assert(pilot.getState().plan.brakeEnvelope<110 and pilot.getState().throttle==0,'overspeed cannot command maintenance throttle')
++sensors.gx2=12;pilot.updateGFX(0.1)
++assert(pilot.getState().plan.frictionUtilization>0)
++wheels.wheels={{angularVelocity=0,radius=0.3}};pilot.updateGFX(0.1)
++wheels.wheels={};sensors.gx2=0
++local state=pilot.getState()
++assert(pilot.setTraffic({session=state.session,sequence=1,cars={}}))
++assert(not pilot.setTraffic({session=state.session,sequence=1,cars={}}),'traffic replay')
++pilot.updateGFX(0.6);assert(not pilot.getState().plan.trafficFresh,'stale traffic expires, not control')
++playerInfo.anyPlayerSeated=true;pilot.updateGFX(0.01)
++assert(not pilot.getState().active and electrics.values.throttleOverride==nil,'manual takeover')
++assert(params.staticFrictionCoefMult==0.95 and ai.extAggression==0.9,'settings restored')
++playerId=100;d.publish();assert(#d.getState().vehicles==0 and not d.register(100),'GE excludes player')
++playerId=-1;playerInfo.anyPlayerSeated=false;velocity=v(sample.tangent.x*20,sample.tangent.y*20,0)
++d.register(100);d.setPhase(100,'racing');pilot.updateGFX(0.1)
++d.unregister(100);d.register(100)
++d.setEnabled(false);assert(not pilot.getState().active)
++d.setEnabled(true);assert(pilot.getState().active)
++pilot.reset();assert(not pilot.getState().active)
++d.onVehicleResetted(100);d.onUpdate(0.1,0.1)
++assert(pilot.getState().active and pilot.getState().phase=='staged','reset restages')
++exists=false;assert(#d.getState().vehicles==0,'orphan purged')
++exists=true;d.register(100);d.onClientEndMission()
++assert(#d.getState().vehicles==0 and not pilot.getState().active,'mission cleanup')
++assert(not d.applyDocument({revision=1,grid={risk=1.7}}),'legacy risk mailbox rejected')
++assert(d.applyDocument({revision=1,grid={tireMu=1.55}}))
++assert(not d.applyDocument({revision=1,grid={}}),'stale calibration revision')
++for _,code in ipairs(commands) do
++ assert(not code:find('throttle=') and not code:find('brake=') and not code:find('.accept('),'no serialized pedal decisions')
++end
++print('PASS local actuation, stage/green, trail/ABS, no lease, player, conflict, reset, telemetry, director lifecycle')
++-- Real lifecycle nodes: staging, green, individual finish, and graph shutdown.
++ui_imgui={ImVec4=function() return {} end};_flowgraph_createNode=function(c) return c end
++local Grid=dofile('flowEditor/RaceScenario/customNodes/gt3GridLifecycleNode.lua')
++local gridNode=setmetatable({data={phase='staged'},mgr={variables={get=function(_,key) if key=='racer1Id' then return 100 end end}},
++ pinIn={flow={value=true},raceData={value=nil}},pinOut={flow={}}},{__index=Grid})
++gridNode:work();assert(pilot.getState().phase=='staged')
++gridNode.data.phase='racing';gridNode:work();assert(pilot.getState().phase=='racing')
++gridNode.data.phase='monitor';gridNode.pinIn.raceData.value={states={[100]={complete=true}}}
++gridNode:work();assert(#d.getState().vehicles==0 and not pilot.getState().active)
++local Racer=dofile('flowEditor/RaceScenario/customNodes/aggressionModifierNode.lua')
++local raceNode=setmetatable({pinIn={flow={value=true},vehId={value=100},raceData={value={states={[100]={complete=false}}}}},
++ pinOut={flow={},nodeName={}}},{__index=Racer})
++raceNode:init();raceNode:work();assert(pilot.getState().phase=='racing')
++raceNode.pinIn.raceData.value.states[100].complete=true;raceNode:work()
++assert(#d.getState().vehicles==0 and not pilot.getState().active)
++gridNode.data.phase='staged';gridNode:work();gridNode:_executionStopped()
++assert(#d.getState().vehicles==0)
++-- New director sessions reset traffic sequence; missing API failures reach HUD.
++local cfg={session='new-session',revision=1,phase='staged',calibration={}}
++assert(pilot.configure(cfg));assert(pilot.setTraffic({session='new-session',sequence=1,cars={}}))
++pilot.release('test_complete')
++local old=input.setAllowedInputSource;input.setAllowedInputSource=nil
++d.register(100);assert(d.getState().vehicles[1].status=='missing_control_api')
++input.setAllowedInputSource=old;d.onClientEndMission()
++print('PASS real flowgraph node lifecycle, new session sequencing and capability failure reporting')
++-- Tab spectating an authorized AI must not revoke control of that opponent.
++local originalLookup=be.getObjectByID
++be.getObjectByID=function(self,id)
++ if id==7 then return {getID=function() return 7 end} end
++ return originalLookup(self,id)
++end
++assert(d.setRaceContext(7))
++playerId=100;playerInfo.anyPlayerSeated=true;ai.mode='manual'
++assert(d.register(100),'selected mission opponent can stage')
++pilot.updateGFX(0.02);assert(pilot.getState().active,'spectating keeps grid hold')
++d.setPhase(100,'racing');pilot.updateGFX(0.02)
++assert(pilot.getState().active and #d.getState().vehicles==1,'Tab must retain pilot and HUD')
++assert(not d.register(7),'original human car remains protected while watching AI')
++ai.mode='disabled';pilot.updateGFX(0.02)
++assert(not pilot.getState().active and electrics.values.throttleOverride==nil,'disable native AI to take manual control')
++d.onClientEndMission();playerId=-1;playerInfo.anyPlayerSeated=false;ai.mode='manual';be.getObjectByID=originalLookup
++print('PASS Tab spectating, stable mission human identity and explicit manual takeover')
++-- Ownership failure paths and real observation adapters, not only planner outputs.
++local function config(rev,phase)
++ return {session='ownership',revision=rev,phase=phase or 'racing',calibration={}}
++end
++assert(pilot.configure(config(1)))
++electrics.values.throttleOverride=0.37
++pilot.updateGFX(0.02)
++assert(not pilot.getState().active and electrics.values.throttleOverride==0.37,'foreign pedal preserved')
++assert(input.allowedInputSources.steering==nil,'our source restriction restored')
++electrics.values.throttleOverride=nil
++input.setAllowedInputSource('steering','otherController',true)
++local ok,reason=pilot.configure(config(2))
++assert(not ok and reason=='input_owner_conflict','do not steal another input owner')
++input.setAllowedInputSource('steering',nil)
++assert(pilot.configure(config(3)))
++input.setAllowedInputSource('steering',nil);input.setAllowedInputSource('steering','otherController',true)
++pilot.updateGFX(0.02)
++assert(not pilot.getState().active and input.allowedInputSources.steering.otherController,'foreign policy preserved on release')
++input.setAllowedInputSource('steering',nil)
++_G.v={data={nodes={{nodeWeight=600},{nodeWeight=600}}}}
++energyStorage={getStorages=function() return {{remainingVolume=60,fuelLiquidDensity=0.75}} end}
++beamstate={deformGroupDamage={suspension={damage=0.5}}}
++wheels.wheels={{isBroken=true,angularVelocity=0,radius=0.3,downForce=200,lastSideSlip=2,brakeThermalEfficiency=0.6,isPropulsed=true}}
++assert(pilot.configure(config(4)))
++assert(pilot.setTraffic({session='ownership',sequence=1,cars={{id=100,position={x=position.x,y=position.y,z=position.z},velocity={x=velocity.x,y=velocity.y,z=velocity.z},lap=2},
++ {id=200,position=7,velocity={x=0,y=0,z=0}}}}),'malformed optional car safely discarded')
++pilot.updateGFX(0.02)
++assert(pilot.getState().active)
++local h=pilot.getState().plan.health
++assert(h.damageFraction>0 and h.massRatio>1 and h.fuelMassKg==45 and h.brakes<1 and h.aero<1,'real adapters affect physical budget')
++assert(pilot.getState().capabilities.raceLaps and not pilot.getState().capabilities.pitRoute)
++local oldPosition=position;position=_G.v -- invalid native observation, deterministic hold
++pilot.updateGFX(0.02)
++assert(pilot.getState().reason=='invalid_kinematics' and electrics.values.brakeOverride==1 and not pilot.getState().plan.customLineApplied)
++position=oldPosition
++pilot.release('done');_G.v=nil;energyStorage=nil;beamstate=nil;wheels.wheels={}
++assert(input.state.steering.val==0 and input.state.parkingbrake.val==0,'owned latches cleared')
++print('PASS conflict preservation, capability-backed damage/fuel/slip, malformed traffic, invalid observation hold')
+--- baseline/tools/test_gt3_racing.py
++++ current/tools/test_gt3_racing.py
+@@ -1,58 +1,58 @@
+-"""Run the production Lua in LuaJIT 2.1 (pip install lupa). No simulated driving claims."""
+-from pathlib import Path
+-import json
+-import time
+-from lupa.luajit21 import LuaRuntime
+-
+-ROOT = Path(__file__).resolve().parents[1]
+-FILES = [
+-    'lua/common/gt3/raceProfiles.lua', 'lua/common/gt3/racePlanner.lua',
+-    'lua/vehicle/controller/gt3RacePilot.lua', 'flowEditor/RaceScenario/customNodes/gt3GridLifecycleNode.lua',
+-    'lua/ge/extensions/gt3RaceControl.lua', 'lua/vehicle/extensions/gt3RaceActuator.lua',
+-    'flowEditor/RaceScenario/customNodes/aggressionModifierNode.lua',
+-]
+-lua = LuaRuntime(unpack_returned_tuples=True)
+-lua.execute("package.path = './lua/common/?.lua;' .. package.path")
+-for name in FILES:
+-    raw = (ROOT / name).read_bytes()
+-    assert not raw.startswith(b'\xef\xbb\xbf'), name
+-    text = raw.decode('utf-8')
+-    lua.execute('assert(loadstring(...))', text)
+-lua.execute((ROOT / 'tools/test_gt3_racing.lua').read_text(encoding='utf-8'))
+-planner = lua.eval("require('gt3/racePlanner')")
+-profiles = lua.eval("require('gt3/raceProfiles')")
+-model = json.loads((ROOT / 'levels/gheo_nordschleife_2026/scenarios/gt3_ai_model.json').read_text())
+-lua.globals()._testModel = lua.table_from(model, recursive=True)
+-lua.execute((ROOT / 'tools/test_gt3_integration.lua').read_text(encoding='utf-8'))
+-track = planner.build(lua.table_from(model, recursive=True))
+-assert not isinstance(track, tuple), f'Real ribbon rejected: {track}'
+-p = profiles.resolve(1)
+-t0 = time.perf_counter()
+-counts = {}
+-for i in range(1, len(track.samples) + 1, 8):
+-    s = track.samples[i]
+-    pr = lua.table_from(dict(index=i, along=0, sample=s))
+-    plan = planner.plan(track, pr, 55, p, lua.table(), None)
+-    counts[plan.zone] = counts.get(plan.zone, 0) + 1
+-    assert 0 <= plan.throttle <= 1 and 0 <= plan.brake <= 1
+-    assert plan.brakeEnvelope >= 0 and plan.entrySpeed >= 0
+-    assert plan.zone in ('threshold_brake', 'trail_brake') or plan.brake == 0
+-elapsed = time.perf_counter() - t0
+-print(f'Real ribbon: {len(track.samples)} samples, {track.length:.1f} m; zones at 55 m/s: {counts}')
+-print(f'Planner benchmark: {elapsed*1000/sum(counts.values()):.3f} ms/car tick (offline, not an in-game FPS claim)')
+-print('PASS LuaJIT syntax, geometry, actuation, lifecycle and live tuning tests')
+-additional = [
+-    'flowEditor/RaceScenario/race.flow.json',
+-    'levels/gheo_nordschleife_2026/scenarios/nordschleife/scintillarace.json',
+-    'settings/gt3RaceBridge.json', 'ui/modules/apps/GT3RaceControl/app.json',
+-    'ui/modules/apps/GT3RaceControl/app.js', 'ui/modules/apps/GT3RaceControl/app.html',
+-    'GT3_RACING_IMPLEMENTATION.md', 'tools/test_gt3_racing.lua', 'tools/test_gt3_integration.lua',
+-    'tools/test_gt3_racing.py', 'tools/wire_gt3_racing.py',
+-]
+-for name in FILES + additional:
+-    raw = (ROOT / name).read_bytes()
+-    assert not raw.startswith(b'\xef\xbb\xbf'), f'BOM: {name}'
+-    raw.decode('utf-8')
+-    if name.endswith('.json'):
+-        json.loads(raw)
+-print(f'PASS UTF-8/no-BOM and JSON validation for {len(FILES + additional)} implementation files')
++"""Run the production Lua in LuaJIT 2.1 (pip install lupa). No simulated driving claims."""
++from pathlib import Path
++import json
++import time
++from lupa.luajit21 import LuaRuntime
++
++ROOT = Path(__file__).resolve().parents[1]
++FILES = [
++    'lua/common/gt3/raceTrajectory.lua', 'lua/common/gt3/raceProfiles.lua', 'lua/common/gt3/racePlanner.lua',
++    'lua/vehicle/controller/gt3RacePilot.lua', 'flowEditor/RaceScenario/customNodes/gt3GridLifecycleNode.lua',
++    'lua/ge/extensions/gt3RaceControl.lua', 'lua/vehicle/extensions/gt3RaceActuator.lua',
++    'flowEditor/RaceScenario/customNodes/aggressionModifierNode.lua',
++]
++lua = LuaRuntime(unpack_returned_tuples=True)
++lua.execute("package.path = './lua/common/?.lua;' .. package.path")
++for name in FILES:
++    raw = (ROOT / name).read_bytes()
++    assert not raw.startswith(b'\xef\xbb\xbf'), name
++    text = raw.decode('utf-8')
++    lua.execute('assert(loadstring(...))', text)
++lua.execute((ROOT / 'tools/test_gt3_racing.lua').read_text(encoding='utf-8'))
++planner = lua.eval("require('gt3/racePlanner')")
++profiles = lua.eval("require('gt3/raceProfiles')")
++model = json.loads((ROOT / 'levels/gheo_nordschleife_2026/scenarios/gt3_ai_model.json').read_text())
++lua.globals()._testModel = lua.table_from(model, recursive=True)
++lua.execute((ROOT / 'tools/test_gt3_integration.lua').read_text(encoding='utf-8'))
++track = planner.build(lua.table_from(model, recursive=True))
++assert not isinstance(track, tuple), f'Real ribbon rejected: {track}'
++p = profiles.resolve(1)
++t0 = time.perf_counter()
++counts = {}
++for i in range(1, len(track.samples) + 1, 8):
++    s = track.samples[i]
++    pr = lua.table_from(dict(index=i, along=0, sample=s))
++    plan = planner.plan(track, pr, 55, p, lua.table(), None)
++    counts[plan.zone] = counts.get(plan.zone, 0) + 1
++    assert 0 <= plan.throttle <= 1 and 0 <= plan.brake <= 1
++    assert plan.brakeEnvelope >= 0 and plan.entrySpeed >= 0
++    assert plan.zone in ('threshold_brake', 'trail_brake') or plan.brake == 0
++elapsed = time.perf_counter() - t0
++print(f'Real ribbon: {len(track.samples)} samples, {track.length:.1f} m; zones at 55 m/s: {counts}')
++print(f'Planner benchmark: {elapsed*1000/sum(counts.values()):.3f} ms/car tick (offline, not an in-game FPS claim)')
++print('PASS LuaJIT syntax, geometry, actuation, lifecycle and live tuning tests')
++additional = [
++    'flowEditor/RaceScenario/race.flow.json',
++    'levels/gheo_nordschleife_2026/scenarios/nordschleife/scintillarace.json',
++    'settings/gt3RaceBridge.json', 'ui/modules/apps/GT3RaceControl/app.json',
++    'ui/modules/apps/GT3RaceControl/app.js', 'ui/modules/apps/GT3RaceControl/app.html',
++    'GT3_RACING_IMPLEMENTATION.md', 'tools/test_gt3_racing.lua', 'tools/test_gt3_integration.lua',
++    'tools/test_gt3_racing.py', 'tools/wire_gt3_racing.py',
++]
++for name in FILES + additional:
++    raw = (ROOT / name).read_bytes()
++    assert not raw.startswith(b'\xef\xbb\xbf'), f'BOM: {name}'
++    raw.decode('utf-8')
++    if name.endswith('.json'):
++        json.loads(raw)
++print(f'PASS UTF-8/no-BOM and JSON validation for {len(FILES + additional)} implementation files')
+--- baseline/ui/modules/apps/GT3RaceControl/app.html
++++ current/ui/modules/apps/GT3RaceControl/app.html
+@@ -1,42 +1,86 @@
+-<div class="gt3-director">
+-  <style>
+-    .gt3-director{height:100%;overflow:auto;box-sizing:border-box;padding:14px;background:rgba(13,19,27,.94);color:#e9eff5;font:13px Arial,sans-serif;border-top:3px solid #54dbc4;border-radius:6px}
+-    .gt3-director *{box-sizing:border-box}.gt3-director header{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:1.5px;color:#99acbc}
+-    .gt3-director button,.gt3-director select{background:#253442;border:1px solid #405568;color:#e9eff5;border-radius:4px;padding:5px 8px;cursor:pointer}.gt3-director button:disabled{opacity:.35;cursor:default}
+-    .gt3-director .health{margin:12px 0 10px;color:#ffc777;font-size:11px;letter-spacing:1px}.gt3-director .online{color:#54dbc4}
+-    .gt3-director .zone{font-size:18px;font-weight:bold;margin:12px 0 5px}.gt3-director .tactic{color:#9eb1c3;font-size:11px}
+-    .gt3-director .metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}.gt3-director small{font-size:10px;color:#91a5b8;letter-spacing:.4px}.gt3-director .value{font-size:24px;line-height:1.3;font-weight:bold}
+-    .gt3-director .bar{height:6px;background:#293642;border-radius:3px;overflow:hidden;margin:5px 0 10px}.gt3-director .fill{height:100%;background:#54dbc4}.gt3-director .brake{background:#ff807b}.gt3-director .row{display:flex;justify-content:space-between;gap:8px}.gt3-director .empty{padding:10px 0;color:#aab8c7;line-height:1.6}.gt3-director .detail{margin-top:12px;border-top:1px solid #30404f;padding-top:10px;font-size:11px;color:#aab8c7;overflow-wrap:anywhere}
+-  </style>
+-  <header><strong>GT3 / RACE DIRECTOR</strong><button ng-click="refresh()" title="Refresh telemetry">Refresh</button></header>
+-  <div class="health" ng-class="{online: connected && car.actuator.active && state.enabled}">{{health()}}</div>
+-  <div ng-if="!car" class="empty">
+-    <div ng-if="connected">No competing vehicle is attached to the pilot.</div>
+-    <div ng-if="!connected">Waiting for the game telemetry connection.</div>
+-    <p>After updating this mod, reload game Lua and restart the GT3 race. An already-running mission keeps its old graph.</p>
+-  </div>
+-  <div ng-if="car">
+-    <div class="row">
+-      <select ng-model="selected" ng-change="select(selected)" ng-options="v.id as ('Opponent ' + ($index + 1) + ' · #' + v.id) for v in state.vehicles"></select>
+-      <label><input type="checkbox" ng-model="autoFollow"> Auto</label>
+-    </div>
+-    <div class="zone">{{zone(car.plan)}}</div><div class="tactic">{{tactic(car.plan)}}</div>
+-    <div class="metrics">
+-      <div><small>SPEED</small><div class="value">{{car.speed * 3.6 | number:0}} <small>km/h</small></div><small>{{car.speed * 2.236936 | number:0}} mph</small></div>
+-      <div><small>APEX TARGET</small><div class="value">{{car.plan ? (car.plan.entrySpeed * 3.6 | number:0) : '—'}} <small>km/h</small></div><small ng-if="car.plan">{{car.plan.entryDistance | number:0}} m ahead</small></div>
+-      <div><small>LATERAL G</small><div class="value">{{car.plan ? (car.plan.lateralG | number:2) : '—'}}</div></div>
+-      <div><small>GRIP UTILIZATION</small><div class="value">{{car.plan ? (car.plan.frictionUtilization | number:0) : '—'}}<small>%</small></div></div>
+-    </div>
+-    <div ng-if="car.actuator.active">
+-      <div class="row"><small>THROTTLE COMMAND</small><span>{{car.actuator.throttle * 100 | number:0}}%</span></div>
+-      <div class="bar"><div class="fill" ng-style="{width: (car.actuator.throttle * 100) + '%'}"></div></div>
+-      <div class="row"><small>BRAKE COMMAND</small><span>{{car.actuator.brake * 100 | number:0}}%</span></div>
+-      <div class="bar"><div class="fill brake" ng-style="{width: (car.actuator.brake * 100) + '%'}"></div></div>
+-      <div class="row"><small>STEERING COMMAND</small><span>{{car.actuator.steering * 100 | number:0}}%</span></div>
+-      <div class="bar"><div class="fill" style="background:#4da6ff" ng-style="{width: ((car.actuator.steering || 0) * 50 + 50) + '%'}"></div></div>
+-    </div>
+-    <div class="detail">{{car.status}}<span ng-if="car.actuator.reason"> · {{car.actuator.reason}}</span><br><span ng-if="car.plan">{{car.plan.lineActuation || 'Trajectory tracker'}} · {{car.plan.trafficFresh ? 'traffic fresh' : 'traffic stale'}} · {{car.telemetryAge | number:1}} s telemetry age</span></div>
+-  </div>
+-  <div class="row" style="margin-top:12px"><small>Vehicle-local pilot</small><button ng-disabled="!connected || !state.vehicles.length" ng-click="toggle()">{{state.enabled ? 'Disable pilot' : 'Enable pilot'}}</button></div>
+-  <div class="detail" ng-if="state.bridgeError">Calibration error: {{state.bridgeError}}</div>
+-</div>
++<div class="gt3-director">
++
++  <style>
++
++    .gt3-director{height:100%;overflow:auto;box-sizing:border-box;padding:14px;background:rgba(13,19,27,.94);color:#e9eff5;font:13px Arial,sans-serif;border-top:3px solid #54dbc4;border-radius:6px}
++
++    .gt3-director *{box-sizing:border-box}.gt3-director header{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:1.5px;color:#99acbc}
++
++    .gt3-director button,.gt3-director select{background:#253442;border:1px solid #405568;color:#e9eff5;border-radius:4px;padding:5px 8px;cursor:pointer}.gt3-director button:disabled{opacity:.35;cursor:default}
++
++    .gt3-director .health{margin:12px 0 10px;color:#ffc777;font-size:11px;letter-spacing:1px}.gt3-director .online{color:#54dbc4}
++
++    .gt3-director .zone{font-size:18px;font-weight:bold;margin:12px 0 5px}.gt3-director .tactic{color:#9eb1c3;font-size:11px}
++
++    .gt3-director .metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}.gt3-director small{font-size:10px;color:#91a5b8;letter-spacing:.4px}.gt3-director .value{font-size:24px;line-height:1.3;font-weight:bold}
++
++    .gt3-director .bar{height:6px;background:#293642;border-radius:3px;overflow:hidden;margin:5px 0 10px}.gt3-director .fill{height:100%;background:#54dbc4}.gt3-director .brake{background:#ff807b}.gt3-director .row{display:flex;justify-content:space-between;gap:8px}.gt3-director .empty{padding:10px 0;color:#aab8c7;line-height:1.6}.gt3-director .detail{margin-top:12px;border-top:1px solid #30404f;padding-top:10px;font-size:11px;color:#aab8c7;overflow-wrap:anywhere}
++
++  </style>
++
++  <header><strong>GT3 / RACE DIRECTOR</strong><button ng-click="refresh()" title="Refresh telemetry">Refresh</button></header>
++
++  <div class="health" ng-class="{online: connected && car.actuator.active && state.enabled}">{{health()}}</div>
++
++  <div ng-if="!car" class="empty">
++
++    <div ng-if="connected">No competing vehicle is attached to the pilot.</div>
++
++    <div ng-if="!connected">Waiting for the game telemetry connection.</div>
++
++    <p>After updating this mod, reload game Lua and restart the GT3 race. An already-running mission keeps its old graph.</p>
++
++  </div>
++
++  <div ng-if="car">
++
++    <div class="row">
++
++      <select ng-model="selected" ng-change="select(selected)" ng-options="v.id as ('Opponent ' + ($index + 1) + ' · #' + v.id) for v in state.vehicles"></select>
++
++      <label><input type="checkbox" ng-model="autoFollow"> Auto</label>
++
++    </div>
++
++    <div class="zone">{{zone(car.plan)}}</div><div class="tactic">{{tactic(car.plan)}}</div>
++
++    <div class="metrics">
++
++      <div><small>SPEED</small><div class="value">{{car.speed * 3.6 | number:0}} <small>km/h</small></div><small>{{car.speed * 2.236936 | number:0}} mph</small></div>
++
++      <div><small>APEX TARGET</small><div class="value">{{car.plan ? (car.plan.entrySpeed * 3.6 | number:0) : '—'}} <small>km/h</small></div><small ng-if="car.plan">{{car.plan.entryDistance | number:0}} m ahead</small></div>
++
++      <div><small>LATERAL G</small><div class="value">{{car.plan ? (car.plan.lateralG | number:2) : '—'}}</div></div>
++
++      <div><small>GRIP UTILIZATION</small><div class="value">{{car.plan ? (car.plan.frictionUtilization | number:0) : '—'}}<small>%</small></div></div>
++
++    </div>
++
++    <div ng-if="car.actuator.active">
++
++      <div class="row"><small>THROTTLE COMMAND</small><span>{{car.actuator.throttle * 100 | number:0}}%</span></div>
++
++      <div class="bar"><div class="fill" ng-style="{width: (car.actuator.throttle * 100) + '%'}"></div></div>
++
++      <div class="row"><small>BRAKE COMMAND</small><span>{{car.actuator.brake * 100 | number:0}}%</span></div>
++
++      <div class="bar"><div class="fill brake" ng-style="{width: (car.actuator.brake * 100) + '%'}"></div></div>
++
++      <div class="row"><small>STEERING COMMAND</small><span>{{car.actuator.steering * 100 | number:0}}%</span></div>
++
++      <div class="bar"><div class="fill" style="background:#4da6ff" ng-style="{width: ((car.actuator.steering || 0) * 50 + 50) + '%'}"></div></div>
++
++    </div>
++
++    <div class="detail" ng-if="car.plan.health.damageFraction > 0">Damage adaptation active. No pit route is configured.</div>
++    <div class="detail" ng-if="car.plan">Path speed limit {{car.plan.brakeEnvelope * 3.6 | number:0}} km/h - Body slip {{car.plan.slipAngle * 57.2958 | number:1}} deg<br>Recovery: {{car.plan.recovery || 'none'}}</div>
++    <div class="detail">{{car.status}}<span ng-if="car.actuator.reason"> · {{car.actuator.reason}}</span><br><span ng-if="car.plan">{{car.plan.lineActuation || 'Trajectory tracker'}} · {{car.plan.trafficFresh ? 'traffic fresh' : 'traffic stale'}} · {{car.telemetryAge | number:1}} s telemetry age</span></div>
++
++  </div>
++
++  <div class="row" style="margin-top:12px"><small>Vehicle-local pilot</small><button ng-disabled="!connected || !state.vehicles.length" ng-click="toggle()">{{state.enabled ? 'Disable pilot' : 'Enable pilot'}}</button></div>
++
++  <div class="detail" ng-if="state.bridgeError">Calibration error: {{state.bridgeError}}</div>
++
++</div>
++
+--- baseline/ui/modules/apps/GT3RaceControl/app.js
++++ current/ui/modules/apps/GT3RaceControl/app.js
+@@ -33,7 +33,7 @@
+         return plan ? labels[plan.zone] || plan.zone : 'STAGING / AWAITING TELEMETRY';
+       };
+       scope.tactic = function (plan) {
+-        var labels = {free: 'CLEAN AIR', draft: 'SLIPSTREAM DRAFT', pass_prepare: 'SLINGSHOT ATTACK', side_by_side: 'SIDE-BY-SIDE', defend: 'DEFENDING', follow: 'FOLLOWING'};
++        var labels = {free: 'CLEAN AIR', draft: 'SLIPSTREAM DRAFT', pass_prepare: 'PASS PREPARATION', dive_inside: 'INSIDE OVERLAP', cutback: 'CUTBACK', concede: 'CONCEDING', blue_flag: 'BLUE FLAG - HOLD LINE', hazard_avoid: 'AVOIDING HAZARD', hazard_stop: 'HAZARD AHEAD', spin_hold: 'SPIN - BRAKE HOLD', rejoin_wait: 'WAITING FOR SAFE REJOIN', rejoining: 'REJOINING', corridor_blocked: 'NO SAFE CORRIDOR', traffic_unknown: 'TRAFFIC DATA STALE', side_by_side: 'SIDE-BY-SIDE', defend: 'DEFENDING', follow: 'FOLLOWING'};
+         return plan ? labels[plan.racecraft] || plan.racecraft : 'CLEAN AIR';
+       };
+       scope.$on('GT3RaceState', function (_, data) {
+@@ -63,4 +63,5 @@
+       scope.refresh();
+     }
+   };
+-});
++});
++
+--- baseline/flowEditor/RaceScenario/customNodes/aggressionModifierNode.lua
++++ current/flowEditor/RaceScenario/customNodes/aggressionModifierNode.lua
+@@ -21,7 +21,8 @@
+  if self.registeredId and self.registeredId~=id then self:release() end
+  if not extensions.gt3RaceControl then extensions.load('gt3RaceControl') end
+  local d=extensions.gt3RaceControl;if not d then return end
++  if d.setRaceProgress then d.setRaceProgress(self.pinIn.raceData.value) end
+  if d.touch(id) then self.registeredId=id end
+  self.pinOut.nodeName.value=d.getVehicleZone(id)
+ end
+-return _flowgraph_createNode(C)
++return _flowgraph_createNode(C)
+--- baseline/flowEditor/RaceScenario/customNodes/gt3GridLifecycleNode.lua
++++ current/flowEditor/RaceScenario/customNodes/gt3GridLifecycleNode.lua
+@@ -11,6 +11,7 @@
+   if not self.pinIn.flow.value then return end
+   if not extensions.gt3RaceControl then extensions.load('gt3RaceControl') end
+   local d=extensions.gt3RaceControl;if not d then return end
++  if d.setRaceProgress then d.setRaceProgress(self.pinIn.raceData.value) end
+   local vars=self.mgr and self.mgr.variables;if not vars then return end
+   if d.setRaceContext then d.setRaceContext(vars:get('playerId')) end
+   local phase = self.data.phase or 'staged'
+--- baseline/gameplay/missions/gheo_nordschleife_2026/aiRace/001-scintilla-gt3-nordschleife/customNodes/gt3MissionPilotNode.lua
++++ current/gameplay/missions/gheo_nordschleife_2026/aiRace/001-scintilla-gt3-nordschleife/customNodes/gt3MissionPilotNode.lua
+@@ -28,6 +28,7 @@
+   if type(ids)~='table' then return end
+ 
+   local race=self.pinIn.raceData.value
++  if d.setRaceProgress then d.setRaceProgress(race) end
+   for _,id in pairs(ids) do
+     id=tonumber(id)
+     if id and id>0 and id~=humanId then
+--- baseline/GT3_RACING_IMPLEMENTATION.md
++++ current/GT3_RACING_IMPLEMENTATION.md
+@@ -1,88 +1,244 @@
+-# Vehicle-local GT3 race pilot
+-
+-Implemented directly by Astra at the user's request. This supersedes the previous GE planner, command leases, named profiles and risk sliders. It is a deterministic controller, not a trained GT Sophy policy or a verified equivalent in performance.
+-
+-## Launch and scope
+-
+-Reload vehicle/game Lua and restart **Scintilla GT3 Nurburgring Nordschleife Race** from the mission menu. The legacy custom scenario also remains supported at `levels/gheo_nordschleife_2026/scenarios/nordschleife/scintillarace.json`. Add the **GT3 Race Control** UI app. A full scenario restart is required: an already-loaded old actuator cannot be replaced by changing its file on disk.
+-
+-Both launch paths now integrate the pilot. The native `aiRace` mission uses a mission-specific constructor override to load its own `gt3Race.flow.json`, preserving native race setup, progress and rewards. Its adapter consumes the spawned `aiVehIds` table; the separate custom scenario continues to use `flowEditor/RaceScenario/race.flow.json`. No shared installed mission-type file is modified. Ambient Scintillas are never automatically enrolled. Only explicitly spawned race participant IDs are eligible; player IDs are excluded in GE and the mission human ID is protected locally before taking or applying pedal control. Selecting a mission-authorized opponent with Tab is treated as spectating; disabling its native AI releases the pilot for manual takeover.
+-
+-## Runtime ownership and timing
+-
+-`lua/vehicle/controller/gt3RacePilot.lua` is dynamically loaded using the installed `controller.loadControllerExternal` API at order 450. The installed main vehicle controller has order 500. Native AI, input and electrics update before these controllers. Thus the pilot writes `throttleOverride` and `brakeOverride` before the main vehicle controller reads them in the same graphics update. Geometry planning, traffic interpretation, speed-dependent grip parameters, trail braking and pedal decisions all run locally in Vehicle Lua.
+-
+-The actual callback is `updateGFX(dt)`, at the simulation graphics cadence, **not a guaranteed 60 Hz or 2000 Hz physics controller**. Native steering consumes grip settings on its following graphics update. The game consumes pedal overrides in its graphics-stage controller; attaching a 2 kHz planner would not make that consumer run at 2 kHz.
+-
+-GE sends only registration/phase/calibration changes and 10 Hz world-space traffic snapshots. Vehicle telemetry returns at 10 Hz. There is no GE pedal-command loop or command lease. Traffic older than 0.5 simulation seconds is ignored. Telemetry older than 0.75 seconds is hidden. Queues remain for orchestration and telemetry, not steering or pedal decisions.
+-
+-Countdown and start-screen nodes stage registered cars with throttle 0 and service brake 1, including while native AI is disabled. The actual countdown `finished` output switches to racing; the first local graphics update computes launch pedals. Individual finish, scenario shutdown, reset, disable, seated-player takeover and conflicting pedal ownership release the pilot. Off-track/incorrect-direction projection hands control to native recovery; GE retries acquisition at one-second intervals. Resets restage the participant. Native AI stop/disable during racing also releases the pilot.
+-
+-Parameters, aggression, speed mode and avoidance are restored from their public getters/state. Racing/profile/traction selectors have setters but no corresponding inspected getters; their racing configuration persists until normal native reset. Another owner's differing pedal override is not erased. The legacy actuator API rejects serialized pedal commands.
+-
+-## Geometry, physics and braking
+-
+-The pilot loads the existing 1,732-station ribbon locally, deriving lateral/vertical curvature and banking. The measured closed-loop ribbon length is about 20,797 m. The horizon is 450 m. A backward spatial braking envelope includes every bend in that horizon; a nearer sweeper cannot mask a tighter future corner. No fictitious radius improvement is credited for a desired line that native AI has not executed.
+-
+-One physical calibration replaces all profiles. Defaults are hypotheses requiring measurement on the actual GT3 tire/aero configuration:
+-
+-- Mechanical friction `tireMu = 1.50`.
+-- Dimensionless AI friction multiplier `mu(v) = 1.50 + 0.00004 * v^2`, with v in m/s.
+-- Lateral acceleration on a level road is `g * mu(v)`, modified by grade/bank, vertical curvature, wake reserve and a 3 G cap.
+-- Brake calibration is 14 m/s^2, with modeled drag and engine deceleration.
+-
+-The supplied specification's numbers are inconsistent: its multiplier is about **1.623 at 200 km/h**, not 2.2-2.5. This implementation preserves the supplied coefficient units instead of inflating it silently. Native aggression and static-friction multiplier are both updated because native AI limits acceleration by their minimum. Actual grip and corner speeds are not established by the injected multiplier.
+-
+-Below the envelope, throttle is 1. Feasible fast sweepers (apex at least 170 km/h, radius at least 160 m, excess speed at most 45 km/h) use 0.80 maintenance throttle and exactly zero brake. Threshold braking starts at the limiting envelope/stopping distance; measured lateral acceleration reduces pressure through the friction ellipse. Wheel slip reduces global pressure in addition to the vehicle's native per-wheel ABS. The pilot does not turn off vehicle ABS. Friction utilization uses measured longitudinal/lateral sensor acceleration divided by modeled limits; it is an estimate, not a measured tire-force circle.
+-
+-Necessary exceptions: predicted collisions and entries outside the feasible sweeper criteria may brake. A fixed 450 m horizon cannot guarantee stopping from arbitrary speeds. Maintenance throttle is the requested policy; no claim is made that 80% throttle necessarily slows this car or maintains downforce through exhaust flow. Such claims require measurement. The code guards nonfinite configuration, invalid geometry and unloaded/off-track projection rather than blindly commanding full throttle.
+-
+-## Racing line and traffic boundary
+-
+-Native `ai.setRacing(true)` provides actual steering and alternative racing/overtaking plans. Desired entry/apex/exit offsets, draft alignment, inside attack, defensive intent and side-by-side room are calculated and bounded to the estimated ribbon. However, the inspected installed AI has **no public route-offset setter**. These desired offsets are telemetry only (`customLineApplied=false`), not a custom lateral controller. No private upvalues, invented APIs, installed game files or artificial draft forces are used.
+-
+-Draft, attack, side-by-side and defensive states influence local traffic interpretation and pedal policy; native AI decides the actual lateral maneuver. A swept relative-motion test includes lateral convergence and stopped cars. The controller does not guarantee a 1.8 m racing gap, custom curb clipping, slingshot execution, an optimal line, a 12-18 km/h draft gain, or full-lap Sophy-level performance. Those remain unfulfilled performance/lateral-control requirements under the selected native-steering architecture.
+-
+-The HUD follows an eligible live opponent, clearing player/orphan/finished selections. It displays speed in km/h and mph, apex target, zone, tactical intent, lateral G, estimated G-G utilization and commanded versus sampled measured pedals. A zero pedal value is preserved as zero. Physical calibration remains available through validated director APIs, but all risk/profile sliders are removed.
+-
+-## Calibration API and mailbox migration
+-
+-`setGridTuning`, `setVehicleTuning`, `clearVehicleTuning`, `setEnabled`, `getState` and `reloadTrack` remain available on `extensions.gt3RaceControl`. Only keys in `raceProfiles.bounds` are accepted. `raceProfiles.lua` is retained as a compatibility filename and contains no named drivers. Old `risk`, `brakingConfidence`, `passingAssertiveness`, reaction-time and friction-range documents are rejected explicitly; replace their grid/vehicle settings with physical parameters or empty objects and increase the revision.
+-
+-The existing installation-owned mailbox directory in `settings/gt3RaceBridge.json` is retained. It carries calibration and telemetry, never pedal commands. Invalid document revisions/settings are rejected before replacement.
+-
+-## Verification
+-
+-Passed with the installed Python/LuaJIT runtime:
+-
+-```
+-C:/Users/Paul/AppData/Local/Programs/Python/Python313/python.exe tools/test_gt3_racing.py
+-C:/Users/Paul/AppData/Local/Programs/Python/Python313/python.exe tools/wire_gt3_racing.py
+-node tools/test_gt3_hud.js
+-```
+-
+-Coverage includes actual Lua syntax/execution, geometry and lap wrap, aero units, crest unloading, flat/lift/threshold cases, future hairpins, collision/convergence, stage/green, measured-load trail braking, wheel-slip pressure reduction, continuation without GE commands, stale traffic, profile rejection, player takeover, conflicting ownership, reset/disable/shutdown, actual flowgraph adapter methods, configuration failure telemetry and session sequencing. The real-ribbon benchmark samples every eighth station at 55 m/s and produced 77 threshold, 123 flat-out and 17 lift decisions. Measured offline planner time varied approximately 0.05-0.14 ms per tick; this is not an in-game performance claim. Wiring validation checks explicit stage/GO/finish links and graph link endpoints. HUD tests check selection and labels, not rendered in-game appearance.
+-
+-Installed API evidence: `lua/vehicle/main.lua` lines 82-90 establish graphics ordering; `controller.lua` lines 297-373 expose runtime controller loading/sorting; `controller/vehicleController/vehicleController.lua` order 500 and lines 454-456 consume overrides; `ai.lua` lines 2025-2032 expose racing mode, lines 2812/3704 use the aggression/friction minimum, and line 5163 reads the friction multiplier.
+-
+-Both BeamNG bridge status tools reported disconnected. An attach attempt with `launch=false` failed with `BNGDisconnectedError`. No live game reload, rendered HUD check, countdown observation, full lap, Schwedenkreuz speed/brake acceptance or multi-car maneuver acceptance has been performed. Start the custom scenario with fresh Lua to conduct those tests; do not interpret offline mocks as on-track validation.
+-
+-Original files and hashes are preserved in `docs/agent-work/vehicle-race-pilot/baseline.zip` and `baseline.json`. Changes were made directly in the unpacked mod; no commit, push or game-installation patch was performed.
+-
+-## October 8 mission-entry correction
+-
+-The game log proved that the reported empty HUD occurred in `gheo_nordschleife_2026/aiRace/001-scintilla-gt3-nordschleife`. That entry previously used the stock graph, so none of its opponents were registered with this pilot. The former offline tests covered only the custom scenario. They did not establish integration with the mission the user actually launched.
+-
+-A per-mission `constructor.lua` now overrides `getFgPath` using the installed loader's supported merge mechanism. The mission-local graph passes its native spawned-ID table to `gt3MissionPilotNode`; native `activateRaceNode` starts route steering before pilot activation. Start screen/countdown stage the cars; finish/failure/reset release control. Stock randomized race-parameter application is removed from this mission-local graph. Six small wrappers reuse installed native custom nodes without copying or modifying their implementation. This graph is based on the inspected installed 0.39 implementation and should be compared on game upgrades.
+-
+-The HUD has been restyled and shows explicit attachment/connection/active states, clears stale UI telemetry, polls for reconnection and cancels its timer when removed. The enabled setting alone is no longer presented as proof that a pilot is attached.
+-
+-Additional passing regression: `tools/test_gt3_mission.py` checks the actual mission constructor, graph links, required custom-node wrappers and spawned-ID lifecycle. Existing LuaJIT and HUD tests also pass. The observed crash/slow lap was not a verified run of this pilot; connecting the mission does not prove that crashes, speed or awareness meet on-track acceptance. Live validation remains required. Reload game Lua and restart the mission to replace an already-loaded graph.
+-
+-## Loader and spectator correction
+-
+-A subsequent real game log identified `unable to find node type: gt3MissionPilot`. The installed flowgraph manager searches `*Node.lua`, so the prior adapter name was never discovered and became a ghost node. Renamed mission and legacy lifecycle adapters and all graph references to `gt3MissionPilotNode` and `gt3GridLifecycleNode`. Regression checks now enforce the actual loader naming contract, in addition to mere file existence.
+-
+-The director now captures the stable mission `playerId` rather than equating the currently selected vehicle with the human participant. That ID is transmitted to the local pilot. Explicit mission opponents continue racing while selected for viewing. The original human car is always excluded. Disable AI (or the pilot) before manually driving an opponent. Unscoped registrations retain the conservative selected-player exclusion. Tests cover this Tab workflow, grid hold while selected, protection of the original human car and disabling AI to release overrides.
+-
+-The corrected code passes offline tests; live attachment after this correction has not yet been observed. Native steering still does not execute the calculated custom racing-line offsets. Fast, reliable custom racing requires an executed trajectory and on-track calibration; these lifecycle fixes are not proof of that performance.
++# Custom racing controller — October 8, 2026
++
++Implemented directly by Astra after the user prohibited Flash. No further agent was used. This is a deterministic, uncalibrated controller, not a trained policy or a demonstrated race-performance result.
++
++The active pilot now owns steering and pedals. `raceTrajectory.lua` creates a smooth offset trajectory, computes its curvature, plans a backward braking envelope and tracks that same trajectory. `gt3RacePilot.lua` reads vehicle observations and applies controls. The GE director supplies traffic and authoritative current-lap counters. Mission registration, human exclusion, spectating, countdown/green and finish/reset remain in place.
++
++## Runtime and authority
++
++The supported `input.setAllowedInputSource` API permits only `gt3RacePilot` for steering, throttle, brake and parking brake while active. Native AI stays enabled for mission route/lifecycle and the explicit disable-AI takeover signal, but its control events are rejected. Its planning still consumes CPU. No AI function/upvalue, installed game file or vehicle physics is patched.
++
++Pedal overrides are written by the order-450 controller before the order-500 main controller consumes them. Steering uses `input.event` and the supported `FILTER_AI` path; it is consumed next graphics update with native AI steering rate smoothing. This bypasses user gamepad/wheel steering assists. There is no invented `steeringOverride`, physics-rate steering guarantee or instantaneous actuator response. Current steering lock/wheelbase defaults (0.488 rad / 2.7 m) need calibration for the fitted GT3 steering geometry.
++
++Grid hold uses service and parking brakes, not global vehicle freeze. The supported `setGearboxMode` API switches to realistic pedal semantics during grid/low-speed brake and spin/rejoin holds, preventing arcade brake-to-reverse behavior; normal racing and an active rejoin return to native automatic arcade shifting. Owned gearbox behavior is restored on release. This was checked against the installed GT3 sequential gearbox and native shift logic. Release clears only owned overrides and owned event latches and restores captured source policies. Changed external ownership is preserved. Human control is protected; disabling native AI while racing releases the custom pilot. Selecting a registered opponent to spectate does not itself disable it. Disable the pilot or native AI before manually driving an opponent.
++
++## Behavior coverage and limits
++
++| Requested behavior | Active implementation and practical limits |
++|---|---|
++| 1. Grip/slip awareness | Friction-circle pressure budget; body slip and observed wheel rotational/side slip reduce drive demand. The slip-angle threshold is calibrated, not a universal measured tire peak. |
++| 2. Trail braking | Brake pressure falls with measured lateral load and brake release is rate limited. Native ABS remains active. |
++| 3. Dynamic braking | Actual trajectory, grade/bank/crest, observed brake thermal efficiency, available fuel mass and damage reserves constrain speed/deceleration. Tire temperature and tire wear are unavailable; they are explicitly false in capability telemetry. |
++| 4. Slide catch | Path-yaw error adds counter-steer; body/tire slip feathers throttle. Steering and pedal slew limits apply. |
++| 5. Curb/elevation response | Vertical curvature affects normal-load capacity; low observed wheel contact reduces throttle and steering rate. Contact loss is a proxy, not a curb/sausage-height detector. |
++| 6. 360 proximity | Four-second swept longitudinal/lateral intervals with TTC and vertical filtering. Stale snapshots cannot authorize new maneuvers; stale traffic caps speed at 12 m/s. |
++| 7. Overlap lane hold | Vehicle dimensions plus cushion constrain the permitted lane; no feasible corridor produces a brake hold. The target stays on its assigned side while overlap persists. |
++| 8. Parallel cushion | Configurable 0.5–1 m buffer, default 0.7 m, beyond combined vehicle widths. |
++| 9. Accordion anticipation | All forward cars in the snapshot constrain a stopping envelope, including vehicles beyond the nearest leader. |
++| 10. Drafting | Aligns in the lead car's wake on straights and prepares a pass when feasible; wake reduces aero-grip reserve. Does not add artificial propulsion or promise a draft speed gain. |
++| 11. Passing/cutback | Feasible inside preparation, inside-overlap state and late inside target against a wide opponent. Lane transitions are collision checked and speed limited by their curvature. No physically unsupported extra braking allowance. |
++| 12. Defense | A committed inside move before braking; retains its target under braking and yields to overlap constraints. |
++| 13. Blue flags | Requires authoritative `race.states[id].currentLap`; a faster car alone cannot trigger it. Holds its current line and slows modestly on straights. Missing lap data disables this tactic. |
++| 14. Hazards | Stops or selects a clear lateral corridor around stationary/spinning traffic. Sideways dimensions and spinning envelopes are expanded. Unregistered loose debris is not a sensed vehicle. |
++| 15. Spin hold | Body slip over 90 degrees triggers full service brake, zero throttle and centered steering until nearly stopped. ABS remains enabled, so this does not guarantee literally locked wheels. |
++| 16. Safe rejoin | Stops off track and requires fresh traffic, a one-second clear-gap observation, no predicted vehicle in the merge region, alignment within 15 degrees and a shallow target path. Rejoin speed is capped at 6 m/s. Badly aligned, upside-down or distant cars hold for a reset; no reverse/three-point recovery is implemented. |
++| 17. Damage adaptation | Broken/deflated wheels, brake-efficiency loss and deformation reduce speed/grip/braking/aero reserves. Deformation is a conservative damage proxy, not measured missing-wing downforce or suspension calibration. There is no pit-lane geometry, so autonomous pitting is unavailable and stated in telemetry/HUD. |
++
++The attached outside-line problem is addressed through actual offset-path curvature, bounded exit width, a configurable off-line grip model and concession when an overlapping inside car is ahead and the outside speed is infeasible. The controller slows while keeping its side; it does not cross an occupied lane to tuck in. An outside path is not assumed to have a smaller radius: mirrored-circle tests verify radius comes from geometry.
++
++The grip penalty uses distance from the ribbon centre as a clean-line proxy. Track widths/edges are the existing ribbon estimates; no claim of surveyed barrier clearance is made. Traffic prediction is constant velocity between 10 Hz snapshots, expires after 0.5 seconds, and considers at most 64 cars. A 450 m lookahead cannot cover arbitrary starting speeds. These are material boundaries for live validation.
++
++## Verification
++
++Passed using the installed Python 3.13 + Lupa LuaJIT 2.1 and Node:
++
++- `tools/test_gt3_trajectory.py`: real production planner/controller math; mirrored curvature/steering, lane-transition curvature, off-line grip, future hairpin, traffic queue, overlap/squeeze/TTC, draft/pass/cutback/defense, hazards, blue flags, concession, spin, fresh-gap rejoin, damage/fuel budget and closed-loop bicycle tracking.
++- `tools/test_gt3_racing.py`: existing geometry regression plus real pilot/director execution with engine-boundary doubles; stage/green, protected human, spectating, explicit manual takeover, source arbitration, external ownership preservation, actual observation adapters, invalid data, lifecycle, syntax, encoding and JSON.
++- `tools/test_gt3_mission.py`: actual mission constructor, discovery naming, graph endpoints and spawned-ID lifecycle.
++- `tools/wire_gt3_racing.py`: legacy scenario stage/green/finish wiring.
++- `node tools/test_gt3_hud.js`: HUD selection, labels, attachment and stale telemetry.
++
++Real 1,732-station ribbon benchmark with five nearby opponents sampled 217 locations at 45 m/s, approximately 0.4–0.57 ms per car/tick in these offline runs. This excludes BeamNG physics, GE collection, native planning and rendering; it is not an in-game FPS claim. The bicycle test runs 20 seconds in each direction and checks bounded controls and ribbon containment; it does not model tires, suspension, input smoothing or collisions.
++
++Both bridges reported disconnected; `simulator_connect(launch=false)` failed with `BNGDisconnectedError`. No live reload, launch, full lap, corner-speed, multi-car pass, recovery or HUD-render acceptance is claimed.
++
++## Required in-game acceptance
++
++1. Reload game Lua and restart **Scintilla GT3 Nurburgring Nordschleife Race** from the mission menu. An existing graph/controller in memory does not update from file edits. Add/open GT3 Race Control.
++2. Confirm opponents hold during countdown, release on green, show `custom_trajectory`, and receive fresh traffic. Check the original human car remains manual. Tab to watch an opponent; disable native AI to verify manual takeover and cleared controls.
++3. Start with a single opponent and conservative speed calibration. Verify steering direction/lock and wheelbase before raising pace. Record commanded versus measured pedals/steering, speed ceiling, slip and actual track clearance.
++4. Validate a full lap, including crests and braking transitions. Then test two-wide sweepers, a three-car braking queue, a stopped/sideways obstruction, outside concession, and spin/off-track rejoin with approaching traffic.
++5. Verify finish/reset/disable cleanup. Tire-temperature/wear tuning and autonomous pit return require additional real telemetry/geometry; do not treat their capability flags as implemented features.
++
++Exact originals and hashes: `docs/agent-work/hierarchical-racing/baseline.zip` and `baseline.json`. Current patch inventory and diff are in the same folder. No commit, push, game installation edit or deployment occurred.
++
++---
++
++# Historical implementation notes (superseded by the section above)
++
++# Vehicle-local GT3 race pilot
++
++
++
++Implemented directly by Astra at the user's request. This supersedes the previous GE planner, command leases, named profiles and risk sliders. It is a deterministic controller, not a trained GT Sophy policy or a verified equivalent in performance.
++
++
++
++## Launch and scope
++
++
++
++Reload vehicle/game Lua and restart **Scintilla GT3 Nurburgring Nordschleife Race** from the mission menu. The legacy custom scenario also remains supported at `levels/gheo_nordschleife_2026/scenarios/nordschleife/scintillarace.json`. Add the **GT3 Race Control** UI app. A full scenario restart is required: an already-loaded old actuator cannot be replaced by changing its file on disk.
++
++
++
++Both launch paths now integrate the pilot. The native `aiRace` mission uses a mission-specific constructor override to load its own `gt3Race.flow.json`, preserving native race setup, progress and rewards. Its adapter consumes the spawned `aiVehIds` table; the separate custom scenario continues to use `flowEditor/RaceScenario/race.flow.json`. No shared installed mission-type file is modified. Ambient Scintillas are never automatically enrolled. Only explicitly spawned race participant IDs are eligible; player IDs are excluded in GE and the mission human ID is protected locally before taking or applying pedal control. Selecting a mission-authorized opponent with Tab is treated as spectating; disabling its native AI releases the pilot for manual takeover.
++
++
++
++## Runtime ownership and timing
++
++
++
++`lua/vehicle/controller/gt3RacePilot.lua` is dynamically loaded using the installed `controller.loadControllerExternal` API at order 450. The installed main vehicle controller has order 500. Native AI, input and electrics update before these controllers. Thus the pilot writes `throttleOverride` and `brakeOverride` before the main vehicle controller reads them in the same graphics update. Geometry planning, traffic interpretation, speed-dependent grip parameters, trail braking and pedal decisions all run locally in Vehicle Lua.
++
++
++
++The actual callback is `updateGFX(dt)`, at the simulation graphics cadence, **not a guaranteed 60 Hz or 2000 Hz physics controller**. Native steering consumes grip settings on its following graphics update. The game consumes pedal overrides in its graphics-stage controller; attaching a 2 kHz planner would not make that consumer run at 2 kHz.
++
++
++
++GE sends only registration/phase/calibration changes and 10 Hz world-space traffic snapshots. Vehicle telemetry returns at 10 Hz. There is no GE pedal-command loop or command lease. Traffic older than 0.5 simulation seconds is ignored. Telemetry older than 0.75 seconds is hidden. Queues remain for orchestration and telemetry, not steering or pedal decisions.
++
++
++
++Countdown and start-screen nodes stage registered cars with throttle 0 and service brake 1, including while native AI is disabled. The actual countdown `finished` output switches to racing; the first local graphics update computes launch pedals. Individual finish, scenario shutdown, reset, disable, seated-player takeover and conflicting pedal ownership release the pilot. Off-track/incorrect-direction projection hands control to native recovery; GE retries acquisition at one-second intervals. Resets restage the participant. Native AI stop/disable during racing also releases the pilot.
++
++
++
++Parameters, aggression, speed mode and avoidance are restored from their public getters/state. Racing/profile/traction selectors have setters but no corresponding inspected getters; their racing configuration persists until normal native reset. Another owner's differing pedal override is not erased. The legacy actuator API rejects serialized pedal commands.
++
++
++
++## Geometry, physics and braking
++
++
++
++The pilot loads the existing 1,732-station ribbon locally, deriving lateral/vertical curvature and banking. The measured closed-loop ribbon length is about 20,797 m. The horizon is 450 m. A backward spatial braking envelope includes every bend in that horizon; a nearer sweeper cannot mask a tighter future corner. No fictitious radius improvement is credited for a desired line that native AI has not executed.
++
++
++
++One physical calibration replaces all profiles. Defaults are hypotheses requiring measurement on the actual GT3 tire/aero configuration:
++
++
++
++- Mechanical friction `tireMu = 1.50`.
++
++- Dimensionless AI friction multiplier `mu(v) = 1.50 + 0.00004 * v^2`, with v in m/s.
++
++- Lateral acceleration on a level road is `g * mu(v)`, modified by grade/bank, vertical curvature, wake reserve and a 3 G cap.
++
++- Brake calibration is 14 m/s^2, with modeled drag and engine deceleration.
++
++
++
++The supplied specification's numbers are inconsistent: its multiplier is about **1.623 at 200 km/h**, not 2.2-2.5. This implementation preserves the supplied coefficient units instead of inflating it silently. Native aggression and static-friction multiplier are both updated because native AI limits acceleration by their minimum. Actual grip and corner speeds are not established by the injected multiplier.
++
++
++
++Below the envelope, throttle is 1. Feasible fast sweepers (apex at least 170 km/h, radius at least 160 m, excess speed at most 45 km/h) use 0.80 maintenance throttle and exactly zero brake. Threshold braking starts at the limiting envelope/stopping distance; measured lateral acceleration reduces pressure through the friction ellipse. Wheel slip reduces global pressure in addition to the vehicle's native per-wheel ABS. The pilot does not turn off vehicle ABS. Friction utilization uses measured longitudinal/lateral sensor acceleration divided by modeled limits; it is an estimate, not a measured tire-force circle.
++
++
++
++Necessary exceptions: predicted collisions and entries outside the feasible sweeper criteria may brake. A fixed 450 m horizon cannot guarantee stopping from arbitrary speeds. Maintenance throttle is the requested policy; no claim is made that 80% throttle necessarily slows this car or maintains downforce through exhaust flow. Such claims require measurement. The code guards nonfinite configuration, invalid geometry and unloaded/off-track projection rather than blindly commanding full throttle.
++
++
++
++## Racing line and traffic boundary
++
++
++
++Native `ai.setRacing(true)` provides actual steering and alternative racing/overtaking plans. Desired entry/apex/exit offsets, draft alignment, inside attack, defensive intent and side-by-side room are calculated and bounded to the estimated ribbon. However, the inspected installed AI has **no public route-offset setter**. These desired offsets are telemetry only (`customLineApplied=false`), not a custom lateral controller. No private upvalues, invented APIs, installed game files or artificial draft forces are used.
++
++
++
++Draft, attack, side-by-side and defensive states influence local traffic interpretation and pedal policy; native AI decides the actual lateral maneuver. A swept relative-motion test includes lateral convergence and stopped cars. The controller does not guarantee a 1.8 m racing gap, custom curb clipping, slingshot execution, an optimal line, a 12-18 km/h draft gain, or full-lap Sophy-level performance. Those remain unfulfilled performance/lateral-control requirements under the selected native-steering architecture.
++
++
++
++The HUD follows an eligible live opponent, clearing player/orphan/finished selections. It displays speed in km/h and mph, apex target, zone, tactical intent, lateral G, estimated G-G utilization and commanded versus sampled measured pedals. A zero pedal value is preserved as zero. Physical calibration remains available through validated director APIs, but all risk/profile sliders are removed.
++
++
++
++## Calibration API and mailbox migration
++
++
++
++`setGridTuning`, `setVehicleTuning`, `clearVehicleTuning`, `setEnabled`, `getState` and `reloadTrack` remain available on `extensions.gt3RaceControl`. Only keys in `raceProfiles.bounds` are accepted. `raceProfiles.lua` is retained as a compatibility filename and contains no named drivers. Old `risk`, `brakingConfidence`, `passingAssertiveness`, reaction-time and friction-range documents are rejected explicitly; replace their grid/vehicle settings with physical parameters or empty objects and increase the revision.
++
++
++
++The existing installation-owned mailbox directory in `settings/gt3RaceBridge.json` is retained. It carries calibration and telemetry, never pedal commands. Invalid document revisions/settings are rejected before replacement.
++
++
++
++## Verification
++
++
++
++Passed with the installed Python/LuaJIT runtime:
++
++
++
++```
++
++C:/Users/Paul/AppData/Local/Programs/Python/Python313/python.exe tools/test_gt3_racing.py
++
++C:/Users/Paul/AppData/Local/Programs/Python/Python313/python.exe tools/wire_gt3_racing.py
++
++node tools/test_gt3_hud.js
++
++```
++
++
++
++Coverage includes actual Lua syntax/execution, geometry and lap wrap, aero units, crest unloading, flat/lift/threshold cases, future hairpins, collision/convergence, stage/green, measured-load trail braking, wheel-slip pressure reduction, continuation without GE commands, stale traffic, profile rejection, player takeover, conflicting ownership, reset/disable/shutdown, actual flowgraph adapter methods, configuration failure telemetry and session sequencing. The real-ribbon benchmark samples every eighth station at 55 m/s and produced 77 threshold, 123 flat-out and 17 lift decisions. Measured offline planner time varied approximately 0.05-0.14 ms per tick; this is not an in-game performance claim. Wiring validation checks explicit stage/GO/finish links and graph link endpoints. HUD tests check selection and labels, not rendered in-game appearance.
++
++
++
++Installed API evidence: `lua/vehicle/main.lua` lines 82-90 establish graphics ordering; `controller.lua` lines 297-373 expose runtime controller loading/sorting; `controller/vehicleController/vehicleController.lua` order 500 and lines 454-456 consume overrides; `ai.lua` lines 2025-2032 expose racing mode, lines 2812/3704 use the aggression/friction minimum, and line 5163 reads the friction multiplier.
++
++
++
++Both BeamNG bridge status tools reported disconnected. An attach attempt with `launch=false` failed with `BNGDisconnectedError`. No live game reload, rendered HUD check, countdown observation, full lap, Schwedenkreuz speed/brake acceptance or multi-car maneuver acceptance has been performed. Start the custom scenario with fresh Lua to conduct those tests; do not interpret offline mocks as on-track validation.
++
++
++
++Original files and hashes are preserved in `docs/agent-work/vehicle-race-pilot/baseline.zip` and `baseline.json`. Changes were made directly in the unpacked mod; no commit, push or game-installation patch was performed.
++
++
++
++## October 8 mission-entry correction
++
++
++
++The game log proved that the reported empty HUD occurred in `gheo_nordschleife_2026/aiRace/001-scintilla-gt3-nordschleife`. That entry previously used the stock graph, so none of its opponents were registered with this pilot. The former offline tests covered only the custom scenario. They did not establish integration with the mission the user actually launched.
++
++
++
++A per-mission `constructor.lua` now overrides `getFgPath` using the installed loader's supported merge mechanism. The mission-local graph passes its native spawned-ID table to `gt3MissionPilotNode`; native `activateRaceNode` starts route steering before pilot activation. Start screen/countdown stage the cars; finish/failure/reset release control. Stock randomized race-parameter application is removed from this mission-local graph. Six small wrappers reuse installed native custom nodes without copying or modifying their implementation. This graph is based on the inspected installed 0.39 implementation and should be compared on game upgrades.
++
++
++
++The HUD has been restyled and shows explicit attachment/connection/active states, clears stale UI telemetry, polls for reconnection and cancels its timer when removed. The enabled setting alone is no longer presented as proof that a pilot is attached.
++
++
++
++Additional passing regression: `tools/test_gt3_mission.py` checks the actual mission constructor, graph links, required custom-node wrappers and spawned-ID lifecycle. Existing LuaJIT and HUD tests also pass. The observed crash/slow lap was not a verified run of this pilot; connecting the mission does not prove that crashes, speed or awareness meet on-track acceptance. Live validation remains required. Reload game Lua and restart the mission to replace an already-loaded graph.
++
++
++
++## Loader and spectator correction
++
++
++
++A subsequent real game log identified `unable to find node type: gt3MissionPilot`. The installed flowgraph manager searches `*Node.lua`, so the prior adapter name was never discovered and became a ghost node. Renamed mission and legacy lifecycle adapters and all graph references to `gt3MissionPilotNode` and `gt3GridLifecycleNode`. Regression checks now enforce the actual loader naming contract, in addition to mere file existence.
++
++
++
++The director now captures the stable mission `playerId` rather than equating the currently selected vehicle with the human participant. That ID is transmitted to the local pilot. Explicit mission opponents continue racing while selected for viewing. The original human car is always excluded. Disable AI (or the pilot) before manually driving an opponent. Unscoped registrations retain the conservative selected-player exclusion. Tests cover this Tab workflow, grid hold while selected, protection of the original human car and disabling AI to release overrides.
++
++
++
++The corrected code passes offline tests; live attachment after this correction has not yet been observed. Native steering still does not execute the calculated custom racing-line offsets. Fast, reliable custom racing requires an executed trajectory and on-track calibration; these lifecycle fixes are not proof of that performance.
++
+--- /dev/null
++++ lua/common/gt3/raceTrajectory.lua
+@@ -0,0 +1,295 @@
++-- Executed trajectory, traffic constraints and deterministic race/recovery state.
++-- Units: metres, seconds, radians; positive offsets/curvature/yaw turn LEFT.
++local M={}
++local base=require('gt3/racePlanner')
++local abs,min,max,sqrt=math.abs,math.min,math.max,math.sqrt
++local clamp,dot,sub=base.clamp,base.dot,base.sub
++local function length(a) return sqrt(dot(a,a)) end
++local function unit(a) local n=max(length(a),1e-9);return {x=a.x/n,y=a.y/n,z=a.z/n} end
++local function cross(a,b) return {x=a.y*b.z-a.z*b.y,y=a.z*b.x-a.x*b.z,z=a.x*b.y-a.y*b.x} end
++local function mix(a,b,t) return {x=a.x+(b.x-a.x)*t,y=a.y+(b.y-a.y)*t,z=a.z+(b.z-a.z)*t} end
++local function shifted(a,b,t) return {x=a.x+b.x*t,y=a.y+b.y*t,z=a.z+b.z*t} end
++local function smooth(t) t=clamp(t,0,1);return t*t*t*(10+t*(-15+6*t)) end
++function M.newState() return {time=0,target=0,mode='free',commitUntil=0,steer=0,throttle=0,brake=0,damage=0,gapTime=0} end
++
++-- Cubic Hermite centre ribbon; identical geometry feeds speed and steering.
++function M.sample(track,index,along)
++  local a=track.samples;local n=#a
++  while along>=a[index].ds do along=along-a[index].ds;index=index%n+1 end
++  local s,b,prev=a[index],a[index%n+1],a[(index-2)%n+1]
++  local t=clamp(along/s.ds,0,1);local t2,t3=t*t,t*t*t
++  local m0=unit(shifted(prev.tangent,s.tangent,1));local m1=unit(shifted(s.tangent,b.tangent,1))
++  local pos={}
++  for _,k in ipairs({'x','y','z'}) do
++    pos[k]=(2*t3-3*t2+1)*s.pos[k]+(t3-2*t2+t)*s.ds*m0[k]+(-2*t3+3*t2)*b.pos[k]+(t3-t2)*s.ds*m1[k]
++  end
++  local normal=unit(mix(s.normal,b.normal,t));local tangent=unit(mix(m0,m1,t))
++  return {pos=pos,normal=normal,tangent=tangent,left=unit(cross(normal,tangent)),
++    width=min(s.width,b.width),grade=tangent.z,verticalKappa=s.verticalKappa,
++    kappa=s.effectiveKappa or s.kappa,station=(s.station+along)%track.length,index=index,along=along}
++end
++
++local function interval(x,v,r,h)
++  if abs(v)<1e-6 then if abs(x)<=r then return 0,h end;return h+1,-1 end
++  local a,b=(-r-x)/v,(r-x)/v;return max(0,min(a,b)),min(h,max(a,b))
++end
++-- Continuous swept rectangles and all forward cars (not just the first car).
++function M.traffic(track,ego,others,p)
++  local hw,hl=ego.halfWidth,ego.halfLength
++  local edge=ego.pr.sample.width/2-hw-p.edgeMargin
++  local r={lo=-max(0,edge),hi=max(0,edge),cars={},ttc=math.huge,wake=0,
++    emergency=false,side=false,lead=nil,rear=nil,speedLimit=p.maxSpeed,blocked=edge<0}
++  for _,o in ipairs(others) do
++    local ds=base.delta(track,ego.pr.station,o.pr.station)
++    local lat=o.pr.lateral-ego.pr.lateral
++    local gap=ds-hl-o.halfLength
++    local dv=o.progress-ego.progress;local dl=o.lateralSpeed-ego.lateralSpeed
++    local a,b=interval(ds,dv,hl+o.halfLength+0.6,4)
++    local c,d=interval(lat,dl,hw+o.halfWidth+p.sideCushion,4)
++    local t=max(a,c)
++    if t<=min(b,d) then r.ttc=min(r.ttc,t) end
++    local record={car=o,ds=ds,gap=gap,lateral=lat,ttc=t<=min(b,d) and t or math.huge}
++    r.cars[#r.cars+1]=record
++    if abs(ds)<hl+o.halfLength+1.5 then
++      r.side=true
++      if lat>=0 then r.hi=min(r.hi,o.pr.lateral-o.halfWidth-hw-p.sideCushion)
++      else r.lo=max(r.lo,o.pr.lateral+o.halfWidth+hw+p.sideCushion) end
++      if not r.overlap or ds>r.overlap.ds then r.overlap=record end
++    end
++    if ds>0 and abs(lat)<hw+o.halfWidth+p.sideCushion then
++      if not r.lead or ds<r.lead.ds then r.lead=record end
++      -- Anticipate stopped/slow traffic through up to the entire visible queue.
++      local reserve=max(3,ego.speed*p.followTime)
++      local decel=p.brakeDecel*p.brakeSafety*0.65
++      local safe=sqrt(max(0,o.progress)^2+2*decel*max(0,gap-reserve))
++      r.speedLimit=min(r.speedLimit,safe)
++      if gap<reserve then r.speedLimit=min(r.speedLimit,max(0,o.progress-(reserve-gap)*0.7)) end
++    elseif ds<0 and ds>-60 and dv>0.5 then
++      if not r.rear or ds>r.rear.ds then r.rear=record end
++    end
++  end
++  r.emergency=r.ttc<p.emergencyTTC and ego.speed>2
++  r.blocked=r.blocked or r.lo>r.hi
++  if r.lead and r.lead.ds<55 and abs(ego.pr.sample.kappa)<0.001 then
++    r.wake=p.wakeGripLoss*clamp(1-r.lead.ds/55,0,1)
++  end
++  return r
++end
++
++local function laneFree(traffic,ego,target,horizon,p)
++  for _,r in ipairs(traffic.cars) do
++    local o=r.car
++    local a,b=interval(r.ds,o.progress-ego.progress,ego.halfLength+o.halfLength+5,horizon)
++    if a<=b then
++      local clearance=ego.halfWidth+o.halfWidth+p.sideCushion
++      -- Swept lateral band also protects the transition across the rival.
++      local lo=min(ego.pr.lateral,target)-clearance
++      local hi=max(ego.pr.lateral,target)+clearance
++      local x,y=o.pr.lateral,o.pr.lateral+o.lateralSpeed*horizon
++      if max(x,y)>=lo and min(x,y)<=hi then return false end
++    end
++  end
++  return true
++end
++
++local function recovery(state,ego,traffic,fresh,dt,p)
++  local heading=dot(ego.dir,ego.pr.sample.tangent)
++  local off=abs(ego.pr.lateral)+ego.halfWidth>ego.pr.sample.width/2 or abs(ego.pr.height)>1.5
++  if ego.speed>3 and abs(ego.slipAngle)>math.pi/2 then state.recovery='spin_hold' end
++  if state.recovery=='spin_hold' then
++    if ego.speed>0.8 then return 'spin_hold' end
++    state.recovery='rejoin_wait';state.gapTime=0
++  end
++  if off and not state.recovery then state.recovery='rejoin_wait';state.gapTime=0 end
++  if state.recovery then
++    local clear=fresh and heading>math.cos(math.rad(15)) and abs(ego.pr.height)<1.5
++    for _,r in ipairs(traffic.cars) do
++      -- Treat traffic occupying the merge region in the next four seconds as unsafe.
++      local a,b=interval(r.ds,r.car.progress-max(ego.progress,4),ego.halfLength+r.car.halfLength+12,4)
++      if a<=b then clear=false end
++    end
++    if not clear then state.gapTime=0;state.recovery='rejoin_wait'
++    else state.gapTime=state.gapTime+dt end
++    if state.recovery=='rejoin_wait' and state.gapTime>1 and ego.speed<1 then state.recovery='rejoining' end
++    if state.recovery=='rejoining' and not off and abs(ego.pr.lateral)<ego.pr.sample.width/2-ego.halfWidth-p.edgeMargin then
++      state.recovery=nil;state.gapTime=0
++    end
++    return state.recovery
++  end
++end
++
++function M.choose(track,state,ego,traffic,p,dt,fresh)
++  state.time=state.time+dt
++  local rec=recovery(state,ego,traffic,fresh,dt,p)
++  local nominal=base.plan(track,ego.pr,ego.speed,p,{wake=traffic.wake})
++  local sign=nominal.kappa>=0 and 1 or -1
++  -- Corner direction comes from the limiting future bend, including straight entries.
++  if nominal.entryDistance>0 then
++    local s=M.sample(track,ego.pr.index,ego.pr.along+nominal.entryDistance);sign=s.kappa>=0 and 1 or -1
++  end
++  local lo,hi=traffic.lo,traffic.hi
++  local target=clamp(nominal.desiredLineOffsetM,lo,hi)
++  local mode='free'
++  local nearBrake=nominal.apexRadius<500 and nominal.entrySpeed<p.maxSpeed*0.95
++    and nominal.entryDistance<=nominal.stoppingDistance+max(25,ego.speed)
++  if rec then
++    mode=rec;target=clamp(ego.pr.lateral,min(lo+0.35,hi),max(hi-0.35,lo))
++  elseif traffic.blocked then mode='corridor_blocked';target=ego.pr.lateral
++  elseif traffic.side then
++    mode='side_by_side';target=clamp(state.target,lo,hi)
++    if traffic.overlap and ego.pr.lateral*sign>traffic.overlap.car.pr.lateral*sign and nearBrake then mode='dive_inside' end
++  elseif state.time<state.commitUntil then
++    mode=state.mode;target=clamp(state.target,lo,hi)
++  elseif fresh then
++    local lead,rear=traffic.lead,traffic.rear
++    if rear and ego.lap and rear.car.lap and rear.car.lap>ego.lap and abs(ego.pr.sample.kappa)<0.001 then
++      mode='blue_flag';target=clamp(ego.pr.lateral,lo,hi) -- predictable hold, never swerve at leader
++    elseif lead and (lead.car.speed<3 or lead.car.spinning) then
++      local left=lead.car.pr.lateral+lead.car.halfWidth+ego.halfWidth+p.sideCushion
++      local right=lead.car.pr.lateral-lead.car.halfWidth-ego.halfWidth-p.sideCushion
++      local candidate=left<=hi and left or right
++      if candidate>=lo and candidate<=hi and laneFree(traffic,ego,candidate,3,p) then
++        mode='hazard_avoid';target=candidate
++      else mode='hazard_stop';target=ego.pr.lateral end
++    elseif lead and nearBrake and abs(lead.car.pr.lateral)>1.5 and lead.car.pr.lateral*sign<0 then
++      mode='cutback';target=sign>0 and hi*0.6 or lo*0.6
++      if not laneFree(traffic,ego,target,2.5,p) then mode='follow';target=ego.pr.lateral end
++    elseif lead and lead.ds<55 and not nearBrake then
++      mode='draft';target=clamp(lead.car.pr.lateral,lo,hi)
++      if lead.ds<30 and ego.progress>lead.car.progress+1 then
++        local candidate=sign>0 and hi or lo
++        if laneFree(traffic,ego,candidate,3,p) then mode='pass_prepare';target=candidate end
++      end
++    elseif rear and nearBrake and state.brake<0.05 and ego.speed<nominal.brakeEnvelope then
++      local candidate=sign>0 and hi*0.65 or lo*0.65
++      if laneFree(traffic,ego,candidate,3,p) then mode='defend';target=candidate end
++    elseif lead then mode='follow';target=clamp(ego.pr.lateral,lo,hi) end
++  end
++  -- Never start a lateral maneuver into occupied space, even a nominal racing line.
++  if not rec and not traffic.side and not laneFree(traffic,ego,target,2,p) then target=clamp(ego.pr.lateral,lo,hi) end
++  -- No defensive weave or move under braking. Existing overlap constraints still win.
++  if state.mode=='defend' and state.brake>0.05 and not rec then mode='defend';target=clamp(state.target,lo,hi) end
++  if mode~=state.mode and (mode=='pass_prepare' or mode=='cutback' or mode=='defend' or mode=='hazard_avoid') then state.commitUntil=state.time+2 end
++  if not fresh and not rec then mode='traffic_unknown';target=clamp(ego.pr.lateral,lo,hi);state.commitUntil=0 end
++  state.target,state.mode=target,mode
++  return {target=target,mode=mode,nominal=nominal,turnSign=sign,recovery=rec,lo=lo,hi=hi}
++end
++
++function M.path(track,ego,choice,p)
++  local nodes={};local spacing=5
++  local transition=max(35,ego.speed*1.8,abs(choice.target-ego.pr.lateral)*22)
++  if choice.recovery then transition=max(transition,abs(choice.target-ego.pr.lateral)/math.tan(math.rad(10))) end
++  for distance=0,p.lookahead+spacing,spacing do
++    local s=M.sample(track,ego.pr.index,ego.pr.along+distance)
++    local usable=max(0,s.width/2-ego.halfWidth-p.edgeMargin)
++    local offset=ego.pr.lateral+(choice.target-ego.pr.lateral)*smooth(distance/transition)
++    -- Rejoin starts outside the ribbon; other paths never project through track edges.
++    if not choice.recovery then offset=clamp(offset,-usable,usable) end
++    local point=shifted(s.pos,s.left,offset)
++    nodes[#nodes+1]={pos=point,offset=offset,sample=s,distance=distance,ds=spacing,
++      surface=1-p.offlineGripLoss*clamp((abs(offset)-1)/2.5,0,1)}
++  end
++  for i=2,#nodes-1 do
++    local n=nodes[i];local a=sub(n.pos,nodes[i-1].pos);local b=sub(nodes[i+1].pos,n.pos)
++    local ab=shifted(a,b,1);local denom=max(length(a)*length(b)*length(ab),1e-6)
++    local bend=cross(a,b)
++    n.sample.kappa=2*dot(bend,n.sample.normal)/denom
++    n.sample.effectiveKappa=n.sample.kappa
++    n.sample.verticalKappa=2*dot(bend,{x=-n.sample.left.x,y=-n.sample.left.y,z=-n.sample.left.z})/denom
++    n.sample.tangent=unit(ab);n.sample.grade=n.sample.tangent.z
++    n.ds=length(b)
++  end
++  nodes[1].sample.kappa=nodes[2].sample.kappa;nodes[1].sample.effectiveKappa=nodes[2].sample.kappa
++  nodes[1].sample.verticalKappa=nodes[2].sample.verticalKappa
++  nodes[#nodes].sample.kappa=nodes[#nodes-1].sample.kappa;nodes[#nodes].sample.effectiveKappa=nodes[#nodes-1].sample.kappa
++  return nodes
++end
++
++function M.envelope(nodes,ego,traffic,p,health)
++  local minimum,apex=p.maxSpeed,0
++  local q={};for k,v in pairs(p) do q[k]=v end
++  q.tireMu=p.tireMu*(health.grip or 1);q.brakeDecel=p.brakeDecel*(health.brakes or 1)/(health.massRatio or 1)
++  q.aeroFrictionCoef=p.aeroFrictionCoef*(health.aero or 1)/(health.massRatio or 1)
++  for _,n in ipairs(nodes) do
++    local original=q.tireMu;q.tireMu=original*n.surface
++    n.limit=base.cornerSpeed(n.sample,q,traffic.wake)
++    n.limit=min(n.limit,health.maxSpeed or p.maxSpeed)
++    q.tireMu=original
++    if n.limit<minimum then minimum,apex=n.limit,n.distance end
++  end
++  local envelope=nodes[#nodes].limit
++  for i=#nodes-1,1,-1 do
++    local n=nodes[i];local original=q.tireMu;q.tireMu=original*n.surface
++    -- Use the lower grip budget at current/target velocity, with grade/crest already included.
++    local decel=base.decel(n.sample,min(ego.speed,envelope),q,traffic.wake)
++    envelope=min(n.limit,sqrt(envelope^2+2*decel*p.brakeSafety*n.ds))
++    q.tireMu=original
++    n.envelope=envelope
++  end
++  return min(envelope,traffic.speedLimit),minimum,apex,q
++end
++
++-- Pure pursuit of the actual path (no ideal-centreline feed-forward).
++function M.steer(nodes,state,ego,p,dt)
++  local look=clamp(ego.speed*p.steerLookahead,6,35)
++  local a,b=nodes[1],nodes[#nodes]
++  for i=2,#nodes do if nodes[i].distance>=look then a,b=nodes[i-1],nodes[i];break end end
++  local target=mix(a.pos,b.pos,clamp((look-a.distance)/max(b.distance-a.distance,1e-6),0,1))
++  local delta=sub(target,ego.pos);local left=dot(delta,ego.left)
++  local angle=math.atan(2*p.wheelbase*left/max(dot(delta,delta),1))
++  local desiredYaw=ego.speed*nodes[2].sample.kappa
++  -- Over-rotation left adds right counter-steer. Body slip left adds left steer.
++  local correction=clamp(p.steerKYaw*(ego.yawRate-desiredYaw),-0.16,0.16)
++  local catch=ego.speed>5 and (abs(ego.slipAngle)>p.slipAngleTarget or (ego.tireSlipAngle or 0)>p.slipAngleTarget)
++  local slip=catch and clamp(ego.slipAngle*0.5,-0.15,0.15) or 0
++  local targetSteer=clamp((-angle+correction-slip)/p.maxSteerAngle,-1,1)
++  local rate=p.steerMaxRate*(ego.rough and 0.5 or 1)
++  state.steer=clamp(targetSteer,state.steer-rate*dt,state.steer+rate*dt)
++  return state.steer,catch or abs(ego.yawRate-desiredYaw)>0.45
++end
++
++function M.step(track,state,ego,others,p,dt,fresh,health)
++  dt=clamp(dt,0,0.1);health=health or {}
++  local traffic=M.traffic(track,ego,others,p)
++  local choice=M.choose(track,state,ego,traffic,p,dt,fresh)
++  local nodes=M.path(track,ego,choice,p)
++  local ceiling,apex,apexD,q=M.envelope(nodes,ego,traffic,p,health)
++  local overlap=traffic.overlap
++  if overlap and ego.pr.lateral*choice.turnSign<overlap.car.pr.lateral*choice.turnSign and overlap.ds>=0
++    and (ceiling<overlap.car.speed*0.75 or traffic.blocked) then
++    choice.mode='concede';state.mode='concede';state.commitUntil=state.time+1.5
++  end
++  if choice.mode=='concede' then ceiling=min(ceiling,max(0,(overlap and overlap.car.speed or ego.speed)-3)) end
++  if choice.mode=='blue_flag' then ceiling=min(ceiling,max(0,ego.speed-2)) end
++  if not fresh then ceiling=min(ceiling,12) end
++  if choice.mode=='cutback' then ceiling=min(ceiling,apex*0.95) end
++  if choice.recovery=='rejoining' then ceiling=min(ceiling,6) end
++  local steer,catch=M.steer(nodes,state,ego,p,dt)
++  local cap=base.capacity(nodes[1].sample,ego.speed,q,traffic.wake)*nodes[1].surface
++  local ay=ego.lateralAccel and abs(ego.lateralAccel) or base.lateralDemand(nodes[1].sample,ego.speed)
++  local available=sqrt(max(0,cap*cap-min(cap,ay)^2))
++  local error=ego.speed-ceiling
++  local brake=clamp(error*0.23,0,1)*clamp(available/max(q.brakeDecel,0.1),0,1)
++  local throttle=error>0 and 0 or clamp((ceiling-ego.speed)*0.45,0,1)
++  if catch then throttle=min(throttle,0.45) end
++  if ego.rough then throttle=min(throttle,0.65) end
++  if ego.driveSlip then throttle=throttle*clamp(1-max(0,ego.driveSlip-p.slipTarget)*2,0,1) end
++  if ego.brakeSlip then brake=brake*clamp(1-max(0,ego.brakeSlip-p.slipTarget),0.25,1) end
++  local hold=choice.recovery=='spin_hold' or choice.recovery=='rejoin_wait' or traffic.blocked
++  if traffic.emergency or hold then throttle=0;brake=1 end
++  if choice.recovery=='spin_hold' or choice.recovery=='rejoin_wait' then steer=0;state.steer=0 end
++  state.throttle=clamp(throttle,state.throttle-dt*8,state.throttle+dt*2)
++  state.brake=clamp(brake,state.brake-dt*2,state.brake+dt*6)
++  if traffic.emergency or hold then state.throttle=0;state.brake=1 end
++  if state.brake>0.02 then state.throttle=0 end
++  local zone=state.brake>0.02 and (ay>2 and not hold and not traffic.emergency and 'trail_brake' or 'threshold_brake') or (state.throttle<0.95 and 'lift' or 'flat_out')
++  return {zone=zone,reason=hold and choice.mode or (traffic.emergency and 'predicted_collision' or 'executed_path_envelope'),
++    throttle=state.throttle,brake=state.brake,steering=steer,entrySpeed=apex,entryDistance=apexD,brakeEnvelope=ceiling,
++    racecraft=choice.mode,recovery=choice.recovery or 'none',desiredLineOffsetM=choice.target,lineOffsetM=ego.pr.lateral,
++    lineActuation='custom_trajectory',customLineApplied=true,trafficFresh=fresh,capacityG=cap/9.81,
++    lateralG=ay/9.81,frictionUtilization=100*sqrt((ay/max(cap,0.1))^2+((ego.longitudinalAccel or 0)/max(q.brakeDecel,0.1))^2),
++    speedMps=ego.speed,kappa=nodes[1].sample.kappa,phase=choice.nominal.phase,
++    ttc=traffic.ttc<math.huge and traffic.ttc or -1,slipAngle=ego.slipAngle,yawCatch=catch,
++    health=health,availableExitWidth=max(0,choice.hi-choice.lo),surfaceGrip=nodes[1].surface},nodes
++end
++return M
+--- /dev/null
++++ tools/test_gt3_trajectory.lua
+@@ -0,0 +1,141 @@
++local T=require('gt3/raceTrajectory')
++local B=require('gt3/racePlanner')
++local P=require('gt3/raceProfiles').resolve(1)
++local function circle(r,sign,width)
++ local m={stationSamples={}}
++ local count=math.max(360,math.ceil(2*math.pi*r/30))
++ for i=0,count-1 do local a=sign*i*2*math.pi/count
++  m.stationSamples[#m.stationSamples+1]={position={x=r*math.cos(a),y=r*math.sin(a),z=0},normal={x=0,y=0,z=1},widthEstimate=width or 12}
++ end
++ return assert(B.build(m))
++end
++local function ego(track,index,speed,offset)
++ local s=track.samples[index or 1];offset=offset or 0;speed=speed or 30
++ local pos={x=s.pos.x+s.left.x*offset,y=s.pos.y+s.left.y*offset,z=s.pos.z}
++ return {id=1,pos=pos,pr=B.project(track,pos),speed=speed,progress=speed,lateralSpeed=0,halfWidth=1,halfLength=2.3,
++  dir=s.tangent,left=s.left,slipAngle=0,yawRate=speed*s.kappa,lateralAccel=speed*speed*math.abs(s.kappa)}
++end
++local function other(e,ds,lat,speed,id)
++ return {id=id or 2,pr={station=e.pr.station+ds,lateral=lat,height=0,sample=e.pr.sample},
++ speed=speed,progress=speed,lateralSpeed=0,halfWidth=1,halfLength=2.3}
++end
++local function traffic() return {wake=0,speedLimit=P.maxSpeed} end
++local left,right=circle(100,1),circle(100,-1)
++for _,track in ipairs({left,right}) do
++ local e=ego(track,1,25,0)
++ local path=T.path(track,e,{target=0},P)
++ assert(math.abs(math.abs(path[10].sample.kappa)-0.01)<0.00015,'actual circle curvature')
++ local mem=T.newState();local steer=T.steer(path,mem,e,P,0.1)
++ assert(steer*track.samples[1].kappa<0,'mirrored steering direction')
++ local measured={}
++ for _,offset in ipairs({-3,3}) do
++  local car=ego(track,1,25,offset)
++  local pp=T.path(track,car,{target=offset},P)
++  measured[offset]=T.envelope(pp,car,traffic(),P,{})
++ end
++ -- Equal surface penalty: smaller inside radius must be slower, not assumed outside.
++ if track==left then assert(measured[3]<measured[-3]) else assert(measured[-3]<measured[3]) end
++end
++local straight=circle(10000,1,12);local e=ego(straight,1,40,0)
++local p0=T.path(straight,e,{target=0},P);local p1=T.path(straight,e,{target=4},P)
++local peak0,peak1=0,0
++for i=2,#p1-1 do peak0=math.max(peak0,math.abs(p0[i].sample.kappa));peak1=math.max(peak1,math.abs(p1[i].sample.kappa)) end
++assert(peak1>peak0*2,'lane transition curvature enters physical ceiling')
++local clean=T.path(left,ego(left,1,25,0),{target=0},P)
++local dirty=T.path(left,ego(left,1,25,-3),{target=-3},P)
++assert(dirty[1].surface<clean[1].surface,'off-line grip model')
++local normal=T.envelope(clean,ego(left),traffic(),P,{})
++local damaged=T.envelope(clean,ego(left),traffic(),P,{grip=0.6,maxSpeed=22,aero=0.5})
++assert(damaged<normal and damaged<=22,'damage limits actual target')
++local light=T.envelope(clean,ego(left),traffic(),P,{massRatio=1})
++local heavy=T.envelope(clean,ego(left),traffic(),P,{massRatio=1.1})
++assert(heavy<light,'fuel mass reduces aero/brake acceleration')
++local queue={other(e,25,0,38),other(e,50,0,10,3),other(e,75,0,0,4)}
++local single=T.traffic(straight,e,{queue[1]},P)
++local multi=T.traffic(straight,e,queue,P)
++assert(multi.speedLimit<single.speedLimit,'look through queue to slowing traffic')
++local side=other(e,0,3,40)
++local radar=T.traffic(straight,e,{side},P)
++assert(radar.side and not radar.emergency and radar.hi<=0.3+1e-9,'parallel footprint plus cushion')
++side.lateralSpeed=-4
++assert(T.traffic(straight,e,{side},P).emergency,'converging side car TTC')
++local blocked=T.traffic(straight,e,{other(e,0,1,40),other(e,0,-1,40,3)},P)
++assert(blocked.blocked,'two-sided squeeze has no feasible lane')
++local hold=T.step(straight,T.newState(),e,{other(e,0,1,40),other(e,0,-1,40,3)},P,0.1,true,{})
++assert(hold.brake==1 and hold.throttle==0,'infeasible lane brakes instead of clamp inversion')
++local st=T.newState();local spin=ego(left,1,20,0);spin.slipAngle=2
++local plan=T.step(left,st,spin,{},P,0.1,true,{})
++assert(plan.recovery=='spin_hold' and plan.brake==1 and plan.throttle==0 and plan.steering==0)
++local off=ego(left,1,0,7);st=T.newState()
++for i=1,30 do plan=T.step(left,st,off,{},P,0.1,false,{}) end
++assert(plan.recovery=='rejoin_wait' and plan.brake==1,'stale empty radar is never a rejoin gap')
++local incoming=other(off,-50,0,40)
++for i=1,20 do plan=T.step(left,st,off,{incoming},P,0.1,true,{}) end
++assert(plan.recovery=='rejoin_wait','rear traffic blocks rejoin')
++for i=1,15 do plan=T.step(left,st,off,{},P,0.1,true,{}) end
++assert(plan.recovery=='rejoining' and plan.brakeEnvelope<=6,'fresh stable gap permits slow rejoin')
++local rejoinPath=T.path(left,off,{target=4.4,recovery='rejoining'},P)
++for i=2,#rejoinPath do
++ assert(math.abs(rejoinPath[i].offset-rejoinPath[i-1].offset)/5<math.tan(math.rad(10)),'shallow merge')
++end
++local rear=other(e,-15,0,50);st=T.newState();e.lap=0;rear.lap=1
++plan=T.step(straight,st,e,{rear},P,0.1,true,{})
++assert(plan.racecraft=='blue_flag' and math.abs(plan.desiredLineOffsetM-e.pr.lateral)<0.01)
++rear.lap=nil;st=T.newState();plan=T.step(straight,st,e,{rear},P,0.1,true,{})
++assert(plan.racecraft~='blue_flag','closing speed alone is not a lap signal')
++local draft=T.step(straight,T.newState(),e,{other(e,45,0,40)},P,0.1,true,{})
++assert(draft.racecraft=='draft','straight wake alignment')
++local attack=T.step(straight,T.newState(),e,{other(e,25,0,38)},P,0.1,true,{})
++assert(attack.racecraft=='pass_prepare' and math.abs(attack.desiredLineOffsetM)>2,'feasible overtake preparation')
++local bend=ego(left,1,20,0)
++local defense=T.newState()
++local defensive=T.step(left,defense,bend,{other(bend,-40,0,22)},P,0.1,true,{})
++assert(defensive.racecraft=='defend','single pre-braking defense')
++defense.brake=0.6;local line=defense.target
++local locked=T.step(left,defense,bend,{},P,0.1,true,{})
++assert(locked.racecraft=='defend' and locked.desiredLineOffsetM==line,'no defensive move under braking')
++local cut=T.step(left,T.newState(),bend,{other(bend,25,-2,20)},P,0.1,true,{})
++assert(cut.racecraft=='cutback','late inside line against wide opponent')
++local hazard=T.step(straight,T.newState(),e,{other(e,12,0,0)},P,0.1,true,{})
++assert(hazard.brake>0 and hazard.throttle==0,'stationary obstruction brakes')
++local moving=other(e,15,0,30);moving.spinning=true
++local yellow=T.step(straight,T.newState(),e,{moving},P,0.1,true,{})
++assert(yellow.racecraft=='hazard_stop' or yellow.racecraft=='hazard_avoid','spinning vehicle recognized as hazard')
++local curveEgo=ego(left,1,30,-3);local inside=other(curveEgo,1,0,60)
++st=T.newState();st.target=-3
++plan=T.step(left,st,curveEgo,{inside},P,0.1,true,{})
++assert(plan.racecraft=='concede' and plan.desiredLineOffsetM<inside.pr.lateral,'outside concession holds its lane')
++local over=ego(left,1,80,0);over.lateralAccel=4
++plan=T.step(left,T.newState(),over,{},P,0.1,true,{})
++assert(plan.throttle==0 and plan.brake>0,'hard physical ceiling wins over maintenance throttle')
++local lower=T.newState();local higher=T.newState()
++over.lateralAccel=2;local low=T.step(left,lower,over,{},P,0.1,true,{})
++over.lateralAccel=14;local high=T.step(left,higher,over,{},P,0.1,true,{})
++assert(high.brake<=low.brake,'trail pressure leaves lateral grip budget')
++local catchEgo=ego(left,1,20,0);catchEgo.slipAngle=0.3;catchEgo.yawRate=1.2
++plan=T.step(left,T.newState(),catchEgo,{},P,0.1,true,{})
++assert(plan.yawCatch and plan.throttle<=0.45,'yaw and slip reserve')
++local st2=T.newState();st2.throttle=1;catchEgo.rough=true
++plan=T.step(left,st2,catchEgo,{},P,0.1,true,{})
++assert(plan.throttle<=0.65,'unloaded/curb reserve')
++-- Future geometric hairpin imposes braking well before the turn; no authored speed table.
++local future=T.path(straight,e,{target=0},P)
++for i=18,23 do future[i].sample.kappa=0.05;future[i].sample.effectiveKappa=0.05 end
++local limited=T.envelope(future,e,traffic(),P,{})
++assert(limited<70,'future tight turn bounds present speed')
++-- Closed-loop bicycle smoke, using the actual executed path/controller, both directions.
++for _,track in ipairs({left,right}) do
++ local car=ego(track,1,22,0);local yaw=math.atan2(car.dir.y,car.dir.x);local mem=T.newState();local worst=0
++ for tick=1,1000 do
++  car.pr=B.project(track,car.pos,car.pr.index);car.progress=car.speed;car.lateralSpeed=0
++  local out=T.step(track,mem,car,{},P,0.02,true,{})
++  car.yawRate=-car.speed/P.wheelbase*math.tan(out.steering*P.maxSteerAngle)
++  yaw=yaw+car.yawRate*0.02
++  car.dir={x=math.cos(yaw),y=math.sin(yaw),z=0};car.left={x=-math.sin(yaw),y=math.cos(yaw),z=0}
++  car.pos.x=car.pos.x+car.dir.x*car.speed*0.02;car.pos.y=car.pos.y+car.dir.y*car.speed*0.02
++  worst=math.max(worst,math.abs(car.pr.lateral))
++  assert(math.abs(out.steering)<=1 and out.throttle>=0 and out.brake<=1)
++ end
++ assert(worst<5,'kinematic tracking stays inside ribbon: '..worst)
++end
++print('PASS executed geometry, mirrored tracking, dynamic speed, queue/overlap, spin, rejoin, concession, blue flags, grip and damage')
+--- /dev/null
++++ tools/test_gt3_trajectory.py
+@@ -0,0 +1,32 @@
++"""Production Lua behavioral tests and real-ribbon CPU benchmark (not live BeamNG)."""
++from pathlib import Path
++import json
++import time
++from lupa.luajit21 import LuaRuntime
++
++root = Path(__file__).resolve().parents[1]
++lua = LuaRuntime(unpack_returned_tuples=True)
++lua.execute("package.path='./lua/common/?.lua;'..package.path")
++lua.execute((root/'tools/test_gt3_trajectory.lua').read_text(encoding='utf8'))
++model = json.loads((root/'levels/gheo_nordschleife_2026/scenarios/gt3_ai_model.json').read_text())
++lua.globals().model = lua.table_from(model, recursive=True)
++started = time.perf_counter()
++lua.execute('''
++local T=require('gt3/raceTrajectory');local B=require('gt3/racePlanner');local p=require('gt3/raceProfiles').resolve(1)
++local track=assert(B.build(model));local ticks=0
++for i=1,#track.samples,8 do
++ local s=track.samples[i]
++ local ego={id=1,pos=s.pos,pr={index=i,along=0,sample=s,station=s.station,lateral=0,height=0},
++  speed=45,progress=45,lateralSpeed=0,halfWidth=1.08,halfLength=2.35,dir=s.tangent,left=s.left,slipAngle=0,yawRate=45*s.kappa}
++ local others={}
++ for j=1,5 do others[j]={id=j+1,pr={station=s.station+25*j,lateral=(j%2)*3-1.5},
++  speed=40,progress=40,lateralSpeed=0,halfWidth=1.08,halfLength=2.35} end
++ local plan,path=T.step(track,T.newState(),ego,others,p,0.02,true,{})
++ assert(plan.brakeEnvelope==plan.brakeEnvelope and plan.brakeEnvelope>=0 and plan.brakeEnvelope<=p.maxSpeed)
++ assert(plan.throttle>=0 and plan.throttle<=1 and plan.brake>=0 and plan.brake<=1 and math.abs(plan.steering)<=1)
++ ticks=ticks+1
++end
++_ticks=ticks
++''')
++print(f'PASS real ribbon + 5 opponents: {lua.globals()._ticks} samples, '
++      f'{(time.perf_counter()-started)*1000/lua.globals()._ticks:.3f} ms/car tick offline')

@@ -1,0 +1,66 @@
+{
+"scintilla_fuelcap_R_gt3": {
+    "information":{
+        "authors":"Ghost_cauli",
+        "name":"GT3 Right Fuelcap Panel",
+        "value":180,
+    },
+    "slotType" : "scintilla_quarterglass_RR",
+    "flexbodies": [
+         ["mesh", "[group]:", "nonFlexMaterials"],	
+		 ["scintilla_fuelcap_R_gt3", ["scintilla_quarterpanel_R"]],
+		 ["scintilla_quarterglass_R_gt3", ["scintilla_body"]],
+         {"deformGroup":""},
+    ],
+    "nodes": [
+         ["id", "posX", "posY", "posZ"],
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_METAL"},
+         {"collision":true},
+         {"selfCollision":true},
+         //roof
+         {"nodeWeight":2.0},
+         {"group":["scintilla_body","scintilla_roof"]}
+         ["rf3rr",-0.454,0.34,1.07],
+
+         //rear firewall
+         {"nodeWeight":3.0},
+         {"group":"scintilla_chassis"}
+         ["f10rr",-0.62,0.263,0.817],
+         ["f10r",-0.529,0.526,0.83],
+         {"group":""},
+    ],
+},
+"scintilla_fuelcap_L_gt3": {
+    "information":{
+        "authors":"Ghost_cauli",
+        "name":"GT3 Left Fuelcap Panel",
+        "value":180,
+    },
+    "slotType" : "scintilla_quarterglass_RL",
+    "flexbodies": [
+         ["mesh", "[group]:", "nonFlexMaterials"],
+		 ["scintilla_fuelcap_L_gt3", ["scintilla_quarterpanel_L"]],
+		 ["scintilla_quarterglass_L_gt3", ["scintilla_body"]],
+         {"deformGroup":""},
+    ],
+    "nodes": [
+         ["id", "posX", "posY", "posZ"],
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_METAL"},
+         {"collision":true},
+         {"selfCollision":true},
+         //roof
+         {"nodeWeight":2.0},
+         {"group":["scintilla_body","scintilla_roof"]}
+         ["rf3ll",0.454,0.34,1.07],
+
+         //rear firewall
+         {"nodeWeight":3.0},
+         {"group":"scintilla_chassis"}
+         ["f10ll",0.62,0.263,0.817],
+         ["f10l",0.529,0.526,0.83],
+         {"group":""},
+    ],
+},
+}

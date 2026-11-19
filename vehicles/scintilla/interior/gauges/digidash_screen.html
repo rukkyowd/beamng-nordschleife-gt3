@@ -1,0 +1,46 @@
+<!DOCTYPE html> <!-- Author: _N_S_ -->
+<html>
+<head>
+	<style>
+		@font-face {
+			font-family: "Ignite";
+			src: url("assets/OPTIIgnite.otf");
+		}
+		body {
+			background-color: #040404;
+			color: white;
+			overflow: hidden;
+		}
+		div.timer {
+			text-align: left;
+			letter-spacing: -2vw;
+			font-family: "Ignite";
+			font-size: 90vh;
+			font-variant-numeric: tabular-nums;
+			line-height: 1;
+		}
+	</style>
+</head>
+<body>
+	<div class="timer"></div>
+</body>
+<script>
+	let format = (value, requiredLength)=>("0".repeat((requiredLength = requiredLength - value.toString().length) > 0? requiredLength : 0) + value);
+	let debug = false;
+	let timerElement;
+
+	window.init = (settings)=>{
+		if (debug) console.log(`settings.height = ${settings.height} settings.width = ${settings.width}`);
+		(timerElement = document.querySelector(".timer"))
+	};
+
+	window.setTime = (timeMs)=>{
+		if (debug) console.log(`timeMs = ${timeMs}`);
+		let min = Math.trunc(timeMs / 1000 / 60);
+		let sec = Math.trunc(timeMs / 1000 - min * 60)
+		let ds  = Math.trunc(timeMs / 100 - (min * 600 + sec * 10));
+
+		timerElement.textContent = `${format(min, 1)}'${format(sec, 2)}.${format(ds, 1)}`;
+	};
+</script>
+</html>

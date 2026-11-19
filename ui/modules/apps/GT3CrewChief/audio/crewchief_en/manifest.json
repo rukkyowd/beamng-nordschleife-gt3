@@ -1,0 +1,2141 @@
+{
+  "pack": "crewchief_en",
+  "sampleRate": 44100,
+  "format": "wav",
+  "voice": "en-GB-RyanNeural",
+  "voices": {
+    "engineer": "en-GB-RyanNeural",
+    "spotter": "en-US-ChristopherNeural",
+    "marshal": "en-GB-SoniaNeural"
+  },
+  "clips": {
+    "phrase.green": {
+      "file": "phrase.green.wav",
+      "ms": 1788,
+      "role": "engineer"
+    },
+    "phrase.greenV2": {
+      "file": "phrase.greenV2.wav",
+      "ms": 2073,
+      "role": "engineer"
+    },
+    "phrase.greenV3": {
+      "file": "phrase.greenV3.wav",
+      "ms": 2041,
+      "role": "engineer"
+    },
+    "phrase.tyresTemp": {
+      "file": "phrase.tyresTemp.wav",
+      "ms": 1264,
+      "role": "engineer"
+    },
+    "phrase.finalLap": {
+      "file": "phrase.finalLap.wav",
+      "ms": 1508,
+      "role": "engineer"
+    },
+    "phrase.finalLapV2": {
+      "file": "phrase.finalLapV2.wav",
+      "ms": 1515,
+      "role": "engineer"
+    },
+    "phrase.finalLapV3": {
+      "file": "phrase.finalLapV3.wav",
+      "ms": 1972,
+      "role": "engineer"
+    },
+    "phrase.fastestLap": {
+      "file": "phrase.fastestLap.wav",
+      "ms": 1285,
+      "role": "engineer"
+    },
+    "phrase.fastestLapV2": {
+      "file": "phrase.fastestLapV2.wav",
+      "ms": 2054,
+      "role": "engineer"
+    },
+    "phrase.fastestLapV3": {
+      "file": "phrase.fastestLapV3.wav",
+      "ms": 2029,
+      "role": "engineer"
+    },
+    "phrase.chequered": {
+      "file": "phrase.chequered.wav",
+      "ms": 1546,
+      "role": "engineer"
+    },
+    "phrase.chequeredV2": {
+      "file": "phrase.chequeredV2.wav",
+      "ms": 2875,
+      "role": "engineer"
+    },
+    "phrase.chequeredV3": {
+      "file": "phrase.chequeredV3.wav",
+      "ms": 2430,
+      "role": "engineer"
+    },
+    "phrase.blueFlag": {
+      "file": "phrase.blueFlag.wav",
+      "ms": 1574,
+      "role": "marshal"
+    },
+    "phrase.defending": {
+      "file": "phrase.defending.wav",
+      "ms": 1225,
+      "role": "engineer"
+    },
+    "phrase.slipstream": {
+      "file": "phrase.slipstream.wav",
+      "ms": 680,
+      "role": "engineer"
+    },
+    "phrase.engineHot": {
+      "file": "phrase.engineHot.wav",
+      "ms": 1879,
+      "role": "engineer"
+    },
+    "phrase.puncture": {
+      "file": "phrase.puncture.wav",
+      "ms": 1344,
+      "role": "engineer"
+    },
+    "phrase.damage": {
+      "file": "phrase.damage.wav",
+      "ms": 1710,
+      "role": "engineer"
+    },
+    "phrase.fuelGood": {
+      "file": "phrase.fuelGood.wav",
+      "ms": 1250,
+      "role": "engineer"
+    },
+    "phrase.fuelTight": {
+      "file": "phrase.fuelTight.wav",
+      "ms": 1956,
+      "role": "engineer"
+    },
+    "phrase.p1": {
+      "file": "phrase.p1.wav",
+      "ms": 1351,
+      "role": "engineer"
+    },
+    "phrase.p1V2": {
+      "file": "phrase.p1V2.wav",
+      "ms": 2103,
+      "role": "engineer"
+    },
+    "phrase.p1V3": {
+      "file": "phrase.p1V3.wav",
+      "ms": 2052,
+      "role": "engineer"
+    },
+    "phrase.p2": {
+      "file": "phrase.p2.wav",
+      "ms": 1610,
+      "role": "engineer"
+    },
+    "phrase.p2V2": {
+      "file": "phrase.p2V2.wav",
+      "ms": 1689,
+      "role": "engineer"
+    },
+    "phrase.p2V3": {
+      "file": "phrase.p2V3.wav",
+      "ms": 1981,
+      "role": "engineer"
+    },
+    "phrase.p3": {
+      "file": "phrase.p3.wav",
+      "ms": 1539,
+      "role": "engineer"
+    },
+    "phrase.p3V2": {
+      "file": "phrase.p3V2.wav",
+      "ms": 1652,
+      "role": "engineer"
+    },
+    "phrase.p4": {
+      "file": "phrase.p4.wav",
+      "ms": 1572,
+      "role": "engineer"
+    },
+    "phrase.p5": {
+      "file": "phrase.p5.wav",
+      "ms": 1446,
+      "role": "engineer"
+    },
+    "phrase.p6": {
+      "file": "phrase.p6.wav",
+      "ms": 646,
+      "role": "engineer"
+    },
+    "phrase.p7": {
+      "file": "phrase.p7.wav",
+      "ms": 611,
+      "role": "engineer"
+    },
+    "phrase.p8": {
+      "file": "phrase.p8.wav",
+      "ms": 613,
+      "role": "engineer"
+    },
+    "phrase.p9": {
+      "file": "phrase.p9.wav",
+      "ms": 648,
+      "role": "engineer"
+    },
+    "phrase.p10": {
+      "file": "phrase.p10.wav",
+      "ms": 601,
+      "role": "engineer"
+    },
+    "phrase.gapAhead0Pt2": {
+      "file": "phrase.gapAhead0Pt2.wav",
+      "ms": 1405,
+      "role": "engineer"
+    },
+    "phrase.gapAhead0Pt3": {
+      "file": "phrase.gapAhead0Pt3.wav",
+      "ms": 1914,
+      "role": "engineer"
+    },
+    "phrase.gapAhead0Pt5": {
+      "file": "phrase.gapAhead0Pt5.wav",
+      "ms": 1476,
+      "role": "engineer"
+    },
+    "phrase.gapAhead0Pt7": {
+      "file": "phrase.gapAhead0Pt7.wav",
+      "ms": 1580,
+      "role": "engineer"
+    },
+    "phrase.gapAhead1Pt0": {
+      "file": "phrase.gapAhead1Pt0.wav",
+      "ms": 1761,
+      "role": "engineer"
+    },
+    "phrase.gapAhead1Pt2": {
+      "file": "phrase.gapAhead1Pt2.wav",
+      "ms": 1569,
+      "role": "engineer"
+    },
+    "phrase.gapAhead1Pt5": {
+      "file": "phrase.gapAhead1Pt5.wav",
+      "ms": 1938,
+      "role": "engineer"
+    },
+    "phrase.gapAhead1Pt8": {
+      "file": "phrase.gapAhead1Pt8.wav",
+      "ms": 1576,
+      "role": "engineer"
+    },
+    "phrase.gapAhead2Pt0": {
+      "file": "phrase.gapAhead2Pt0.wav",
+      "ms": 1515,
+      "role": "engineer"
+    },
+    "phrase.gapAhead2Pt5": {
+      "file": "phrase.gapAhead2Pt5.wav",
+      "ms": 1998,
+      "role": "engineer"
+    },
+    "phrase.gapAhead3Pt0": {
+      "file": "phrase.gapAhead3Pt0.wav",
+      "ms": 1551,
+      "role": "engineer"
+    },
+    "phrase.gapAhead3Pt5": {
+      "file": "phrase.gapAhead3Pt5.wav",
+      "ms": 1556,
+      "role": "engineer"
+    },
+    "phrase.gapAhead4Pt0": {
+      "file": "phrase.gapAhead4Pt0.wav",
+      "ms": 1422,
+      "role": "engineer"
+    },
+    "phrase.gapAhead5Pt0": {
+      "file": "phrase.gapAhead5Pt0.wav",
+      "ms": 1598,
+      "role": "engineer"
+    },
+    "phrase.gapAheadClose": {
+      "file": "phrase.gapAheadClose.wav",
+      "ms": 1573,
+      "role": "engineer"
+    },
+    "phrase.gapAhead1to2": {
+      "file": "phrase.gapAhead1to2.wav",
+      "ms": 1452,
+      "role": "engineer"
+    },
+    "phrase.gapAhead3s": {
+      "file": "phrase.gapAhead3s.wav",
+      "ms": 1550,
+      "role": "engineer"
+    },
+    "phrase.gapAhead5s": {
+      "file": "phrase.gapAhead5s.wav",
+      "ms": 1601,
+      "role": "engineer"
+    },
+    "phrase.gapAheadBig": {
+      "file": "phrase.gapAheadBig.wav",
+      "ms": 1732,
+      "role": "engineer"
+    },
+    "phrase.catchingLeader": {
+      "file": "phrase.catchingLeader.wav",
+      "ms": 1719,
+      "role": "engineer"
+    },
+    "phrase.catchingCarAhead": {
+      "file": "phrase.catchingCarAhead.wav",
+      "ms": 1295,
+      "role": "engineer"
+    },
+    "phrase.cleanAir": {
+      "file": "phrase.cleanAir.wav",
+      "ms": 1287,
+      "role": "engineer"
+    },
+    "phrase.gapBehind0Pt2": {
+      "file": "phrase.gapBehind0Pt2.wav",
+      "ms": 1978,
+      "role": "engineer"
+    },
+    "phrase.gapBehind0Pt3": {
+      "file": "phrase.gapBehind0Pt3.wav",
+      "ms": 1984,
+      "role": "engineer"
+    },
+    "phrase.gapBehind0Pt5": {
+      "file": "phrase.gapBehind0Pt5.wav",
+      "ms": 1791,
+      "role": "engineer"
+    },
+    "phrase.gapBehind0Pt7": {
+      "file": "phrase.gapBehind0Pt7.wav",
+      "ms": 1257,
+      "role": "engineer"
+    },
+    "phrase.gapBehind1Pt0": {
+      "file": "phrase.gapBehind1Pt0.wav",
+      "ms": 1781,
+      "role": "engineer"
+    },
+    "phrase.gapBehind1Pt2": {
+      "file": "phrase.gapBehind1Pt2.wav",
+      "ms": 1776,
+      "role": "engineer"
+    },
+    "phrase.gapBehind1Pt5": {
+      "file": "phrase.gapBehind1Pt5.wav",
+      "ms": 2047,
+      "role": "engineer"
+    },
+    "phrase.gapBehind2Pt0": {
+      "file": "phrase.gapBehind2Pt0.wav",
+      "ms": 1870,
+      "role": "engineer"
+    },
+    "phrase.gapBehind2Pt5": {
+      "file": "phrase.gapBehind2Pt5.wav",
+      "ms": 2011,
+      "role": "engineer"
+    },
+    "phrase.gapBehind3Pt0": {
+      "file": "phrase.gapBehind3Pt0.wav",
+      "ms": 2018,
+      "role": "engineer"
+    },
+    "phrase.gapBehind4Pt0": {
+      "file": "phrase.gapBehind4Pt0.wav",
+      "ms": 1804,
+      "role": "engineer"
+    },
+    "phrase.gapBehind5Pt0": {
+      "file": "phrase.gapBehind5Pt0.wav",
+      "ms": 2137,
+      "role": "engineer"
+    },
+    "phrase.gapBehindClose": {
+      "file": "phrase.gapBehindClose.wav",
+      "ms": 1717,
+      "role": "engineer"
+    },
+    "phrase.gapBehind2s": {
+      "file": "phrase.gapBehind2s.wav",
+      "ms": 975,
+      "role": "engineer"
+    },
+    "phrase.carBehindPushing": {
+      "file": "phrase.carBehindPushing.wav",
+      "ms": 1537,
+      "role": "engineer"
+    },
+    "phrase.pitboardP1": {
+      "file": "phrase.pitboardP1.wav",
+      "ms": 1503,
+      "role": "engineer"
+    },
+    "phrase.pitboardP2": {
+      "file": "phrase.pitboardP2.wav",
+      "ms": 1793,
+      "role": "engineer"
+    },
+    "phrase.pitboardP3": {
+      "file": "phrase.pitboardP3.wav",
+      "ms": 1542,
+      "role": "engineer"
+    },
+    "phrase.intelStraightSpeed": {
+      "file": "phrase.intelStraightSpeed.wav",
+      "ms": 1716,
+      "role": "engineer"
+    },
+    "phrase.intelGripStruggle": {
+      "file": "phrase.intelGripStruggle.wav",
+      "ms": 1547,
+      "role": "engineer"
+    },
+    "phrase.intelLeaderMistake": {
+      "file": "phrase.intelLeaderMistake.wav",
+      "ms": 2179,
+      "role": "engineer"
+    },
+    "phrase.intelOppDamage": {
+      "file": "phrase.intelOppDamage.wav",
+      "ms": 1501,
+      "role": "engineer"
+    },
+    "phrase.tyresHot": {
+      "file": "phrase.tyresHot.wav",
+      "ms": 2019,
+      "role": "engineer"
+    },
+    "phrase.tyresFrontHot": {
+      "file": "phrase.tyresFrontHot.wav",
+      "ms": 2046,
+      "role": "engineer"
+    },
+    "phrase.tyresRearHot": {
+      "file": "phrase.tyresRearHot.wav",
+      "ms": 2052,
+      "role": "engineer"
+    },
+    "phrase.tyresOptimum": {
+      "file": "phrase.tyresOptimum.wav",
+      "ms": 1958,
+      "role": "engineer"
+    },
+    "phrase.tyreCold": {
+      "file": "phrase.tyreCold.wav",
+      "ms": 1686,
+      "role": "engineer"
+    },
+    "phrase.brakesHot": {
+      "file": "phrase.brakesHot.wav",
+      "ms": 1942,
+      "role": "engineer"
+    },
+    "phrase.brakeTempHigh": {
+      "file": "phrase.brakeTempHigh.wav",
+      "ms": 2032,
+      "role": "engineer"
+    },
+    "phrase.brakeBiasLockFront": {
+      "file": "phrase.brakeBiasLockFront.wav",
+      "ms": 2172,
+      "role": "engineer"
+    },
+    "phrase.brakeBiasLockRear": {
+      "file": "phrase.brakeBiasLockRear.wav",
+      "ms": 2114,
+      "role": "engineer"
+    },
+    "phrase.aeroDamage": {
+      "file": "phrase.aeroDamage.wav",
+      "ms": 2035,
+      "role": "engineer"
+    },
+    "phrase.lap2": {
+      "file": "phrase.lap2.wav",
+      "ms": 617,
+      "role": "engineer"
+    },
+    "phrase.lapPb": {
+      "file": "phrase.lapPb.wav",
+      "ms": 1319,
+      "role": "engineer"
+    },
+    "phrase.lapPbV2": {
+      "file": "phrase.lapPbV2.wav",
+      "ms": 2088,
+      "role": "engineer"
+    },
+    "phrase.lapPbV3": {
+      "file": "phrase.lapPbV3.wav",
+      "ms": 2079,
+      "role": "engineer"
+    },
+    "phrase.lapFastest": {
+      "file": "phrase.lapFastest.wav",
+      "ms": 1285,
+      "role": "engineer"
+    },
+    "phrase.lapSolid": {
+      "file": "phrase.lapSolid.wav",
+      "ms": 1985,
+      "role": "engineer"
+    },
+    "phrase.lapTime": {
+      "file": "phrase.lapTime.wav",
+      "ms": 662,
+      "role": "engineer"
+    },
+    "phrase.yourBest": {
+      "file": "phrase.yourBest.wav",
+      "ms": 927,
+      "role": "engineer"
+    },
+    "phrase.hatzenbach": {
+      "file": "phrase.hatzenbach.wav",
+      "ms": 1323,
+      "role": "engineer"
+    },
+    "phrase.flugplatz": {
+      "file": "phrase.flugplatz.wav",
+      "ms": 1573,
+      "role": "engineer"
+    },
+    "phrase.fuchsrohre": {
+      "file": "phrase.fuchsrohre.wav",
+      "ms": 1453,
+      "role": "engineer"
+    },
+    "phrase.bergwerk": {
+      "file": "phrase.bergwerk.wav",
+      "ms": 1766,
+      "role": "engineer"
+    },
+    "phrase.halfDistance": {
+      "file": "phrase.halfDistance.wav",
+      "ms": 1683,
+      "role": "engineer"
+    },
+    "phrase.karussell": {
+      "file": "phrase.karussell.wav",
+      "ms": 1594,
+      "role": "engineer"
+    },
+    "phrase.pflanzgarten": {
+      "file": "phrase.pflanzgarten.wav",
+      "ms": 1822,
+      "role": "engineer"
+    },
+    "phrase.dottinger": {
+      "file": "phrase.dottinger.wav",
+      "ms": 1595,
+      "role": "engineer"
+    },
+    "phrase.hohenrain": {
+      "file": "phrase.hohenrain.wav",
+      "ms": 1642,
+      "role": "engineer"
+    },
+    "phrase.fuelMargin": {
+      "file": "phrase.fuelMargin.wav",
+      "ms": 2165,
+      "role": "engineer"
+    },
+    "phrase.fuelShort": {
+      "file": "phrase.fuelShort.wav",
+      "ms": 1956,
+      "role": "engineer"
+    },
+    "phrase.sector1Up": {
+      "file": "phrase.sector1Up.wav",
+      "ms": 1937,
+      "role": "engineer"
+    },
+    "phrase.sector3Up": {
+      "file": "phrase.sector3Up.wav",
+      "ms": 2115,
+      "role": "engineer"
+    },
+    "phrase.sectorLost": {
+      "file": "phrase.sectorLost.wav",
+      "ms": 1329,
+      "role": "engineer"
+    },
+    "phrase.sectorPurple": {
+      "file": "phrase.sectorPurple.wav",
+      "ms": 1787,
+      "role": "engineer"
+    },
+    "phrase.sectorUp": {
+      "file": "phrase.sectorUp.wav",
+      "ms": 1434,
+      "role": "engineer"
+    },
+    "phrase.sectorDown": {
+      "file": "phrase.sectorDown.wav",
+      "ms": 1294,
+      "role": "engineer"
+    },
+    "phrase.bergwerkExitGood": {
+      "file": "phrase.bergwerkExitGood.wav",
+      "ms": 1605,
+      "role": "engineer"
+    },
+    "phrase.bergwerkExitBad": {
+      "file": "phrase.bergwerkExitBad.wav",
+      "ms": 1746,
+      "role": "engineer"
+    },
+    "phrase.carLeft": {
+      "file": "phrase.carLeft.wav",
+      "ms": 587,
+      "role": "spotter"
+    },
+    "phrase.carRight": {
+      "file": "phrase.carRight.wav",
+      "ms": 571,
+      "role": "spotter"
+    },
+    "phrase.carInside": {
+      "file": "phrase.carInside.wav",
+      "ms": 758,
+      "role": "spotter"
+    },
+    "phrase.carOutside": {
+      "file": "phrase.carOutside.wav",
+      "ms": 1470,
+      "role": "spotter"
+    },
+    "phrase.holdingLine": {
+      "file": "phrase.holdingLine.wav",
+      "ms": 1588,
+      "role": "spotter"
+    },
+    "phrase.threeWide": {
+      "file": "phrase.threeWide.wav",
+      "ms": 1379,
+      "role": "spotter"
+    },
+    "phrase.breakTow": {
+      "file": "phrase.breakTow.wav",
+      "ms": 985,
+      "role": "spotter"
+    },
+    "phrase.doorToDoor": {
+      "file": "phrase.doorToDoor.wav",
+      "ms": 1532,
+      "role": "spotter"
+    },
+    "phrase.stillThere": {
+      "file": "phrase.stillThere.wav",
+      "ms": 524,
+      "role": "spotter"
+    },
+    "phrase.clear": {
+      "file": "phrase.clear.wav",
+      "ms": 259,
+      "role": "spotter"
+    },
+    "phrase.cleanPass": {
+      "file": "phrase.cleanPass.wav",
+      "ms": 1460,
+      "role": "spotter"
+    },
+    "phrase.doorShut": {
+      "file": "phrase.doorShut.wav",
+      "ms": 1483,
+      "role": "spotter"
+    },
+    "phrase.oppPassed": {
+      "file": "phrase.oppPassed.wav",
+      "ms": 1379,
+      "role": "spotter"
+    },
+    "phrase.slipstreamAttack": {
+      "file": "phrase.slipstreamAttack.wav",
+      "ms": 1123,
+      "role": "spotter"
+    },
+    "phrase.spotterDivebombInside": {
+      "file": "phrase.spotterDivebombInside.wav",
+      "ms": 2085,
+      "role": "spotter"
+    },
+    "phrase.spotterDivebombOutside": {
+      "file": "phrase.spotterDivebombOutside.wav",
+      "ms": 1773,
+      "role": "spotter"
+    },
+    "phrase.spotterBumperInside": {
+      "file": "phrase.spotterBumperInside.wav",
+      "ms": 2183,
+      "role": "spotter"
+    },
+    "phrase.spotterBumperOutside": {
+      "file": "phrase.spotterBumperOutside.wav",
+      "ms": 1458,
+      "role": "spotter"
+    },
+    "phrase.spotterClearMargin": {
+      "file": "phrase.spotterClearMargin.wav",
+      "ms": 1743,
+      "role": "spotter"
+    },
+    "phrase.spotterClearAhead": {
+      "file": "phrase.spotterClearAhead.wav",
+      "ms": 1521,
+      "role": "spotter"
+    },
+    "phrase.hazardAhead": {
+      "file": "phrase.hazardAhead.wav",
+      "ms": 1576,
+      "role": "marshal"
+    },
+    "phrase.hazardFlugplatz": {
+      "file": "phrase.hazardFlugplatz.wav",
+      "ms": 2067,
+      "role": "marshal"
+    },
+    "phrase.hazardSchwedenkreuz": {
+      "file": "phrase.hazardSchwedenkreuz.wav",
+      "ms": 2080,
+      "role": "marshal"
+    },
+    "phrase.hazardAremberg": {
+      "file": "phrase.hazardAremberg.wav",
+      "ms": 2014,
+      "role": "marshal"
+    },
+    "phrase.hazardFuchsrohre": {
+      "file": "phrase.hazardFuchsrohre.wav",
+      "ms": 2127,
+      "role": "marshal"
+    },
+    "phrase.hazardAdenauerForst": {
+      "file": "phrase.hazardAdenauerForst.wav",
+      "ms": 1287,
+      "role": "marshal"
+    },
+    "phrase.hazardMetzgesfeld": {
+      "file": "phrase.hazardMetzgesfeld.wav",
+      "ms": 1324,
+      "role": "marshal"
+    },
+    "phrase.hazardWehrseifen": {
+      "file": "phrase.hazardWehrseifen.wav",
+      "ms": 2114,
+      "role": "marshal"
+    },
+    "phrase.hazardBergwerk": {
+      "file": "phrase.hazardBergwerk.wav",
+      "ms": 1998,
+      "role": "marshal"
+    },
+    "phrase.hazardSteilstrecke": {
+      "file": "phrase.hazardSteilstrecke.wav",
+      "ms": 1899,
+      "role": "marshal"
+    },
+    "phrase.hazardKarussell": {
+      "file": "phrase.hazardKarussell.wav",
+      "ms": 1244,
+      "role": "marshal"
+    },
+    "phrase.hazardHoheAcht": {
+      "file": "phrase.hazardHoheAcht.wav",
+      "ms": 2055,
+      "role": "marshal"
+    },
+    "phrase.hazardBrunnchen": {
+      "file": "phrase.hazardBrunnchen.wav",
+      "ms": 1699,
+      "role": "marshal"
+    },
+    "phrase.hazardPflanzgarten": {
+      "file": "phrase.hazardPflanzgarten.wav",
+      "ms": 1335,
+      "role": "marshal"
+    },
+    "phrase.trackClear": {
+      "file": "phrase.trackClear.wav",
+      "ms": 1513,
+      "role": "marshal"
+    },
+    "phrase.spinRecover": {
+      "file": "phrase.spinRecover.wav",
+      "ms": 1703,
+      "role": "engineer"
+    },
+    "phrase.incidentRecover": {
+      "file": "phrase.incidentRecover.wav",
+      "ms": 1550,
+      "role": "engineer"
+    },
+    "phrase.overtakePraise": {
+      "file": "phrase.overtakePraise.wav",
+      "ms": 1914,
+      "role": "engineer"
+    },
+    "phrase.radioCheck": {
+      "file": "phrase.radioCheck.wav",
+      "ms": 1894,
+      "role": "engineer"
+    },
+    "phrase.radioSolid": {
+      "file": "phrase.radioSolid.wav",
+      "ms": 1894,
+      "role": "engineer"
+    },
+    "phrase.radioCheck1": {
+      "file": "phrase.radioCheck1.wav",
+      "ms": 1987,
+      "role": "engineer"
+    },
+    "phrase.radioCheck2": {
+      "file": "phrase.radioCheck2.wav",
+      "ms": 2027,
+      "role": "engineer"
+    },
+    "phrase.radioCheck3": {
+      "file": "phrase.radioCheck3.wav",
+      "ms": 2120,
+      "role": "engineer"
+    },
+    "phrase.healthNominal": {
+      "file": "phrase.healthNominal.wav",
+      "ms": 2088,
+      "role": "engineer"
+    },
+    "phrase.vitalsNominal": {
+      "file": "phrase.vitalsNominal.wav",
+      "ms": 2100,
+      "role": "engineer"
+    },
+    "phrase.healthWarning": {
+      "file": "phrase.healthWarning.wav",
+      "ms": 1752,
+      "role": "engineer"
+    },
+    "phrase.paceMatching": {
+      "file": "phrase.paceMatching.wav",
+      "ms": 1834,
+      "role": "engineer"
+    },
+    "phrase.paceLosing": {
+      "file": "phrase.paceLosing.wav",
+      "ms": 1221,
+      "role": "engineer"
+    },
+    "phrase.setupTcUp": {
+      "file": "phrase.setupTcUp.wav",
+      "ms": 2728,
+      "role": "engineer"
+    },
+    "phrase.setupBrakeBiasRear": {
+      "file": "phrase.setupBrakeBiasRear.wav",
+      "ms": 2437,
+      "role": "engineer"
+    },
+    "phrase.setupBrakeBiasFront": {
+      "file": "phrase.setupBrakeBiasFront.wav",
+      "ms": 2218,
+      "role": "engineer"
+    },
+    "phrase.ackTc": {
+      "file": "phrase.ackTc.wav",
+      "ms": 1528,
+      "role": "engineer"
+    },
+    "phrase.ackAbs": {
+      "file": "phrase.ackAbs.wav",
+      "ms": 1818,
+      "role": "engineer"
+    },
+    "phrase.ackMap": {
+      "file": "phrase.ackMap.wav",
+      "ms": 1794,
+      "role": "engineer"
+    },
+    "phrase.ackBrakeBias": {
+      "file": "phrase.ackBrakeBias.wav",
+      "ms": 1171,
+      "role": "engineer"
+    },
+    "phrase.diagCurbOversteer": {
+      "file": "phrase.diagCurbOversteer.wav",
+      "ms": 2370,
+      "role": "engineer"
+    },
+    "phrase.diagRearLockup": {
+      "file": "phrase.diagRearLockup.wav",
+      "ms": 2363,
+      "role": "engineer"
+    },
+    "phrase.diagContactRear": {
+      "file": "phrase.diagContactRear.wav",
+      "ms": 2053,
+      "role": "engineer"
+    },
+    "phrase.diagColdTires": {
+      "file": "phrase.diagColdTires.wav",
+      "ms": 2399,
+      "role": "engineer"
+    },
+    "phrase.diagCarriedTooMuch": {
+      "file": "phrase.diagCarriedTooMuch.wav",
+      "ms": 2714,
+      "role": "engineer"
+    },
+    "phrase.deltaSchwedenkreuzGain": {
+      "file": "phrase.deltaSchwedenkreuzGain.wav",
+      "ms": 2756,
+      "role": "engineer"
+    },
+    "phrase.deltaSchwedenkreuzLoss": {
+      "file": "phrase.deltaSchwedenkreuzLoss.wav",
+      "ms": 2677,
+      "role": "engineer"
+    },
+    "phrase.deltaWehrseifenLoss": {
+      "file": "phrase.deltaWehrseifenLoss.wav",
+      "ms": 2317,
+      "role": "engineer"
+    },
+    "phrase.deltaExMuhleGain": {
+      "file": "phrase.deltaExMuhleGain.wav",
+      "ms": 2645,
+      "role": "engineer"
+    },
+    "phrase.deltaKarussellHesitate": {
+      "file": "phrase.deltaKarussellHesitate.wav",
+      "ms": 2438,
+      "role": "engineer"
+    },
+    "phrase.deltaKarussellPraise": {
+      "file": "phrase.deltaKarussellPraise.wav",
+      "ms": 2098,
+      "role": "engineer"
+    },
+    "phrase.deltaHatzenbachGain": {
+      "file": "phrase.deltaHatzenbachGain.wav",
+      "ms": 2348,
+      "role": "engineer"
+    },
+    "phrase.deltaHatzenbachLoss": {
+      "file": "phrase.deltaHatzenbachLoss.wav",
+      "ms": 2498,
+      "role": "engineer"
+    },
+    "phrase.deltaFlugplatzGain": {
+      "file": "phrase.deltaFlugplatzGain.wav",
+      "ms": 2500,
+      "role": "engineer"
+    },
+    "phrase.deltaFlugplatzLoss": {
+      "file": "phrase.deltaFlugplatzLoss.wav",
+      "ms": 2662,
+      "role": "engineer"
+    },
+    "phrase.deltaFuchsrohreGain": {
+      "file": "phrase.deltaFuchsrohreGain.wav",
+      "ms": 2514,
+      "role": "engineer"
+    },
+    "phrase.deltaFuchsrohreLoss": {
+      "file": "phrase.deltaFuchsrohreLoss.wav",
+      "ms": 2164,
+      "role": "engineer"
+    },
+    "phrase.deltaBergwerkGain": {
+      "file": "phrase.deltaBergwerkGain.wav",
+      "ms": 3378,
+      "role": "engineer"
+    },
+    "phrase.deltaBergwerkLoss": {
+      "file": "phrase.deltaBergwerkLoss.wav",
+      "ms": 2819,
+      "role": "engineer"
+    },
+    "phrase.deltaHohenrainGain": {
+      "file": "phrase.deltaHohenrainGain.wav",
+      "ms": 2321,
+      "role": "engineer"
+    },
+    "phrase.deltaHohenrainLoss": {
+      "file": "phrase.deltaHohenrainLoss.wav",
+      "ms": 2255,
+      "role": "engineer"
+    },
+    "phrase.radioQueryGapP1": {
+      "file": "phrase.radioQueryGapP1.wav",
+      "ms": 3000,
+      "role": "engineer"
+    },
+    "phrase.radioQueryGapChasing": {
+      "file": "phrase.radioQueryGapChasing.wav",
+      "ms": 3431,
+      "role": "engineer"
+    },
+    "phrase.radioQueryGapBattle": {
+      "file": "phrase.radioQueryGapBattle.wav",
+      "ms": 2616,
+      "role": "engineer"
+    },
+    "phrase.radioQueryGapClear": {
+      "file": "phrase.radioQueryGapClear.wav",
+      "ms": 2624,
+      "role": "engineer"
+    },
+    "phrase.radioQueryHealthGood": {
+      "file": "phrase.radioQueryHealthGood.wav",
+      "ms": 3614,
+      "role": "engineer"
+    },
+    "phrase.radioQueryHealthWarm": {
+      "file": "phrase.radioQueryHealthWarm.wav",
+      "ms": 2831,
+      "role": "engineer"
+    },
+    "phrase.radioQueryHealthDamage": {
+      "file": "phrase.radioQueryHealthDamage.wav",
+      "ms": 3294,
+      "role": "engineer"
+    },
+    "phrase.radioQueryPaceLeader": {
+      "file": "phrase.radioQueryPaceLeader.wav",
+      "ms": 2584,
+      "role": "engineer"
+    },
+    "phrase.radioQueryPaceStrong": {
+      "file": "phrase.radioQueryPaceStrong.wav",
+      "ms": 2557,
+      "role": "engineer"
+    },
+    "phrase.radioQueryPaceCatching": {
+      "file": "phrase.radioQueryPaceCatching.wav",
+      "ms": 3306,
+      "role": "engineer"
+    },
+    "phrase.radioQueryPaceLosing": {
+      "file": "phrase.radioQueryPaceLosing.wav",
+      "ms": 3435,
+      "role": "engineer"
+    },
+    "phrase.radioQueryFuelGood": {
+      "file": "phrase.radioQueryFuelGood.wav",
+      "ms": 2530,
+      "role": "engineer"
+    },
+    "phrase.radioQueryFuelTight": {
+      "file": "phrase.radioQueryFuelTight.wav",
+      "ms": 3206,
+      "role": "engineer"
+    },
+    "word.lap": {
+      "file": "word.lap.wav",
+      "ms": 421,
+      "role": "engineer"
+    },
+    "word.of": {
+      "file": "word.of.wav",
+      "ms": 303,
+      "role": "engineer"
+    },
+    "word.position": {
+      "file": "word.position.wav",
+      "ms": 454,
+      "role": "engineer"
+    },
+    "word.gap": {
+      "file": "word.gap.wav",
+      "ms": 374,
+      "role": "engineer"
+    },
+    "word.ahead": {
+      "file": "word.ahead.wav",
+      "ms": 468,
+      "role": "engineer"
+    },
+    "word.behind": {
+      "file": "word.behind.wav",
+      "ms": 579,
+      "role": "engineer"
+    },
+    "word.tc": {
+      "file": "word.tc.wav",
+      "ms": 528,
+      "role": "engineer"
+    },
+    "word.abs": {
+      "file": "word.abs.wav",
+      "ms": 786,
+      "role": "engineer"
+    },
+    "word.map": {
+      "file": "word.map.wav",
+      "ms": 390,
+      "role": "engineer"
+    },
+    "word.fuel": {
+      "file": "word.fuel.wav",
+      "ms": 419,
+      "role": "engineer"
+    },
+    "word.down": {
+      "file": "word.down.wav",
+      "ms": 362,
+      "role": "engineer"
+    },
+    "word.to": {
+      "file": "word.to.wav",
+      "ms": 268,
+      "role": "engineer"
+    },
+    "word.percent": {
+      "file": "word.percent.wav",
+      "ms": 511,
+      "role": "engineer"
+    },
+    "num.0": {
+      "file": "num.0.wav",
+      "ms": 531,
+      "role": "engineer"
+    },
+    "num.1": {
+      "file": "num.1.wav",
+      "ms": 314,
+      "role": "engineer"
+    },
+    "num.2": {
+      "file": "num.2.wav",
+      "ms": 286,
+      "role": "engineer"
+    },
+    "num.3": {
+      "file": "num.3.wav",
+      "ms": 378,
+      "role": "engineer"
+    },
+    "num.4": {
+      "file": "num.4.wav",
+      "ms": 405,
+      "role": "engineer"
+    },
+    "num.5": {
+      "file": "num.5.wav",
+      "ms": 526,
+      "role": "engineer"
+    },
+    "num.6": {
+      "file": "num.6.wav",
+      "ms": 485,
+      "role": "engineer"
+    },
+    "num.7": {
+      "file": "num.7.wav",
+      "ms": 394,
+      "role": "engineer"
+    },
+    "num.8": {
+      "file": "num.8.wav",
+      "ms": 351,
+      "role": "engineer"
+    },
+    "num.9": {
+      "file": "num.9.wav",
+      "ms": 490,
+      "role": "engineer"
+    },
+    "num.10": {
+      "file": "num.10.wav",
+      "ms": 323,
+      "role": "engineer"
+    },
+    "num.11": {
+      "file": "num.11.wav",
+      "ms": 461,
+      "role": "engineer"
+    },
+    "num.12": {
+      "file": "num.12.wav",
+      "ms": 523,
+      "role": "engineer"
+    },
+    "num.13": {
+      "file": "num.13.wav",
+      "ms": 555,
+      "role": "engineer"
+    },
+    "num.14": {
+      "file": "num.14.wav",
+      "ms": 614,
+      "role": "engineer"
+    },
+    "num.15": {
+      "file": "num.15.wav",
+      "ms": 569,
+      "role": "engineer"
+    },
+    "num.16": {
+      "file": "num.16.wav",
+      "ms": 653,
+      "role": "engineer"
+    },
+    "num.17": {
+      "file": "num.17.wav",
+      "ms": 649,
+      "role": "engineer"
+    },
+    "num.18": {
+      "file": "num.18.wav",
+      "ms": 484,
+      "role": "engineer"
+    },
+    "num.19": {
+      "file": "num.19.wav",
+      "ms": 616,
+      "role": "engineer"
+    },
+    "num.20": {
+      "file": "num.20.wav",
+      "ms": 429,
+      "role": "engineer"
+    },
+    "num.30": {
+      "file": "num.30.wav",
+      "ms": 458,
+      "role": "engineer"
+    },
+    "num.40": {
+      "file": "num.40.wav",
+      "ms": 479,
+      "role": "engineer"
+    },
+    "num.50": {
+      "file": "num.50.wav",
+      "ms": 469,
+      "role": "engineer"
+    },
+    "num.60": {
+      "file": "num.60.wav",
+      "ms": 527,
+      "role": "engineer"
+    },
+    "num.70": {
+      "file": "num.70.wav",
+      "ms": 516,
+      "role": "engineer"
+    },
+    "num.80": {
+      "file": "num.80.wav",
+      "ms": 388,
+      "role": "engineer"
+    },
+    "num.90": {
+      "file": "num.90.wav",
+      "ms": 508,
+      "role": "engineer"
+    },
+    "num.hundred": {
+      "file": "num.hundred.wav",
+      "ms": 506,
+      "role": "engineer"
+    },
+    "num.point": {
+      "file": "num.point.wav",
+      "ms": 428,
+      "role": "engineer"
+    },
+    "cc4.spotter.carLeft.1": {
+      "file": "cc4/spotter/car_left/1.wav",
+      "ms": 652,
+      "role": "spotter"
+    },
+    "cc4.spotter.carLeft.2": {
+      "file": "cc4/spotter/car_left/2.wav",
+      "ms": 635,
+      "role": "spotter"
+    },
+    "cc4.spotter.carLeft.3": {
+      "file": "cc4/spotter/car_left/3.wav",
+      "ms": 640,
+      "role": "spotter"
+    },
+    "cc4.spotter.carLeft.4": {
+      "file": "cc4/spotter/car_left/4.wav",
+      "ms": 671,
+      "role": "spotter"
+    },
+    "cc4.spotter.carLeft.5": {
+      "file": "cc4/spotter/car_left/5.wav",
+      "ms": 747,
+      "role": "spotter"
+    },
+    "cc4.spotter.carRight.1": {
+      "file": "cc4/spotter/car_right/1.wav",
+      "ms": 549,
+      "role": "spotter"
+    },
+    "cc4.spotter.carRight.2": {
+      "file": "cc4/spotter/car_right/2.wav",
+      "ms": 542,
+      "role": "spotter"
+    },
+    "cc4.spotter.carRight.3": {
+      "file": "cc4/spotter/car_right/3.wav",
+      "ms": 675,
+      "role": "spotter"
+    },
+    "cc4.spotter.carRight.4": {
+      "file": "cc4/spotter/car_right/4.wav",
+      "ms": 640,
+      "role": "spotter"
+    },
+    "cc4.spotter.carRight.5": {
+      "file": "cc4/spotter/car_right/5.wav",
+      "ms": 687,
+      "role": "spotter"
+    },
+    "cc4.spotter.clear.1": {
+      "file": "cc4/spotter/clear/1.wav",
+      "ms": 354,
+      "role": "spotter"
+    },
+    "cc4.spotter.clear.2": {
+      "file": "cc4/spotter/clear/2.wav",
+      "ms": 752,
+      "role": "spotter"
+    },
+    "cc4.spotter.clear.3": {
+      "file": "cc4/spotter/clear/3.wav",
+      "ms": 433,
+      "role": "spotter"
+    },
+    "cc4.spotter.clear.4": {
+      "file": "cc4/spotter/clear/4.wav",
+      "ms": 443,
+      "role": "spotter"
+    },
+    "cc4.spotter.clear.5": {
+      "file": "cc4/spotter/clear/5.wav",
+      "ms": 319,
+      "role": "spotter"
+    },
+    "cc4.spotter.clearLeft.1": {
+      "file": "cc4/spotter/clear_left/1.wav",
+      "ms": 620,
+      "role": "spotter"
+    },
+    "cc4.spotter.clearLeft.2": {
+      "file": "cc4/spotter/clear_left/2.wav",
+      "ms": 668,
+      "role": "spotter"
+    },
+    "cc4.spotter.clearLeft.3": {
+      "file": "cc4/spotter/clear_left/3.wav",
+      "ms": 723,
+      "role": "spotter"
+    },
+    "cc4.spotter.clearLeft.4": {
+      "file": "cc4/spotter/clear_left/4.wav",
+      "ms": 659,
+      "role": "spotter"
+    },
+    "cc4.spotter.clearRight.1": {
+      "file": "cc4/spotter/clear_right/1.wav",
+      "ms": 666,
+      "role": "spotter"
+    },
+    "cc4.spotter.clearRight.2": {
+      "file": "cc4/spotter/clear_right/2.wav",
+      "ms": 657,
+      "role": "spotter"
+    },
+    "cc4.spotter.clearRight.3": {
+      "file": "cc4/spotter/clear_right/3.wav",
+      "ms": 811,
+      "role": "spotter"
+    },
+    "cc4.spotter.clearRight.4": {
+      "file": "cc4/spotter/clear_right/4.wav",
+      "ms": 613,
+      "role": "spotter"
+    },
+    "cc4.spotter.stillThere.1": {
+      "file": "cc4/spotter/still_there/1.wav",
+      "ms": 592,
+      "role": "spotter"
+    },
+    "cc4.spotter.stillThere.2": {
+      "file": "cc4/spotter/still_there/2.wav",
+      "ms": 661,
+      "role": "spotter"
+    },
+    "cc4.spotter.stillThere.3": {
+      "file": "cc4/spotter/still_there/3.wav",
+      "ms": 599,
+      "role": "spotter"
+    },
+    "cc4.spotter.stillThere.4": {
+      "file": "cc4/spotter/still_there/4.wav",
+      "ms": 785,
+      "role": "spotter"
+    },
+    "cc4.spotter.stillThere.5": {
+      "file": "cc4/spotter/still_there/5.wav",
+      "ms": 547,
+      "role": "spotter"
+    },
+    "cc4.spotter.stillThere.6": {
+      "file": "cc4/spotter/still_there/6.wav",
+      "ms": 611,
+      "role": "spotter"
+    },
+    "cc4.spotter.holdYourLine.1": {
+      "file": "cc4/spotter/hold_your_line/1.wav",
+      "ms": 651,
+      "role": "spotter"
+    },
+    "cc4.spotter.holdYourLine.2": {
+      "file": "cc4/spotter/hold_your_line/2.wav",
+      "ms": 725,
+      "role": "spotter"
+    },
+    "cc4.spotter.holdYourLine.3": {
+      "file": "cc4/spotter/hold_your_line/3.wav",
+      "ms": 605,
+      "role": "spotter"
+    },
+    "cc4.spotter.holdYourLine.4": {
+      "file": "cc4/spotter/hold_your_line/4.wav",
+      "ms": 577,
+      "role": "spotter"
+    },
+    "cc4.spotter.holdYourLine.5": {
+      "file": "cc4/spotter/hold_your_line/5.wav",
+      "ms": 529,
+      "role": "spotter"
+    },
+    "cc4.spotter.threeWideLeft.1": {
+      "file": "cc4/spotter/three_wide_on_left/1.wav",
+      "ms": 1204,
+      "role": "spotter"
+    },
+    "cc4.spotter.threeWideLeft.2": {
+      "file": "cc4/spotter/three_wide_on_left/2.wav",
+      "ms": 1149,
+      "role": "spotter"
+    },
+    "cc4.spotter.threeWideLeft.3": {
+      "file": "cc4/spotter/three_wide_on_left/3.wav",
+      "ms": 1258,
+      "role": "spotter"
+    },
+    "cc4.spotter.threeWideRight.1": {
+      "file": "cc4/spotter/three_wide_on_right/1.wav",
+      "ms": 1251,
+      "role": "spotter"
+    },
+    "cc4.spotter.threeWideRight.2": {
+      "file": "cc4/spotter/three_wide_on_right/2.wav",
+      "ms": 1318,
+      "role": "spotter"
+    },
+    "cc4.spotter.threeWideRight.3": {
+      "file": "cc4/spotter/three_wide_on_right/3.wav",
+      "ms": 1302,
+      "role": "spotter"
+    },
+    "cc4.lap.goodLap.1": {
+      "file": "cc4/lap_times/good_lap/1.wav",
+      "ms": 1701,
+      "role": "pace"
+    },
+    "cc4.lap.goodLap.2": {
+      "file": "cc4/lap_times/good_lap/2.wav",
+      "ms": 460,
+      "role": "pace"
+    },
+    "cc4.lap.goodLap.3": {
+      "file": "cc4/lap_times/good_lap/3.wav",
+      "ms": 688,
+      "role": "pace"
+    },
+    "cc4.lap.goodLap.4": {
+      "file": "cc4/lap_times/good_lap/4.wav",
+      "ms": 562,
+      "role": "pace"
+    },
+    "cc4.lap.matching.1": {
+      "file": "cc4/lap_times/matching_race_pace/1.wav",
+      "ms": 1026,
+      "role": "pace"
+    },
+    "cc4.lap.matching.2": {
+      "file": "cc4/lap_times/matching_race_pace/2.wav",
+      "ms": 1275,
+      "role": "pace"
+    },
+    "cc4.lap.matching.3": {
+      "file": "cc4/lap_times/matching_race_pace/3.wav",
+      "ms": 925,
+      "role": "pace"
+    },
+    "cc4.lap.improving.1": {
+      "file": "cc4/lap_times/improving/1.wav",
+      "ms": 1098,
+      "role": "pace"
+    },
+    "cc4.lap.improving.2": {
+      "file": "cc4/lap_times/improving/2.wav",
+      "ms": 1567,
+      "role": "pace"
+    },
+    "cc4.lap.improving.3": {
+      "file": "cc4/lap_times/improving/3.wav",
+      "ms": 2522,
+      "role": "pace"
+    },
+    "cc4.lap.consistent.1": {
+      "file": "cc4/lap_times/consistent/1.wav",
+      "ms": 1489,
+      "role": "pace"
+    },
+    "cc4.lap.consistent.2": {
+      "file": "cc4/lap_times/consistent/2.wav",
+      "ms": 1562,
+      "role": "pace"
+    },
+    "cc4.lap.consistent.3": {
+      "file": "cc4/lap_times/consistent/3.wav",
+      "ms": 1713,
+      "role": "pace"
+    },
+    "cc4.lap.worsening.1": {
+      "file": "cc4/lap_times/worsening/1.wav",
+      "ms": 2853,
+      "role": "pace"
+    },
+    "cc4.lap.worsening.2": {
+      "file": "cc4/lap_times/worsening/2.wav",
+      "ms": 2135,
+      "role": "pace"
+    },
+    "cc4.lap.worsening.3": {
+      "file": "cc4/lap_times/worsening/3.wav",
+      "ms": 2376,
+      "role": "pace"
+    },
+    "cc4.lap.worsening.4": {
+      "file": "cc4/lap_times/worsening/4.wav",
+      "ms": 2511,
+      "role": "pace"
+    },
+    "cc4.lap.needSecond.1": {
+      "file": "cc4/lap_times/need_to_find_a_second/1.wav",
+      "ms": 1198,
+      "role": "pace"
+    },
+    "cc4.lap.needSecond.2": {
+      "file": "cc4/lap_times/need_to_find_a_second/2.wav",
+      "ms": 1582,
+      "role": "pace"
+    },
+    "cc4.lap.needSecond.3": {
+      "file": "cc4/lap_times/need_to_find_a_second/3.wav",
+      "ms": 1119,
+      "role": "pace"
+    },
+    "cc4.lap.needMoreSecond.1": {
+      "file": "cc4/lap_times/need_to_find_more_than_a_second/1.wav",
+      "ms": 1949,
+      "role": "pace"
+    },
+    "cc4.lap.needMoreSecond.2": {
+      "file": "cc4/lap_times/need_to_find_more_than_a_second/2.wav",
+      "ms": 1611,
+      "role": "pace"
+    },
+    "cc4.lap.needMoreSecond.3": {
+      "file": "cc4/lap_times/need_to_find_more_than_a_second/3.wav",
+      "ms": 1519,
+      "role": "pace"
+    },
+    "cc4.lap.needTenth.1": {
+      "file": "cc4/lap_times/need_to_find_one_more_tenth/1.wav",
+      "ms": 1380,
+      "role": "pace"
+    },
+    "cc4.lap.needTenth.2": {
+      "file": "cc4/lap_times/need_to_find_one_more_tenth/2.wav",
+      "ms": 1258,
+      "role": "pace"
+    },
+    "cc4.lap.needTenth.3": {
+      "file": "cc4/lap_times/need_to_find_one_more_tenth/3.wav",
+      "ms": 1556,
+      "role": "pace"
+    },
+    "cc4.lap.lessTenthSelf.1": {
+      "file": "cc4/lap_times/less_than_a_tenth_off_self_pace/1.wav",
+      "ms": 1415,
+      "role": "pace"
+    },
+    "cc4.lap.lessTenthSelf.2": {
+      "file": "cc4/lap_times/less_than_a_tenth_off_self_pace/2.wav",
+      "ms": 1658,
+      "role": "pace"
+    },
+    "cc4.lap.lessTenthSelf.3": {
+      "file": "cc4/lap_times/less_than_a_tenth_off_self_pace/3.wav",
+      "ms": 1804,
+      "role": "pace"
+    },
+    "cc4.lap.lessTenthPace.1": {
+      "file": "cc4/lap_times/less_than_a_tenth_off_the_pace/1.wav",
+      "ms": 1406,
+      "role": "pace"
+    },
+    "cc4.lap.lessTenthPace.2": {
+      "file": "cc4/lap_times/less_than_a_tenth_off_the_pace/2.wav",
+      "ms": 1582,
+      "role": "pace"
+    },
+    "cc4.lap.lessTenthPace.3": {
+      "file": "cc4/lap_times/less_than_a_tenth_off_the_pace/3.wav",
+      "ms": 1393,
+      "role": "pace"
+    },
+    "cc4.lap.settingPace.1": {
+      "file": "cc4/lap_times/setting_current_race_pace/1.wav",
+      "ms": 1125,
+      "role": "pace"
+    },
+    "cc4.lap.settingPace.2": {
+      "file": "cc4/lap_times/setting_current_race_pace/2.wav",
+      "ms": 1163,
+      "role": "pace"
+    },
+    "cc4.lap.settingPace.3": {
+      "file": "cc4/lap_times/setting_current_race_pace/3.wav",
+      "ms": 900,
+      "role": "pace"
+    },
+    "cc4.pos.goodStart.1": {
+      "file": "cc4/position/good_start/1.wav",
+      "ms": 1111,
+      "role": "pace"
+    },
+    "cc4.pos.goodStart.2": {
+      "file": "cc4/position/good_start/2.wav",
+      "ms": 1311,
+      "role": "pace"
+    },
+    "cc4.pos.goodStart.3": {
+      "file": "cc4/position/good_start/3.wav",
+      "ms": 1151,
+      "role": "pace"
+    },
+    "cc4.pos.goodStart.4": {
+      "file": "cc4/position/good_start/4.wav",
+      "ms": 1179,
+      "role": "pace"
+    },
+    "cc4.pos.goodStart.5": {
+      "file": "cc4/position/good_start/5.wav",
+      "ms": 1102,
+      "role": "pace"
+    },
+    "cc4.pos.badStart.1": {
+      "file": "cc4/position/bad_start/1.wav",
+      "ms": 1751,
+      "role": "pace"
+    },
+    "cc4.pos.badStart.2": {
+      "file": "cc4/position/bad_start/2.wav",
+      "ms": 1624,
+      "role": "pace"
+    },
+    "cc4.pos.badStart.3": {
+      "file": "cc4/position/bad_start/3.wav",
+      "ms": 1736,
+      "role": "pace"
+    },
+    "cc4.pos.badStart.4": {
+      "file": "cc4/position/bad_start/4.wav",
+      "ms": 1297,
+      "role": "pace"
+    },
+    "cc4.pos.badStart.5": {
+      "file": "cc4/position/bad_start/5.wav",
+      "ms": 2222,
+      "role": "pace"
+    },
+    "cc4.wisdom.keepItUp.1": {
+      "file": "cc4/pearls_of_wisdom/keep_it_up/1.wav",
+      "ms": 1459,
+      "role": "traffic"
+    },
+    "cc4.wisdom.keepItUp.2": {
+      "file": "cc4/pearls_of_wisdom/keep_it_up/2.wav",
+      "ms": 1530,
+      "role": "traffic"
+    },
+    "cc4.wisdom.keepItUp.3": {
+      "file": "cc4/pearls_of_wisdom/keep_it_up/3.wav",
+      "ms": 1192,
+      "role": "traffic"
+    },
+    "cc4.wisdom.keepItUp.4": {
+      "file": "cc4/pearls_of_wisdom/keep_it_up/4.wav",
+      "ms": 1376,
+      "role": "traffic"
+    },
+    "cc4.wisdom.keepItUp.5": {
+      "file": "cc4/pearls_of_wisdom/keep_it_up/5.wav",
+      "ms": 1317,
+      "role": "traffic"
+    },
+    "cc4.wisdom.mustDoBetter.1": {
+      "file": "cc4/pearls_of_wisdom/must_do_better/1.wav",
+      "ms": 3598,
+      "role": "traffic"
+    },
+    "cc4.wisdom.mustDoBetter.2": {
+      "file": "cc4/pearls_of_wisdom/must_do_better/2.wav",
+      "ms": 1560,
+      "role": "traffic"
+    },
+    "cc4.wisdom.mustDoBetter.3": {
+      "file": "cc4/pearls_of_wisdom/must_do_better/3.wav",
+      "ms": 1702,
+      "role": "traffic"
+    },
+    "cc4.wisdom.mustDoBetter.4": {
+      "file": "cc4/pearls_of_wisdom/must_do_better/4.wav",
+      "ms": 2099,
+      "role": "traffic"
+    },
+    "cc4.wisdom.mustDoBetter.5": {
+      "file": "cc4/pearls_of_wisdom/must_do_better/5.wav",
+      "ms": 2919,
+      "role": "traffic"
+    },
+    "cc4.wisdom.neutral.1": {
+      "file": "cc4/pearls_of_wisdom/neutral/1.wav",
+      "ms": 1992,
+      "role": "traffic"
+    },
+    "cc4.wisdom.neutral.2": {
+      "file": "cc4/pearls_of_wisdom/neutral/2.wav",
+      "ms": 2144,
+      "role": "traffic"
+    },
+    "cc4.wisdom.neutral.3": {
+      "file": "cc4/pearls_of_wisdom/neutral/3.wav",
+      "ms": 2689,
+      "role": "traffic"
+    },
+    "cc4.wisdom.neutral.4": {
+      "file": "cc4/pearls_of_wisdom/neutral/4.wav",
+      "ms": 1012,
+      "role": "traffic"
+    },
+    "cc4.wisdom.neutral.5": {
+      "file": "cc4/pearls_of_wisdom/neutral/5.wav",
+      "ms": 729,
+      "role": "traffic"
+    },
+    "cc4.dmg.lfPuncture.1": {
+      "file": "cc4/damage_reporting/left_front_puncture/1.wav",
+      "ms": 841,
+      "role": "safety"
+    },
+    "cc4.dmg.lfPuncture.2": {
+      "file": "cc4/damage_reporting/left_front_puncture/2.wav",
+      "ms": 1030,
+      "role": "safety"
+    },
+    "cc4.dmg.lfPuncture.3": {
+      "file": "cc4/damage_reporting/left_front_puncture/3.wav",
+      "ms": 764,
+      "role": "safety"
+    },
+    "cc4.dmg.lrPuncture.1": {
+      "file": "cc4/damage_reporting/left_rear_puncture/1.wav",
+      "ms": 847,
+      "role": "safety"
+    },
+    "cc4.dmg.lrPuncture.2": {
+      "file": "cc4/damage_reporting/left_rear_puncture/2.wav",
+      "ms": 969,
+      "role": "safety"
+    },
+    "cc4.dmg.lrPuncture.3": {
+      "file": "cc4/damage_reporting/left_rear_puncture/3.wav",
+      "ms": 970,
+      "role": "safety"
+    },
+    "cc4.dmg.rfPuncture.1": {
+      "file": "cc4/damage_reporting/right_front_puncture/1.wav",
+      "ms": 923,
+      "role": "safety"
+    },
+    "cc4.dmg.rfPuncture.2": {
+      "file": "cc4/damage_reporting/right_front_puncture/2.wav",
+      "ms": 1006,
+      "role": "safety"
+    },
+    "cc4.dmg.rfPuncture.3": {
+      "file": "cc4/damage_reporting/right_front_puncture/3.wav",
+      "ms": 872,
+      "role": "safety"
+    },
+    "cc4.dmg.rrPuncture.1": {
+      "file": "cc4/damage_reporting/right_rear_puncture/1.wav",
+      "ms": 876,
+      "role": "safety"
+    },
+    "cc4.dmg.rrPuncture.2": {
+      "file": "cc4/damage_reporting/right_rear_puncture/2.wav",
+      "ms": 1128,
+      "role": "safety"
+    },
+    "cc4.dmg.rrPuncture.3": {
+      "file": "cc4/damage_reporting/right_rear_puncture/3.wav",
+      "ms": 1048,
+      "role": "safety"
+    },
+    "cc4.dmg.minorAero.1": {
+      "file": "cc4/damage_reporting/minor_aero_damage/1.wav",
+      "ms": 1713,
+      "role": "safety"
+    },
+    "cc4.dmg.minorAero.2": {
+      "file": "cc4/damage_reporting/minor_aero_damage/2.wav",
+      "ms": 1908,
+      "role": "safety"
+    },
+    "cc4.dmg.minorAero.3": {
+      "file": "cc4/damage_reporting/minor_aero_damage/3.wav",
+      "ms": 1917,
+      "role": "safety"
+    },
+    "cc4.dmg.severeAero.1": {
+      "file": "cc4/damage_reporting/severe_aero_damage/1.wav",
+      "ms": 2358,
+      "role": "safety"
+    },
+    "cc4.dmg.severeAero.2": {
+      "file": "cc4/damage_reporting/severe_aero_damage/2.wav",
+      "ms": 2678,
+      "role": "safety"
+    },
+    "cc4.dmg.minorSusp.1": {
+      "file": "cc4/damage_reporting/minor_suspension_damage_general/1.wav",
+      "ms": 1638,
+      "role": "safety"
+    },
+    "cc4.dmg.minorSusp.2": {
+      "file": "cc4/damage_reporting/minor_suspension_damage_general/2.wav",
+      "ms": 1401,
+      "role": "safety"
+    },
+    "cc4.dmg.minorSusp.3": {
+      "file": "cc4/damage_reporting/minor_suspension_damage_general/3.wav",
+      "ms": 1618,
+      "role": "safety"
+    },
+    "cc4.dmg.severeSusp.1": {
+      "file": "cc4/damage_reporting/severe_suspension_damage/1.wav",
+      "ms": 1758,
+      "role": "safety"
+    },
+    "cc4.dmg.severeSusp.2": {
+      "file": "cc4/damage_reporting/severe_suspension_damage/2.wav",
+      "ms": 1471,
+      "role": "safety"
+    },
+    "cc4.dmg.severeSusp.3": {
+      "file": "cc4/damage_reporting/severe_suspension_damage/3.wav",
+      "ms": 2131,
+      "role": "safety"
+    },
+    "cc4.dmg.bustedBrakes.1": {
+      "file": "cc4/damage_reporting/busted_brakes/1.wav",
+      "ms": 2956,
+      "role": "safety"
+    },
+    "cc4.dmg.bustedBrakes.2": {
+      "file": "cc4/damage_reporting/busted_brakes/2.wav",
+      "ms": 3277,
+      "role": "safety"
+    },
+    "cc4.dmg.noDamage.1": {
+      "file": "cc4/damage_reporting/no_damage/1.wav",
+      "ms": 1765,
+      "role": "safety"
+    },
+    "cc4.dmg.noDamage.2": {
+      "file": "cc4/damage_reporting/no_damage/2.wav",
+      "ms": 1212,
+      "role": "safety"
+    },
+    "cc4.dmg.noDamage.3": {
+      "file": "cc4/damage_reporting/no_damage/3.wav",
+      "ms": 1548,
+      "role": "safety"
+    },
+    "cc4.flag.blueFlag.1": {
+      "file": "cc4/flags/blue_flag/1.wav",
+      "ms": 481,
+      "role": "safety"
+    },
+    "cc4.flag.blueFlag.2": {
+      "file": "cc4/flags/blue_flag/2.wav",
+      "ms": 579,
+      "role": "safety"
+    },
+    "cc4.flag.blueFlag.3": {
+      "file": "cc4/flags/blue_flag/3.wav",
+      "ms": 543,
+      "role": "safety"
+    },
+    "cc4.flag.blueFlag.4": {
+      "file": "cc4/flags/blue_flag/4.wav",
+      "ms": 610,
+      "role": "safety"
+    },
+    "cc4.sector.s1Fast.1": {
+      "file": "cc4/lap_times/sector1_fast/1.wav",
+      "ms": 989,
+      "role": "pace"
+    },
+    "cc4.sector.s1Fast.2": {
+      "file": "cc4/lap_times/sector1_fast/2.wav",
+      "ms": 851,
+      "role": "pace"
+    },
+    "cc4.sector.s1Fast.3": {
+      "file": "cc4/lap_times/sector1_fast/3.wav",
+      "ms": 1064,
+      "role": "pace"
+    },
+    "cc4.sector.s1Purple.1": {
+      "file": "cc4/lap_times/sector1_fastest/1.wav",
+      "ms": 1134,
+      "role": "pace"
+    },
+    "cc4.sector.s1Purple.2": {
+      "file": "cc4/lap_times/sector1_fastest/2.wav",
+      "ms": 1193,
+      "role": "pace"
+    },
+    "cc4.sector.s1Purple.3": {
+      "file": "cc4/lap_times/sector1_fastest/3.wav",
+      "ms": 1145,
+      "role": "pace"
+    },
+    "cc4.sector.s1Slow.1": {
+      "file": "cc4/lap_times/sector1_two_tenths_off_pace/1.wav",
+      "ms": 1667,
+      "role": "pace"
+    },
+    "cc4.sector.s1Slow.2": {
+      "file": "cc4/lap_times/sector1_two_tenths_off_pace/2.wav",
+      "ms": 1593,
+      "role": "pace"
+    },
+    "cc4.sector.s1Slow.3": {
+      "file": "cc4/lap_times/sector1_two_tenths_off_pace/3.wav",
+      "ms": 1771,
+      "role": "pace"
+    },
+    "cc4.sector.s2Fast.1": {
+      "file": "cc4/lap_times/sector2_fast/1.wav",
+      "ms": 1072,
+      "role": "pace"
+    },
+    "cc4.sector.s2Fast.2": {
+      "file": "cc4/lap_times/sector2_fast/2.wav",
+      "ms": 1231,
+      "role": "pace"
+    },
+    "cc4.sector.s2Fast.3": {
+      "file": "cc4/lap_times/sector2_fast/3.wav",
+      "ms": 1220,
+      "role": "pace"
+    },
+    "cc4.sector.s2Purple.1": {
+      "file": "cc4/lap_times/sector2_fastest/1.wav",
+      "ms": 1046,
+      "role": "pace"
+    },
+    "cc4.sector.s2Purple.2": {
+      "file": "cc4/lap_times/sector2_fastest/2.wav",
+      "ms": 1156,
+      "role": "pace"
+    },
+    "cc4.sector.s2Purple.3": {
+      "file": "cc4/lap_times/sector2_fastest/3.wav",
+      "ms": 1104,
+      "role": "pace"
+    },
+    "cc4.sector.s2Slow.1": {
+      "file": "cc4/lap_times/sector2_two_tenths_off_pace/1.wav",
+      "ms": 1692,
+      "role": "pace"
+    },
+    "cc4.sector.s2Slow.2": {
+      "file": "cc4/lap_times/sector2_two_tenths_off_pace/2.wav",
+      "ms": 1695,
+      "role": "pace"
+    },
+    "cc4.sector.s2Slow.3": {
+      "file": "cc4/lap_times/sector2_two_tenths_off_pace/3.wav",
+      "ms": 1760,
+      "role": "pace"
+    },
+    "cc4.sector.s3Fast.1": {
+      "file": "cc4/lap_times/sector3_fast/1.wav",
+      "ms": 1114,
+      "role": "pace"
+    },
+    "cc4.sector.s3Fast.2": {
+      "file": "cc4/lap_times/sector3_fast/2.wav",
+      "ms": 1174,
+      "role": "pace"
+    },
+    "cc4.sector.s3Fast.3": {
+      "file": "cc4/lap_times/sector3_fast/3.wav",
+      "ms": 1177,
+      "role": "pace"
+    },
+    "cc4.sector.s3Purple.1": {
+      "file": "cc4/lap_times/sector3_fastest/1.wav",
+      "ms": 1094,
+      "role": "pace"
+    },
+    "cc4.sector.s3Purple.2": {
+      "file": "cc4/lap_times/sector3_fastest/2.wav",
+      "ms": 1209,
+      "role": "pace"
+    },
+    "cc4.sector.s3Purple.3": {
+      "file": "cc4/lap_times/sector3_fastest/3.wav",
+      "ms": 1097,
+      "role": "pace"
+    },
+    "cc4.sector.s3Slow.1": {
+      "file": "cc4/lap_times/sector3_two_tenths_off_pace/1.wav",
+      "ms": 1644,
+      "role": "pace"
+    },
+    "cc4.sector.s3Slow.2": {
+      "file": "cc4/lap_times/sector3_two_tenths_off_pace/2.wav",
+      "ms": 1686,
+      "role": "pace"
+    },
+    "cc4.sector.s3Slow.3": {
+      "file": "cc4/lap_times/sector3_two_tenths_off_pace/3.wav",
+      "ms": 1605,
+      "role": "pace"
+    },
+    "cc4.sector.s12Purple.1": {
+      "file": "cc4/lap_times/sector1_and_2_fastest/1.wav",
+      "ms": 1516,
+      "role": "pace"
+    },
+    "cc4.sector.s12Purple.2": {
+      "file": "cc4/lap_times/sector1_and_2_fastest/2.wav",
+      "ms": 1715,
+      "role": "pace"
+    },
+    "cc4.sector.s12Purple.3": {
+      "file": "cc4/lap_times/sector1_and_2_fastest/3.wav",
+      "ms": 1524,
+      "role": "pace"
+    },
+    "cc4.sector.allPurple.1": {
+      "file": "cc4/lap_times/sector_all_fastest/1.wav",
+      "ms": 1329,
+      "role": "pace"
+    },
+    "cc4.sector.allPurple.2": {
+      "file": "cc4/lap_times/sector_all_fastest/2.wav",
+      "ms": 1795,
+      "role": "pace"
+    },
+    "cc4.sector.allPurple.3": {
+      "file": "cc4/lap_times/sector_all_fastest/3.wav",
+      "ms": 1442,
+      "role": "pace"
+    },
+    "cc4.lap.paceGood.1": {
+      "file": "cc4/lap_times/pace_good/1.wav",
+      "ms": 594,
+      "role": "pace"
+    },
+    "cc4.lap.paceGood.2": {
+      "file": "cc4/lap_times/pace_good/2.wav",
+      "ms": 821,
+      "role": "pace"
+    },
+    "cc4.lap.paceGood.3": {
+      "file": "cc4/lap_times/pace_good/3.wav",
+      "ms": 1042,
+      "role": "pace"
+    },
+    "cc4.lap.paceGood.4": {
+      "file": "cc4/lap_times/pace_good/4.wav",
+      "ms": 624,
+      "role": "pace"
+    },
+    "cc4.lap.paceBad.1": {
+      "file": "cc4/lap_times/pace_bad/1.wav",
+      "ms": 1087,
+      "role": "pace"
+    },
+    "cc4.lap.paceBad.2": {
+      "file": "cc4/lap_times/pace_bad/2.wav",
+      "ms": 1334,
+      "role": "pace"
+    },
+    "cc4.lap.paceBad.3": {
+      "file": "cc4/lap_times/pace_bad/3.wav",
+      "ms": 1029,
+      "role": "pace"
+    }
+  },
+  "rate": {
+    "engineer": "+5%",
+    "spotter": "+12%",
+    "marshal": "+4%"
+  },
+  "pitch": {
+    "engineer": "-1Hz",
+    "spotter": "+1Hz",
+    "marshal": "+0Hz"
+  },
+  "dsp": {
+    "highpassHz": 260,
+    "lowpassHz": 3600,
+    "nasalHz": 750,
+    "nasalDb": 2.5,
+    "presenceHz": 2800,
+    "presenceDb": 4.0,
+    "saturation": true,
+    "compressionRatio": 2.8,
+    "targetRmsDb": -15.0,
+    "peakCeilingDb": -1.0,
+    "pttPerClip": false
+  }
+}

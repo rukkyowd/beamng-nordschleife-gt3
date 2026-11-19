@@ -1,0 +1,17 @@
+<html ng-app="gaugesScreen">
+<head>
+  <script src="/ui/lib/ext/angular/angular.js"></script>
+  <script src="scintilla_lumiranknumber.js"></script>
+  <link type="text/css" rel="stylesheet" href="scintilla_lumiranknumber.css">
+  <title></title>
+</head>
+
+<body ng-controller="GaugesScreenController as gaugeCtrl">
+  <div id="screen">
+    <div id="scintillaLumirankNumber" class="ui-element ui-text">
+      <p class="lumirank-value" ng-show="data.powered">{{data.scintillaLumirankNumberVal}}</p>
+    </div>
+  </div>
+</body>
+
+</html>

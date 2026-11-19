@@ -1,0 +1,227 @@
+{
+"scintilla_transaxle_6M_SQ_gt3": {
+    "information":{
+        "authors":"Exchy",
+        "name":"GT3 6-Speed Sequential Transaxle",
+        "value":28000,
+    },
+    "slotType" : "scintilla_transaxle",
+    "slots": [
+        ["type", "default", "description"],
+        ["scintilla_transfer_case","scintilla_transfer_case_RWD","Transfer Case", {"coreSlot":true}],
+        ["scintilla_differential_R","scintilla_differential_R_race", "Rear Differential"],
+    ],
+    "powertrain": [
+        ["type", "name", "inputName", "inputIndex"],
+        ["frictionClutch", "clutch", "mainEngine", 1],
+        ["sequentialGearbox", "gearbox", "clutch", 1],
+    ],
+    "gearbox": {
+        "uiName":"Gearbox",
+        "gearRatios":[-2.341, 0, 2.341, 1.665, 1.336, 1.136, 0.997, 0.858],
+        "friction":1.7,
+        "dynamicFriction": 0.0014,
+        "torqueLossCoef": 0.0016,
+        "gearboxNode:":["tra1r"],
+        //gear whine reduced to 39% of the original level
+		
+        "gearWhineCoefsInput":  [0.88, 0.00, 0.88, 0.88, 0.88, 0.88, 0.88, 0.88],
+        "gearWhineCoefsOutput": [0.00, 0.00, 0.88, 0.88, 0.88, 0.88, 0.88, 0.88],
+        "gearWhineInputEvent": "event:>Vehicle>Transmission>straight_01>twine_in_race_sq",
+        "gearWhineOutputEvent": "event:>Vehicle>Transmission>straight_01>twine_out_race_sq",
+		
+		//"forwardInputPitchCoef":1
+        //"forwardOutputPitchCoef":1
+        //"reverseInputPitchCoef":0.7
+        //"reverseOutputPitchCoef":0.7
+
+        //"gearWhineInputPitchCoefSmoothing":50
+        //"gearWhineOutputPitchCoefSmoothing":50
+        //"gearWhineInputVolumeCoefSmoothing":10
+        //"gearWhineOutputVolumeCoefSmoothing":100
+
+        //"gearWhineFixedCoefOutput": 10
+        //"gearWhineFixedCoefInput": 10
+    },
+	
+	"controller": [
+		["fileName"],
+		["propAnimation/sequentialLever", {"name":"sequentialLever"}],
+		["pneumaticSystem", {"name":"pneumaticSystem"}]
+	],
+	"pneumaticSystem": {
+		"maxPressure": 248, //psi
+		"defaultPressure": "rand(150,185)", //psi
+		//"targetPressure": 72 //psi // до какого накачивать
+		"pumpingSpeed": "rand(70,90)", //psi/sec
+		"deviceName": "gearbox", // назваие дивайса из повертреина // не обязательно, но лучше указать
+		"soundFilePath": "art/sound/compressor/paddleshiftercompressor.wav", // путь к файлу
+		"soundNode": ["driver"], // нода на которую "опирается" звук
+		"soundVolume": 7, // громкость
+		"costsOfSwitchingUp": [
+			["gearIndex", "psiCost"],
+			[6, 2],   //  5->6
+			[5, 3],   //  4->5
+			[4, 4],   //  3->4
+			[3, 6],   //  2->3
+			[2, 7],   //  1->2
+			[1, 8],  //  0->1
+			[0, 10.5] // -1->0
+		],
+		"costsOfSwitchingDown": [
+			["gearIndex", "psiCost"],
+			[5, 4],   //  6->5
+			[4, 5],  //  5->4
+			[3, 6],  //  4->3
+			[2, 8],  //  3->2
+			[1, 9],  //  2->1
+			[0, 10],  //  1->0
+			[-1, 21]  //  0->-1
+		]
+	},
+    "clutch": {
+        //GT3 carbon multi-plate race clutch
+        "lockTorque":900,           //Nm, torque capacity (~1.5x peak engine torque, independent of the restrictor)
+        "clutchFreePlay":0.1,       //rad, driveline free play (game default 0.125)
+        "clutchStiffness":1.0,      //engagement rate (game default)
+        "lockSpringCoef":1.0,       //torsional stiffness when locked, 1 = stiffest stable value (game default)
+        //thermals: light carbon clutch pack, much higher temperature limits than a steel clutch
+        "clutchMass":3.5,           //kg (game default 10)
+        "clutchSpecificHeat":900,   //J/kg/K (game default 490, steel)
+        "warningTemp":400,          //C (game default 200)
+        "maxSafeClutchTemp":550,    //C, grip starts to fade above this (game default 300)
+        "clutchOverheatRange":150,  //C, grip falls to 50% over this range (game default 100)
+        "maxClutchTemp":800,        //C, permanent damage (game default 500)
+    },
+    "sequentialLever": {
+        "shiftSoundNode:":["f7l"],
+        "shiftSoundEventSequentialGearUP": "file:>art>sound>shifter>gt3_down.wav",
+        "shiftSoundEventSequentialGearDown": "file:>art>sound>shifter>gt3_down.wav",
+        "shiftSoundVolumeSequentialGearUp": 5,
+        "shiftSoundVolumeSequentialGearDown": 5,
+    },
+    "vehicleController": {
+        "ignitionCutTime":0.04,
+        "automaticModes":"RNM",
+        "calculateOptimalLoadShiftPoints": true,
+        "shiftDownRPMOffsetCoef":1.5,
+        "aggressionHoldOffThrottleDelay":2,
+        "lowShiftDownRPM":[0,0,0,2300,2600,2600,2600,2600],
+        "lowShiftUpRPM":[0,0,4200,4200,4050,3950,3750],
+        "clutchLaunchStartRPM":2500,
+        "clutchLaunchTargetRPM":4000,
+    },
+    "flexbodies": [
+         ["mesh", "[group]:", "nonFlexMaterials"],
+         ["scintilla_transaxle", ["scintilla_engine","scintilla_transaxle"]],
+    ],
+    "nodes": [
+         ["id", "posX", "posY", "posZ"],
+         {"selfCollision":false},
+         {"collision":true},
+         //transaxle
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_METAL"},
+         {"group":"scintilla_transaxle"},
+         {"nodeWeight":4.5},
+         ["tra1r",-0.13,1.77,0.426],
+         ["tra1l",0.13,1.77,0.426],
+         ["tra2",0.0,1.77,0.22],
+         {"group":""},
+		 {"group":"scintilla_stand"},
+         {"nodeWeight":0.6},
+         ["st_1r", -0.083, -0.53, 0.35],
+         ["st_1l",  0.037, -0.53, 0.35],
+         ["st_2r", -0.083, -0.31, 0.35],
+         {"group":""},
+
+         //transmission mount nodes
+         {"nodeWeight":2.0},
+         ["tm1r",-0.12,1.55,0.44],
+         ["tm1l",0.12,1.55,0.44],
+    ],
+    "beams": [
+          ["id1:", "id2:"],
+          //transaxle
+          {"deformLimitExpansion":1.2},
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+          {"beamSpring":4501000,"beamDamp":550},
+          {"beamDeform":30000,"beamStrength":"FLT_MAX"},
+          {"deformGroup":"gearbox", "deformationTriggerRatio":0.001},
+          ["e4l", "tra1l"],
+          ["e4l", "tra2"],
+          ["e4l", "tra1r"],
+          ["e4r", "tra1r"],
+          ["e4r", "tra2"],
+          ["e4r", "tra1l"],
+          ["e2l", "tra2"],
+          ["e2r", "tra2"],
+          ["tra1r", "e2r"],
+          ["e2l", "tra1l"],
+          ["tra1l", "e2r"],
+          ["e2l", "tra1r"],
+          ["tra1r", "tra2"],
+          ["tra1l", "tra1r"],
+          ["tra1l", "tra2"],
+          {"deformGroup":""},
+		  {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+        
+		//stand main shape
+        {"beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+        {"beamSpring":282000,"beamDamp":50},
+        {"beamDeform":10000,"beamStrength":"FLT_MAX"},
+        ["st_1r", "st_2r"],
+        ["st_1l", "st_1r"],
+        ["st_1l", "st_2r"],
+        //stand to floor
+        {"beamSpring":282000,"beamDamp":50},
+        {"beamDeform":2000,"beamStrength":40000,"deformLimit":1.5},
+        ["st_1l", "f3r"],
+        ["st_1r", "f3r"],
+        ["st_2r", "f3r"],
+        ["st_1l", "f3l"],
+        ["st_1r", "f3l"],
+        ["st_2r", "f3l"],
+
+        ["st_1l", "f2r"],
+        ["st_1r", "f2r"],
+        ["st_2r", "f2r"],
+        ["st_1l", "f2l"],
+        ["st_1r", "f2l"],
+        ["st_2r", "f2l"],
+
+        ["st_1l", "f7r"],
+        ["st_1r", "f7r"],
+        ["st_1l", "f7l"],
+        ["st_1r", "f7l"],
+
+        ["st_1l", "f8r"],
+        ["st_1r", "f8r"],
+        ["st_1l", "f8l"],
+        ["st_1r", "f8l"],
+
+        {"beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+        {"deformLimitExpansion":""},
+
+          //transmission mount nodes
+          {"beamSpring":1501000,"beamDamp":50},
+          {"beamDeform":23000,"beamStrength":"FLT_MAX"},
+          ["tm1r", "tra1r"],
+          ["tm1r", "tra1l"],
+          ["tm1r", "tra2"],
+          ["tm1r", "e2l"],
+          ["tm1r", "e2r"],
+          ["tm1r", "e4r"],
+          ["tm1r", "e4l"],
+          ["tm1l", "tra1r"],
+          ["tm1l", "tra1l"],
+          ["tm1l", "tra2"],
+          ["tm1l", "e2l"],
+          ["tm1l", "e2r"],
+          ["tm1l", "e4r"],
+          ["tm1l", "e4l"],
+          ["tm1r", "tm1l"],
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+    ],
+}
+}

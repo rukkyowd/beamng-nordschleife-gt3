@@ -1,0 +1,70 @@
+--- Peregrinus AI v014
++++ mission-scoped native AI guard
+@@ -1,4 +1,4 @@
+--- ai.lua — Peregrinus Racing modified copy
++-- ai.lua â€” Peregrinus Racing modified copy
+ -- Synced from BeamNG 0.40 vanilla
+ 
+ -- This file is a modified copy of BeamNG.drive's lua/vehicle/ai.lua.
+@@ -26,6 +26,8 @@
+ 
+ --jit.off()
+ local M = {}
++M._gt3RoadGuard = require("gt3/nativeRoadGuard")
++M.gt3NativeRaceVersion = 1
+ M.mode = 'disabled' -- this is the main mode
+ M.peregrinusAiMarker = "PEREGRINUS_AI_ENHANCEMENT"
+ M.manualTargetName = nil
+@@ -2839,7 +2841,7 @@
+   ------######### Smoothing ##########----------
+   --profilerPushEvent("ai_smoothness_integration")
+   -- PERERACING HOOK START --
+-  local roadWidthMargin = ego.width * 0.8 * pereAiModule.getRoadWidthMarginFactor(parameters)
++  local roadWidthMargin = M._gt3RoadGuard.margin(ego.width, parameters, ego.width * 0.8 * pereAiModule.getRoadWidthMarginFactor(parameters))
+   -- PERERACING HOOK END --
+   local laneWidthMargin = ego.width * 0.8
+   local forceMagLim = parameters.springForceIntegratorDispLim
+@@ -2854,9 +2856,13 @@
+     n.dispDir = sign(displacement)
+ 
+     local roadLimRight = max(0, roadHalfWidth - roadWidthMargin) -- should be non-negative (zero or positive)
+-    local newLateralXnorm = clamp(n.lateralXnorm + displacement,
+-      max(n.laneLimLeft + laneWidthMargin, -roadLimRight) + max(0, plan.offset or 0) ,
+-      min(n.laneLimRight - laneWidthMargin, roadLimRight) + min(0, plan.offset or 0))
++    local limLow = max(n.laneLimLeft + laneWidthMargin, -roadLimRight) + max(0, plan.offset or 0)
++    local limHigh = min(n.laneLimRight - laneWidthMargin, roadLimRight) + min(0, plan.offset or 0)
++    if parameters.gt3RaceEnabled then
++      local limAvg = (limLow + limHigh) * 0.5
++      limLow, limHigh = min(limLow, limAvg), max(limHigh, limAvg)
++    end
++    local newLateralXnorm = clamp(n.lateralXnorm + displacement, limLow, limHigh)
+ 
+     n.pos:setAddScaled(n.pos, n.normal, newLateralXnorm - n.lateralXnorm) -- remember that posOrig and pos are not alligned along the normal
+     n.vec:setSub2(plan[i-1].pos, n.pos); n.vec.z = 0
+@@ -3676,7 +3682,7 @@
+   --profilerPopEvent("ai_process_laneChange")
+ 
+   --profilerPushEvent("ai_smoothness_integration")
+-  local roadWidthMargin = ego.width * 0.5
++  local roadWidthMargin = M._gt3RoadGuard.margin(ego.width, parameters, ego.width * 0.5)
+   local laneWidthMargin = ego.width * 0.4
+   local forceMagLim = parameters.springForceIntegratorDispLim
+   local passMargin = trafficStates.side.passMargin * (mapmgr.rules.rightHandDrive and -1 or 1) -- road side pass margin
+@@ -5855,6 +5861,9 @@
+       end
+     end
+ 
++    -- Mission-scoped road clearance, after all native target displacement.
++    local gt3Correction = M._gt3RoadGuard.constrainTarget(plan, ego, parameters)
++    M._gt3Diagnostics = M._gt3RoadGuard.diagnostics(plan, ego, parameters, gt3Correction)
+     -- Throttle and Brake control
+     local throttle, brake = throttleBrakeController(plan)
+ 
+@@ -6340,6 +6349,7 @@
+ M.setSpeedMode = setSpeedMode
+ M.setParameters = setParameters
+ M.getParameters = getParameters
++M.getGt3Diagnostics = function() return M._gt3Diagnostics end
+ M.setVehicleDebugMode = setVehicleDebugMode
+ M.setState = setState
+ M.getState = getState

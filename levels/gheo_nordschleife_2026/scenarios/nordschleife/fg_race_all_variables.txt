@@ -1,0 +1,35 @@
+// Here is the full list of variables that can be used for your scenario.json file.
+{
+  "variables": {
+    "startTitle": "Flowgraph Race", // the start screen title
+    "startText": "Win the race!", // the start screen description
+    "finishText": "Finish!", // the end screen finish declaration; ignore this variable if you want the end screen to automatically tell the player their result
+    "completeText": "You won the race!", // the end screen additional text, if the player got 1st place
+    "passText": "Not bad!", // the end screen additional text, if the player didn't get 1st place
+    "levelString": "gridmap_v2", // [NEEDED] the code name of the level to load for the race
+    "playerModel": "pigeon", // the code name of the player vehicle model
+    "playerConfig": "race", // the code name of the player vehicle config
+		// These names can be found in the game files, in ../BeamNG.drive/content/vehicles/
+    "playerColorName": "Jet Black", // the paint name for the vehicle model
+    "vehGroupFile": "levels/gridmap_v2/scenarios/fg_race_racers.vehGroup.json", // [NEEDED] the vehicle group to use for the AI racers
+    // You can create and export this file by going to [F11] > Window > Gameplay > Vehicle Group Manager.
+    "raceFile": "levels/gridmap_v2/scenarios/fg_race_path.race.json", // [NEEDED] the race path file to use for the race
+		// You can create and save this file by going to [F11] > Window > Gameplay > Race/Path Editor.
+    "prefabFile": "levels/gridmap_v2/scenarios/fg_race_prefab.prefab", // the prefab file to load for the race, if you want to add in other objects
+    "camPathFile": "levels/gridmap_v2/scenarios/fg_race_camera.camPath.json", // the camera path file to use for the race intro screen
+    "shuffleGroup": false, // if true, the vehicle group order gets randomized
+    "useGroundmarkers": false, // if true, arrows will be drawn on the road to show where to go
+    "damageLimit": 10000, // the player vehicle damage limit
+    "stoppedLimit": 2, // the stopped time limit if the player gets too damaged; set to 0 to fail the player instantly
+    "timeOfDay": 15, // the time of day (24 h clock, but as a decimal value)
+    "lapCount": 1, // the number of laps; ignore this variable for sprint races
+    "racerCount": 5, // the number of AI racers; this flowgraph currently supports a maximum of 5
+    "racerAggression": 0.85, // the AI turn aggression value
+		// Values closer to 1 will make the AI very difficult to beat, but may make them miss some turns.
+    "racerAggressionDeviation": 0.05, // the randomization to apply to the AI aggression
+    "racerTurnForceCoef": 2, // [ADVANCED] the turn curvature coefficient; raise this to sharpen the racing line
+    "racerAwarenessForceCoef": 0.1, // [ADVANCED] how strongly the AI will swerve if it decides to avoid a collision
+    "racerAwareness": true, // if true, AI will try to avoid collisions (not perfectly)
+    "racerRubberbandMode": false // if true, whenever the player is behind, the AI will drive slower to allow the player to catch up
+  }
+}

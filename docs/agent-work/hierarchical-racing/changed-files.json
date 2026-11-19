@@ -1,0 +1,16 @@
+[
+  "lua/vehicle/controller/gt3RacePilot.lua",
+  "lua/ge/extensions/gt3RaceControl.lua",
+  "lua/common/gt3/raceProfiles.lua",
+  "tools/test_gt3_integration.lua",
+  "tools/test_gt3_racing.py",
+  "ui/modules/apps/GT3RaceControl/app.html",
+  "ui/modules/apps/GT3RaceControl/app.js",
+  "flowEditor/RaceScenario/customNodes/aggressionModifierNode.lua",
+  "flowEditor/RaceScenario/customNodes/gt3GridLifecycleNode.lua",
+  "gameplay/missions/gheo_nordschleife_2026/aiRace/001-scintilla-gt3-nordschleife/customNodes/gt3MissionPilotNode.lua",
+  "GT3_RACING_IMPLEMENTATION.md",
+  "lua/common/gt3/raceTrajectory.lua",
+  "tools/test_gt3_trajectory.lua",
+  "tools/test_gt3_trajectory.py"
+]

@@ -1,0 +1,44 @@
+[
+  {
+    "file": "driverUtils.lua",
+    "source": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\mods\\disabled\\peregrinusRacingFramework_v014\\lua\\vehicle\\driverUtils.lua",
+    "sourceSha256": "5cc3707b139846e7c29fb988962005b253bf2aba8d9b8c693f7652091be5b548",
+    "sha256": "5cc3707b139846e7c29fb988962005b253bf2aba8d9b8c693f7652091be5b548"
+  },
+  {
+    "file": "pereAiModule.lua",
+    "source": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\mods\\disabled\\peregrinusRacingFramework_v014\\lua\\vehicle\\pereAiModule.lua",
+    "sourceSha256": "31040db7e337b77509e2bea00d8e438851e9b5fe8ae6c6327ebac37142f814d9",
+    "sha256": "fb22b9b1b039b2425b4a2b9071476a58cce438970dad768ab47e6c237994c63a"
+  },
+  {
+    "file": "pereCommon.lua",
+    "source": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\mods\\disabled\\peregrinusRacingFramework_v014\\lua\\vehicle\\pereCommon.lua",
+    "sourceSha256": "b1f64b0ce6adb6f36347f5293a364576a986a68e523b5b41ffdeb795145de428",
+    "sha256": "51ef80cefad367f55d2d670d1b7afff2707453e042841dc12345d9cd7db55253"
+  },
+  {
+    "file": "perMapStageLoader.lua",
+    "source": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\mods\\disabled\\peregrinusRacingFramework_v014\\lua\\vehicle\\perMapStageLoader.lua",
+    "sourceSha256": "151ce172256d5848acc2217591cd683158c3b6c5e847853592cb697365549401",
+    "sha256": "c7b885f023dcbf6b0067b6028f53e52ee8f5abf66c719623abe2835699a63e96"
+  },
+  {
+    "file": "raceTypesLoader.lua",
+    "source": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\mods\\disabled\\peregrinusRacingFramework_v014\\lua\\vehicle\\raceTypesLoader.lua",
+    "sourceSha256": "2dcbef286d013057202476e0356675146f97ebfa1047a2dd74c573deb23c4c43",
+    "sha256": "2dcbef286d013057202476e0356675146f97ebfa1047a2dd74c573deb23c4c43"
+  },
+  {
+    "file": "trackMetadataLoader.lua",
+    "source": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\mods\\disabled\\peregrinusRacingFramework_v014\\lua\\vehicle\\trackMetadataLoader.lua",
+    "sourceSha256": "32a42d3bce7042ab0a64954d164b612a2b73eb0b93e6657fc0c011fe2940d5c1",
+    "sha256": "32a42d3bce7042ab0a64954d164b612a2b73eb0b93e6657fc0c011fe2940d5c1"
+  },
+  {
+    "file": "waypointsLoader.lua",
+    "source": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\mods\\disabled\\peregrinusRacingFramework_v014\\lua\\vehicle\\waypointsLoader.lua",
+    "sourceSha256": "fe2ba89799d6b69787e0204ec2c7e005ed7aba212553fd60cb157dae972eae2c",
+    "sha256": "fe2ba89799d6b69787e0204ec2c7e005ed7aba212553fd60cb157dae972eae2c"
+  }
+]

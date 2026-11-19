@@ -1,0 +1,15 @@
+Backup 20261116_234515
+ui\modules\apps\GT3CrewChief\app.js
+ui\modules\apps\GT3CrewChief\app.html
+lua\ge\extensions\gt3CrewChief.lua
+ui\modules\apps\GT3RaceControl\app.js
+ui\modules\apps\GT3RaceControl\app.html
+lua\ge\extensions\gt3RaceControl.lua
+tools\test_gt3_crewchief.js
+tools\test_gt3_crewchief_intercom.js
+tools\test_gt3_crewchief_directive.js
+tools\test_gt3_hud.js
+tools\test_gt3_race_ui.js
+docs\CREWCHIEF.md
+docs\UI.md
+docs\STATE.md

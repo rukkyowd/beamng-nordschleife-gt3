@@ -1,0 +1,41 @@
+{
+  "BoundingBox": [
+    [
+      -0.816,
+      -1.876,
+      -0.1295
+    ],
+    [
+      1.416,
+      2.844,
+      1.049
+    ]
+  ],
+  "Config Type": "Custom",
+  "Configuration": "GT3 - Safe (Sequential)",
+  "Description": "In 2020, Civetta started development of a race-ready version of the Scintilla to compete in the BTC GT3 category. It features an optimized version of the stock's 5.0L v10, a fiberglass bodykit designed for maximum airflow and downforce, as well as FVA-spec safety equipment. This version is tuned for ease of use, but won't provide the best laptimes.",
+  "Population": 50,
+  "Value": 487000,
+  "0-100 km/h": 3.2,
+  "0-100 mph": 6.3,
+  "0-200 km/h": 9.5,
+  "0-60 mph": 3.1,
+  "100-0 km/h": 19.8,
+  "100-200 km/h": 6.2,
+  "60-0 mph": 59.5,
+  "60-100 mph": 3.2,
+  "Braking G": 1.983,
+  "Drivetrain": "RWD",
+  "Fuel Type": "Gasoline",
+  "Induction Type": "NA",
+  "Off-Road Score": 13,
+  "Power": 527,
+  "PowerPeakRPM": "7000 - 8300",
+  "Propulsion": "ICE",
+  "Top Speed": 80.62238706,
+  "Torque": 535,
+  "TorquePeakRPM": "5350 - 7100",
+  "Transmission": "Sequential",
+  "Weight": 1265,
+  "Weight/Power": 2.400379507
+}

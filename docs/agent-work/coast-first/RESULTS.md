@@ -1,0 +1,11 @@
+# Coast-first pedal decision
+
+NativeCoastPlanner runs after speed/obstacle planning and native pedal controller, before native driveToTarget traction/stability arbitration. It preserves requested power (including full throttle), and evaluates replacing a brake request with zero throttle/zero brake. It does not force full throttle or reinterpret set-speed targets as physical capacity.
+
+Coast forecast compares speed-energy over native physical horizontal/crest ceilings, manual/traffic limits and stopping constraints. Forecast includes planned elevation, with fresh measured coast drag only after>.5s zero pedals, same gear and<2s freshness; conservative.3m/s^2 reserve and1.5m/s^2 cap on inferred drag. Otherwise drag0. Preview must cover max100m,4s travel, grip-based stopping distance plus reaction allowance. Minimum.5m/s ceiling margin. Small current target error<=3m/s only. Route ends, insufficient/missing data, large errors, speed overrides, obstacle limits, explicit deceleration and unsettled motion retain native brakes. No sector-name classification. Corner targets and validated steering unchanged.
+
+The unvalidated later-braking sector reserve increase was removed: mission sends.75 everywhere again. Strong positive-error acceleration taper from previous task remains; it has not been lap-validated. Original8:04.36 snapshot remains available for full rollback. Native source backed up here before changes.
+
+Telemetry pedalDecision logs requested action, reason, coasting margin, preview distance and drag when eligible. This describes requested command before native traction/stability cuts; actual pedals are logged separately.
+
+Eight checks passed: new production coast policy(clear road, real corner, downhill, stop/endpoint, overrides, short/low-grip preview, unsettled motion, full-throttle preservation); native source LuaJIT/solver; governor; sampler; acceleration scope; steering preview; retirement entry. Native MCP connection refused at live check. Fresh vehicle AI/controller load required; no live brake suppression or pace gains demonstrated yet. This is a conservative model using native geometry, not certified asphalt/obstacle perception. Validate logged substitutions and compare braking/coasting/sector time against8:04.36 before expanding eligibility.

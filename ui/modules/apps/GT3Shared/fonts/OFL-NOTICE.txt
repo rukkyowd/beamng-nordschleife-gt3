@@ -1,0 +1,10 @@
+Archivo SemiExpanded (Archivo typeface family)
+Copyright (c) 2019 Omnibus-Type
+Licensed under the SIL Open Font License, Version 1.1.
+
+These three weights (Medium / Bold / Black) are bundled with the Scintilla GT3
+Races mod so the broadcast HUD renders with the intended semi-expanded broadcast
+face even when the player has no other font installed. They were taken from the
+CMRT Essential HUD asset pack, which ships the same OFL-licensed family.
+
+Full licence text: https://scripts.sil.org/OFL

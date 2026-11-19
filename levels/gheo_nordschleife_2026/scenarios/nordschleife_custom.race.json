@@ -1,0 +1,3492 @@
+{
+  "authors": "Rukky",
+  "classification": {
+    "allowRollingStart": true,
+    "branching": false,
+    "closed": true,
+    "reversible": false
+  },
+  "date": 1791598620,
+  "defaultLaps": 1,
+  "defaultStartPosition": 7,
+  "description": "1 lap around the Nurburgring Nordschleife circuit starting on the T13 straight against GT3 opponents.",
+  "difficulty": 87,
+  "endNode": -1,
+  "forwardPrefabs": {},
+  "hideMission": false,
+  "name": "Path",
+  "pacenotes": {},
+  "pathnodes": [
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 0",
+      "navRadiusScale": 1,
+      "normal": [
+        0.069484,
+        -0.013506,
+        0.997492
+      ],
+      "oldId": 0,
+      "pos": [
+        -127.627,
+        -2070.1,
+        388.535
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 1",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.010624,
+        0.015887,
+        0.999817
+      ],
+      "oldId": 1,
+      "pos": [
+        -386.779,
+        -1960.94,
+        401.608
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 2",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.094171,
+        -0.040234,
+        0.994743
+      ],
+      "oldId": 2,
+      "pos": [
+        -613.053,
+        -2119.264,
+        374.618
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 3",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.031592,
+        0.003776,
+        0.999494
+      ],
+      "oldId": 3,
+      "pos": [
+        -923.733,
+        -2054.303,
+        356.116
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 4",
+      "navRadiusScale": 1,
+      "normal": [
+        0.00362,
+        -0.003108,
+        0.999989
+      ],
+      "oldId": 4,
+      "pos": [
+        -1194.372,
+        -1945.046,
+        351.938
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 5",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.006938,
+        0.009454,
+        0.999931
+      ],
+      "oldId": 5,
+      "pos": [
+        -1461.732,
+        -1782.866,
+        353.163
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 6",
+      "navRadiusScale": 1,
+      "normal": [
+        0.006748,
+        -0.004936,
+        0.999965
+      ],
+      "oldId": 6,
+      "pos": [
+        -1675.232,
+        -1546.77,
+        334.141
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 7",
+      "navRadiusScale": 1,
+      "normal": [
+        0.063138,
+        -0.081789,
+        0.994648
+      ],
+      "oldId": 7,
+      "pos": [
+        -1904.736,
+        -1308.194,
+        345.503
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 8",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.005702,
+        -0.012378,
+        0.999907
+      ],
+      "oldId": 8,
+      "pos": [
+        -1975.917,
+        -1006.999,
+        355.674
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 9",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.001787,
+        0.034535,
+        0.999402
+      ],
+      "oldId": 9,
+      "pos": [
+        -1910.439,
+        -681.204,
+        356.725
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 10",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.005482,
+        0.012748,
+        0.999904
+      ],
+      "oldId": 10,
+      "pos": [
+        -1979.442,
+        -357.039,
+        332.175
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 11",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.002518,
+        0.004669,
+        0.999986
+      ],
+      "oldId": 11,
+      "pos": [
+        -2102.697,
+        -45.811,
+        326.722
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 12",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.028554,
+        0.033891,
+        0.999018
+      ],
+      "oldId": 12,
+      "pos": [
+        -2366.087,
+        151.513,
+        309.376
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 13",
+      "navRadiusScale": 1,
+      "normal": [
+        0.094056,
+        0.041803,
+        0.994689
+      ],
+      "oldId": 13,
+      "pos": [
+        -2134.359,
+        326.058,
+        280.635
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 14",
+      "navRadiusScale": 1,
+      "normal": [
+        0.077546,
+        0.077763,
+        0.993951
+      ],
+      "oldId": 14,
+      "pos": [
+        -1875.043,
+        533.228,
+        245.29
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 15",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.041301,
+        -0.091637,
+        0.994936
+      ],
+      "oldId": 15,
+      "pos": [
+        -1658.129,
+        778.738,
+        228.604
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 16",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.031922,
+        -0.05857,
+        0.997773
+      ],
+      "oldId": 16,
+      "pos": [
+        -1537.192,
+        1070.094,
+        249.359
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 17",
+      "navRadiusScale": 1,
+      "normal": [
+        0.025323,
+        0.021472,
+        0.999449
+      ],
+      "oldId": 17,
+      "pos": [
+        -1388.092,
+        1314,
+        244.621
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 18",
+      "navRadiusScale": 1,
+      "normal": [
+        0.023237,
+        0.029758,
+        0.999287
+      ],
+      "oldId": 18,
+      "pos": [
+        -1149.698,
+        1549.099,
+        239.097
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 19",
+      "navRadiusScale": 1,
+      "normal": [
+        0.020709,
+        -0.021013,
+        0.999565
+      ],
+      "oldId": 19,
+      "pos": [
+        -1117.679,
+        1857.067,
+        232.63
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 20",
+      "navRadiusScale": 1,
+      "normal": [
+        0.070314,
+        0.058567,
+        0.995804
+      ],
+      "oldId": 20,
+      "pos": [
+        -1346.141,
+        2032.034,
+        214.913
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 21",
+      "navRadiusScale": 1,
+      "normal": [
+        0.045683,
+        0.080877,
+        0.995677
+      ],
+      "oldId": 21,
+      "pos": [
+        -1118.643,
+        2248.795,
+        185.946
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 22",
+      "navRadiusScale": 1,
+      "normal": [
+        0.04635,
+        -0.031495,
+        0.998429
+      ],
+      "oldId": 22,
+      "pos": [
+        -853.152,
+        2328.202,
+        163.9
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 23",
+      "navRadiusScale": 1,
+      "normal": [
+        0.049129,
+        0.012046,
+        0.99872
+      ],
+      "oldId": 23,
+      "pos": [
+        -614.261,
+        2232.278,
+        143.057
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 24",
+      "navRadiusScale": 1,
+      "normal": [
+        0.066825,
+        -0.018169,
+        0.997599
+      ],
+      "oldId": 24,
+      "pos": [
+        -282.403,
+        2218.915,
+        117.493
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 25",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.100407,
+        -0.041982,
+        0.99406
+      ],
+      "oldId": 25,
+      "pos": [
+        -102.384,
+        2429.531,
+        125.159
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 26",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.036265,
+        -0.006538,
+        0.999321
+      ],
+      "oldId": 26,
+      "pos": [
+        220.864,
+        2518.482,
+        132.954
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 27",
+      "navRadiusScale": 1,
+      "normal": [
+        0.012329,
+        0.007859,
+        0.999893
+      ],
+      "oldId": 27,
+      "pos": [
+        518.609,
+        2657.745,
+        133.109
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 28",
+      "navRadiusScale": 1,
+      "normal": [
+        0.001654,
+        0.061588,
+        0.9981
+      ],
+      "oldId": 28,
+      "pos": [
+        616.897,
+        2421.224,
+        148.402
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 29",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.031721,
+        0.036564,
+        0.998828
+      ],
+      "oldId": 29,
+      "pos": [
+        701.563,
+        2106.962,
+        164.898
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 30",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.027493,
+        0.00847,
+        0.999586
+      ],
+      "oldId": 30,
+      "pos": [
+        990.683,
+        1945.173,
+        178.146
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 31",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.081091,
+        0.012229,
+        0.996632
+      ],
+      "oldId": 31,
+      "pos": [
+        1323.769,
+        1921.038,
+        199.171
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 32",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.071887,
+        0.047791,
+        0.996267
+      ],
+      "oldId": 32,
+      "pos": [
+        1641.381,
+        1826.985,
+        229.63
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 33",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.104089,
+        -0.011481,
+        0.994502
+      ],
+      "oldId": 33,
+      "pos": [
+        1928.239,
+        1672.845,
+        259.707
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 34",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.031385,
+        -0.027572,
+        0.999127
+      ],
+      "oldId": 34,
+      "pos": [
+        2219.178,
+        1833.344,
+        287.645
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 35",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.043935,
+        -0.009409,
+        0.99899
+      ],
+      "oldId": 35,
+      "pos": [
+        2534.519,
+        1918.509,
+        307.921
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 36",
+      "navRadiusScale": 1,
+      "normal": [
+        0.054344,
+        0.032247,
+        0.998001
+      ],
+      "oldId": 36,
+      "pos": [
+        2431.318,
+        1711.124,
+        324.889
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 37",
+      "navRadiusScale": 1,
+      "normal": [
+        0.024831,
+        0.019509,
+        0.999501
+      ],
+      "oldId": 37,
+      "pos": [
+        2452.654,
+        1691.358,
+        328.353
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 38",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.088244,
+        -0.0462,
+        0.995027
+      ],
+      "oldId": 38,
+      "pos": [
+        2772.419,
+        1780.856,
+        344.445
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 39",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.04566,
+        -0.112502,
+        0.992602
+      ],
+      "oldId": 39,
+      "pos": [
+        2926.535,
+        2046.055,
+        382.984
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 40",
+      "navRadiusScale": 1,
+      "normal": [
+        0.052425,
+        -0.014302,
+        0.998522
+      ],
+      "oldId": 40,
+      "pos": [
+        3194.164,
+        2105.087,
+        383.585
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 41",
+      "navRadiusScale": 1,
+      "normal": [
+        0.066367,
+        -0.010682,
+        0.997738
+      ],
+      "oldId": 41,
+      "pos": [
+        3471.192,
+        1943.649,
+        364.784
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 42",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.047806,
+        -0.098893,
+        0.993949
+      ],
+      "oldId": 42,
+      "pos": [
+        3584.723,
+        1679.805,
+        354.901
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 43",
+      "navRadiusScale": 1,
+      "normal": [
+        0.053373,
+        -0.090816,
+        0.994436
+      ],
+      "oldId": 43,
+      "pos": [
+        3721.504,
+        1453.81,
+        318.588
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 44",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.0005,
+        0.00005,
+        1
+      ],
+      "oldId": 44,
+      "pos": [
+        3606.749,
+        1232.919,
+        322.846
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 45",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.033578,
+        -0.039561,
+        0.998653
+      ],
+      "oldId": 45,
+      "pos": [
+        3357.521,
+        1084.626,
+        332.877
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 46",
+      "navRadiusScale": 1,
+      "normal": [
+        0.000855,
+        -0.039134,
+        0.999234
+      ],
+      "oldId": 46,
+      "pos": [
+        3302.258,
+        766.55,
+        309.933
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 47",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.003401,
+        -0.003295,
+        0.999989
+      ],
+      "oldId": 47,
+      "pos": [
+        3085.06,
+        564.285,
+        319.373
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 48",
+      "navRadiusScale": 1,
+      "normal": [
+        0.019312,
+        0.019464,
+        0.999624
+      ],
+      "oldId": 48,
+      "pos": [
+        2889.447,
+        294.601,
+        309.005
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 49",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.019155,
+        -0.00455,
+        0.999806
+      ],
+      "oldId": 49,
+      "pos": [
+        2593.425,
+        152.189,
+        305.393
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 50",
+      "navRadiusScale": 1,
+      "normal": [
+        0.033739,
+        -0.0245,
+        0.99913
+      ],
+      "oldId": 50,
+      "pos": [
+        2272.791,
+        108.443,
+        311.354
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 51",
+      "navRadiusScale": 1,
+      "normal": [
+        0.011831,
+        0.010166,
+        0.999878
+      ],
+      "oldId": 51,
+      "pos": [
+        1990.254,
+        89.204,
+        322.589
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 52",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.087333,
+        0.028612,
+        0.995768
+      ],
+      "oldId": 52,
+      "pos": [
+        2204.068,
+        -107.501,
+        326.046
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 53",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.034855,
+        -0.057027,
+        0.997764
+      ],
+      "oldId": 53,
+      "pos": [
+        2306.65,
+        -380.222,
+        328.919
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 54",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.006427,
+        -0.003613,
+        0.999973
+      ],
+      "oldId": 54,
+      "pos": [
+        2022.745,
+        -554.115,
+        327.836
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 55",
+      "navRadiusScale": 1,
+      "normal": [
+        0.002273,
+        0.001309,
+        0.999997
+      ],
+      "oldId": 55,
+      "pos": [
+        1740.119,
+        -714.163,
+        322.979
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 56",
+      "navRadiusScale": 1,
+      "normal": [
+        0.004476,
+        0.002557,
+        0.999987
+      ],
+      "oldId": 56,
+      "pos": [
+        1438.807,
+        -883.592,
+        324.688
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 57",
+      "navRadiusScale": 1,
+      "normal": [
+        0.028282,
+        0.016922,
+        0.999457
+      ],
+      "oldId": 57,
+      "pos": [
+        1149.923,
+        -1051.77,
+        328.967
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 58",
+      "navRadiusScale": 1,
+      "normal": [
+        0.037243,
+        0.021892,
+        0.999066
+      ],
+      "oldId": 58,
+      "pos": [
+        860.654,
+        -1222.156,
+        345.462
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 59",
+      "navRadiusScale": 1,
+      "normal": [
+        0.022707,
+        0.013487,
+        0.999651
+      ],
+      "oldId": 59,
+      "pos": [
+        572.825,
+        -1392.79,
+        358.212
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 60",
+      "navRadiusScale": 1,
+      "normal": [
+        -0.019714,
+        -0.022936,
+        0.999543
+      ],
+      "oldId": 60,
+      "pos": [
+        304.557,
+        -1590.143,
+        358.097
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    },
+    {
+      "customFields": {
+        "names": [
+          "aggression",
+          "turnForceCoef",
+          "resetParameters",
+          "targetSpeed"
+        ],
+        "tags": {},
+        "types": {
+          "aggression": "number",
+          "resetParameters": "string",
+          "targetSpeed": "number",
+          "turnForceCoef": "number"
+        },
+        "values": {
+          "aggression": 1.7,
+          "resetParameters": "false",
+          "targetSpeed": 200,
+          "turnForceCoef": 2
+        }
+      },
+      "mode": "manual",
+      "name": "Pathnode 61",
+      "navRadiusScale": 1,
+      "normal": [
+        0.034927,
+        0.071977,
+        0.996795
+      ],
+      "oldId": 61,
+      "pos": [
+        96.994,
+        -1851.946,
+        367.983
+      ],
+      "radius": 7.5,
+      "recovery": -1,
+      "reverseRecovery": -1,
+      "sidePadding": [
+        1,
+        3
+      ],
+      "useAsSplit": true,
+      "visible": true
+    }
+  ],
+  "prefabs": {},
+  "reversePrefabs": {},
+  "reverseStartPosition": -1,
+  "rollingReverseStartPosition": -1,
+  "rollingStartPosition": 8,
+  "segments": [
+    {
+      "capsules": {},
+      "from": 0,
+      "mode": "waypoint",
+      "name": "Segment 0->1",
+      "oldId": 62,
+      "to": 1
+    },
+    {
+      "capsules": {},
+      "from": 1,
+      "mode": "waypoint",
+      "name": "Segment 1->2",
+      "oldId": 63,
+      "to": 2
+    },
+    {
+      "capsules": {},
+      "from": 2,
+      "mode": "waypoint",
+      "name": "Segment 2->3",
+      "oldId": 64,
+      "to": 3
+    },
+    {
+      "capsules": {},
+      "from": 3,
+      "mode": "waypoint",
+      "name": "Segment 3->4",
+      "oldId": 65,
+      "to": 4
+    },
+    {
+      "capsules": {},
+      "from": 4,
+      "mode": "waypoint",
+      "name": "Segment 4->5",
+      "oldId": 66,
+      "to": 5
+    },
+    {
+      "capsules": {},
+      "from": 5,
+      "mode": "waypoint",
+      "name": "Segment 5->6",
+      "oldId": 67,
+      "to": 6
+    },
+    {
+      "capsules": {},
+      "from": 6,
+      "mode": "waypoint",
+      "name": "Segment 6->7",
+      "oldId": 68,
+      "to": 7
+    },
+    {
+      "capsules": {},
+      "from": 7,
+      "mode": "waypoint",
+      "name": "Segment 7->8",
+      "oldId": 69,
+      "to": 8
+    },
+    {
+      "capsules": {},
+      "from": 8,
+      "mode": "waypoint",
+      "name": "Segment 8->9",
+      "oldId": 70,
+      "to": 9
+    },
+    {
+      "capsules": {},
+      "from": 9,
+      "mode": "waypoint",
+      "name": "Segment 9->10",
+      "oldId": 71,
+      "to": 10
+    },
+    {
+      "capsules": {},
+      "from": 10,
+      "mode": "waypoint",
+      "name": "Segment 10->11",
+      "oldId": 72,
+      "to": 11
+    },
+    {
+      "capsules": {},
+      "from": 11,
+      "mode": "waypoint",
+      "name": "Segment 11->12",
+      "oldId": 73,
+      "to": 12
+    },
+    {
+      "capsules": {},
+      "from": 12,
+      "mode": "waypoint",
+      "name": "Segment 12->13",
+      "oldId": 74,
+      "to": 13
+    },
+    {
+      "capsules": {},
+      "from": 13,
+      "mode": "waypoint",
+      "name": "Segment 13->14",
+      "oldId": 75,
+      "to": 14
+    },
+    {
+      "capsules": {},
+      "from": 14,
+      "mode": "waypoint",
+      "name": "Segment 14->15",
+      "oldId": 76,
+      "to": 15
+    },
+    {
+      "capsules": {},
+      "from": 15,
+      "mode": "waypoint",
+      "name": "Segment 15->16",
+      "oldId": 77,
+      "to": 16
+    },
+    {
+      "capsules": {},
+      "from": 16,
+      "mode": "waypoint",
+      "name": "Segment 16->17",
+      "oldId": 78,
+      "to": 17
+    },
+    {
+      "capsules": {},
+      "from": 17,
+      "mode": "waypoint",
+      "name": "Segment 17->18",
+      "oldId": 79,
+      "to": 18
+    },
+    {
+      "capsules": {},
+      "from": 18,
+      "mode": "waypoint",
+      "name": "Segment 18->19",
+      "oldId": 80,
+      "to": 19
+    },
+    {
+      "capsules": {},
+      "from": 19,
+      "mode": "waypoint",
+      "name": "Segment 19->20",
+      "oldId": 81,
+      "to": 20
+    },
+    {
+      "capsules": {},
+      "from": 20,
+      "mode": "waypoint",
+      "name": "Segment 20->21",
+      "oldId": 82,
+      "to": 21
+    },
+    {
+      "capsules": {},
+      "from": 21,
+      "mode": "waypoint",
+      "name": "Segment 21->22",
+      "oldId": 83,
+      "to": 22
+    },
+    {
+      "capsules": {},
+      "from": 22,
+      "mode": "waypoint",
+      "name": "Segment 22->23",
+      "oldId": 84,
+      "to": 23
+    },
+    {
+      "capsules": {},
+      "from": 23,
+      "mode": "waypoint",
+      "name": "Segment 23->24",
+      "oldId": 85,
+      "to": 24
+    },
+    {
+      "capsules": {},
+      "from": 24,
+      "mode": "waypoint",
+      "name": "Segment 24->25",
+      "oldId": 86,
+      "to": 25
+    },
+    {
+      "capsules": {},
+      "from": 25,
+      "mode": "waypoint",
+      "name": "Segment 25->26",
+      "oldId": 87,
+      "to": 26
+    },
+    {
+      "capsules": {},
+      "from": 26,
+      "mode": "waypoint",
+      "name": "Segment 26->27",
+      "oldId": 88,
+      "to": 27
+    },
+    {
+      "capsules": {},
+      "from": 27,
+      "mode": "waypoint",
+      "name": "Segment 27->28",
+      "oldId": 89,
+      "to": 28
+    },
+    {
+      "capsules": {},
+      "from": 28,
+      "mode": "waypoint",
+      "name": "Segment 28->29",
+      "oldId": 90,
+      "to": 29
+    },
+    {
+      "capsules": {},
+      "from": 29,
+      "mode": "waypoint",
+      "name": "Segment 29->30",
+      "oldId": 91,
+      "to": 30
+    },
+    {
+      "capsules": {},
+      "from": 30,
+      "mode": "waypoint",
+      "name": "Segment 30->31",
+      "oldId": 92,
+      "to": 31
+    },
+    {
+      "capsules": {},
+      "from": 31,
+      "mode": "waypoint",
+      "name": "Segment 31->32",
+      "oldId": 93,
+      "to": 32
+    },
+    {
+      "capsules": {},
+      "from": 32,
+      "mode": "waypoint",
+      "name": "Segment 32->33",
+      "oldId": 94,
+      "to": 33
+    },
+    {
+      "capsules": {},
+      "from": 33,
+      "mode": "waypoint",
+      "name": "Segment 33->34",
+      "oldId": 95,
+      "to": 34
+    },
+    {
+      "capsules": {},
+      "from": 34,
+      "mode": "waypoint",
+      "name": "Segment 34->35",
+      "oldId": 96,
+      "to": 35
+    },
+    {
+      "capsules": {},
+      "from": 35,
+      "mode": "waypoint",
+      "name": "Segment 35->36",
+      "oldId": 97,
+      "to": 36
+    },
+    {
+      "capsules": {},
+      "from": 36,
+      "mode": "waypoint",
+      "name": "Segment 36->37",
+      "oldId": 98,
+      "to": 37
+    },
+    {
+      "capsules": {},
+      "from": 37,
+      "mode": "waypoint",
+      "name": "Segment 37->38",
+      "oldId": 99,
+      "to": 38
+    },
+    {
+      "capsules": {},
+      "from": 38,
+      "mode": "waypoint",
+      "name": "Segment 38->39",
+      "oldId": 100,
+      "to": 39
+    },
+    {
+      "capsules": {},
+      "from": 39,
+      "mode": "waypoint",
+      "name": "Segment 39->40",
+      "oldId": 101,
+      "to": 40
+    },
+    {
+      "capsules": {},
+      "from": 40,
+      "mode": "waypoint",
+      "name": "Segment 40->41",
+      "oldId": 102,
+      "to": 41
+    },
+    {
+      "capsules": {},
+      "from": 41,
+      "mode": "waypoint",
+      "name": "Segment 41->42",
+      "oldId": 103,
+      "to": 42
+    },
+    {
+      "capsules": {},
+      "from": 42,
+      "mode": "waypoint",
+      "name": "Segment 42->43",
+      "oldId": 104,
+      "to": 43
+    },
+    {
+      "capsules": {},
+      "from": 43,
+      "mode": "waypoint",
+      "name": "Segment 43->44",
+      "oldId": 105,
+      "to": 44
+    },
+    {
+      "capsules": {},
+      "from": 44,
+      "mode": "waypoint",
+      "name": "Segment 44->45",
+      "oldId": 106,
+      "to": 45
+    },
+    {
+      "capsules": {},
+      "from": 45,
+      "mode": "waypoint",
+      "name": "Segment 45->46",
+      "oldId": 107,
+      "to": 46
+    },
+    {
+      "capsules": {},
+      "from": 46,
+      "mode": "waypoint",
+      "name": "Segment 46->47",
+      "oldId": 108,
+      "to": 47
+    },
+    {
+      "capsules": {},
+      "from": 47,
+      "mode": "waypoint",
+      "name": "Segment 47->48",
+      "oldId": 109,
+      "to": 48
+    },
+    {
+      "capsules": {},
+      "from": 48,
+      "mode": "waypoint",
+      "name": "Segment 48->49",
+      "oldId": 110,
+      "to": 49
+    },
+    {
+      "capsules": {},
+      "from": 49,
+      "mode": "waypoint",
+      "name": "Segment 49->50",
+      "oldId": 111,
+      "to": 50
+    },
+    {
+      "capsules": {},
+      "from": 50,
+      "mode": "waypoint",
+      "name": "Segment 50->51",
+      "oldId": 112,
+      "to": 51
+    },
+    {
+      "capsules": {},
+      "from": 51,
+      "mode": "waypoint",
+      "name": "Segment 51->52",
+      "oldId": 113,
+      "to": 52
+    },
+    {
+      "capsules": {},
+      "from": 52,
+      "mode": "waypoint",
+      "name": "Segment 52->53",
+      "oldId": 114,
+      "to": 53
+    },
+    {
+      "capsules": {},
+      "from": 53,
+      "mode": "waypoint",
+      "name": "Segment 53->54",
+      "oldId": 115,
+      "to": 54
+    },
+    {
+      "capsules": {},
+      "from": 54,
+      "mode": "waypoint",
+      "name": "Segment 54->55",
+      "oldId": 116,
+      "to": 55
+    },
+    {
+      "capsules": {},
+      "from": 55,
+      "mode": "waypoint",
+      "name": "Segment 55->56",
+      "oldId": 117,
+      "to": 56
+    },
+    {
+      "capsules": {},
+      "from": 56,
+      "mode": "waypoint",
+      "name": "Segment 56->57",
+      "oldId": 118,
+      "to": 57
+    },
+    {
+      "capsules": {},
+      "from": 57,
+      "mode": "waypoint",
+      "name": "Segment 57->58",
+      "oldId": 119,
+      "to": 58
+    },
+    {
+      "capsules": {},
+      "from": 58,
+      "mode": "waypoint",
+      "name": "Segment 58->59",
+      "oldId": 120,
+      "to": 59
+    },
+    {
+      "capsules": {},
+      "from": 59,
+      "mode": "waypoint",
+      "name": "Segment 59->60",
+      "oldId": 121,
+      "to": 60
+    },
+    {
+      "capsules": {},
+      "from": 60,
+      "mode": "waypoint",
+      "name": "Segment 60->61",
+      "oldId": 122,
+      "to": 61
+    },
+    {
+      "capsules": {},
+      "from": 61,
+      "mode": "waypoint",
+      "name": "Segment 61->0",
+      "oldId": 123,
+      "to": 0
+    }
+  ],
+  "simplifyAiPath": false,
+  "startNode": 0,
+  "startPositions": [
+    {
+      "group": "start",
+      "name": "Racer Start 1",
+      "oldId": 2,
+      "pos": [
+        -115.422,
+        -2070.897,
+        387.64
+      ],
+      "rot": [
+        0.0290059,
+        0.0234221,
+        0.6278061,
+        0.7774764
+      ]
+    },
+    {
+      "group": "start",
+      "name": "Racer Start 2",
+      "oldId": 3,
+      "pos": [
+        -107.99,
+        -2076.016,
+        387.031
+      ],
+      "rot": [
+        0.0275258,
+        0.0230833,
+        0.6421523,
+        0.7657349
+      ]
+    },
+    {
+      "group": "start",
+      "name": "Racer Start 3",
+      "oldId": 4,
+      "pos": [
+        -99.952,
+        -2073.459,
+        386.484
+      ],
+      "rot": [
+        0.0257979,
+        0.0243805,
+        0.6864265,
+        0.7263323
+      ]
+    },
+    {
+      "group": "start",
+      "name": "Racer Start 4",
+      "oldId": 5,
+      "pos": [
+        -91.954,
+        -2076.571,
+        385.93
+      ],
+      "rot": [
+        0.0220467,
+        0.0263658,
+        0.7666907,
+        0.641096
+      ]
+    },
+    {
+      "group": "start",
+      "name": "Racer Start 5",
+      "oldId": 6,
+      "pos": [
+        -85.056,
+        -2071.203,
+        385.415
+      ],
+      "rot": [
+        0.0182536,
+        0.0247514,
+        0.8044308,
+        0.5932498
+      ]
+    },
+    {
+      "group": "start",
+      "name": "Player Start",
+      "oldId": 7,
+      "pos": [
+        -76.209,
+        -2070.88,
+        384.889
+      ],
+      "rot": [
+        0.0155275,
+        0.0305218,
+        0.8907682,
+        0.453166
+      ]
+    },
+    {
+      "group": "start",
+      "name": "Start Position fwd roll",
+      "oldId": 8,
+      "pos": [
+        -142.287,
+        -2068.896,
+        389.454
+      ],
+      "rot": [
+        0.0195482,
+        0.021167,
+        0.7343343,
+        0.6781762
+      ]
+    }
+  ]
+}

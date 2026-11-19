@@ -1,0 +1,21 @@
+{
+  "Configuration":"GT3 Nordschleife Race",
+  "Description":"GT3 configuration for the Nordschleife AI race.",
+  "Config Type":"Custom",
+  "Drivetrain":"RWD",
+  "Fuel Type":"Gasoline",
+  "Induction Type":"NA",
+  "Population":0,
+  "Off-Road Score":15,
+  "Power":454,
+  "PowerPeakRPM":"7000 - 8300",
+  "Propulsion":"ICE",
+  "Top Speed":79.9,
+  "Torque":460,
+  "TorquePeakRPM":"5350 - 7150",
+  "Transmission":"DCT",
+  "Value":700000,
+  "Weight":1320,
+  "Weight/Power":2.91,
+  "Years":{"min":2021,"max":2021}
+}

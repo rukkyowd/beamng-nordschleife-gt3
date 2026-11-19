@@ -1,0 +1,44 @@
+[
+  {
+    "name": "Civetta Scintilla GT3 Nurburgring Nordschleife Race",
+    "description": "1 Lap against 5 GT3 opponents at the Nurburgring Nordschleife with dynamic track aggression, late-braking racecraft, and full-throttle sectors!",
+    "authors": "Rukky",
+    "difficulty": "75",
+    "date": 1655764000,
+    "flowgraph": "flowEditor/RaceScenario/race.flow.json",
+    "variables": {
+      "startTitle": "Civetta Scintilla GT3 Circuit Race",
+      "startText": "1 lap, 5 GT3 opponents. Pass them all and win the race!",
+      "levelString": "gheo_nordschleife_2026",
+      "playerModel": "scintilla",
+      "playerConfig": "sro_gt3_sequential",
+      "vehGroupFile": "levels/gheo_nordschleife_2026/scenarios/nordschleife/scintilla.vehGroup.json",
+      "raceFile": "levels/gheo_nordschleife_2026/scenarios/nordschleife_custom.race.json",
+      "shuffleGroup": false,
+      "useGroundmarkers": false,
+      "damageLimit": 100,
+      "stoppedLimit": 3,
+      "timeOfDay": 15,
+      "lapCount": 1,
+      "racerCount": 5,
+      "preLaunchTime": 2,
+
+      "racerAggression": 1.35,
+      "racerAggressionDeviation": 0.05,
+      "racerAwareness": true,
+      "racerRubberbandMode": false,
+      "racerAwarenessForceCoef": 0.20,
+
+      "racerTurnForceCoef": 20,
+      "racerTurnForceDeviation": 0,
+      "racerStartAggression": 0.6,
+      "racerStartAggressionInterpolation": 4,
+      "racerStartFast": true,
+
+      "trackStrictness": 0,
+      "trackCutDragDuration": 2.5,
+      "trackCutOffset": 1.5,
+      "trackCutPenaltyLimit": 8
+    }
+  }
+]

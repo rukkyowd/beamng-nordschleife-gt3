@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GT3 RaceControl — Phase A/B/C Mockup (fake data)</title>
+<style>
+  :root{
+    --bg:#0d131b; --panel:rgba(13,19,27,.94); --line:#30404f; --accent:#54dbc4;
+    --brake:#ff807b; --purple:#c08cff; --gold:#ffc777; --text:#e9eff5; --dim:#9eb1c3; --faint:#91a5b8;
+    --green:#54dbc4; --yellow:#ffd23f; --white:#e9eff5; --blue:#4da6ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:13px Arial,sans-serif}
+  .mock-note{position:fixed;top:8px;right:10px;z-index:9;background:var(--gold);color:#111;font-size:10px;letter-spacing:1px;padding:3px 8px;border-radius:3px;opacity:.9}
+  header.top{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+  header.top h1{font-size:13px;letter-spacing:2px;margin:0;color:var(--dim)}
+  header.top .session{font-size:12px;color:var(--faint)}
+  header.top .session b{color:var(--text)}
+  header.top .clock{font:16px/1 Consolas,monospace;color:var(--accent)}
+
+  .demo-bar{display:flex;gap:6px;padding:8px 16px;background:#111924;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .demo-bar button{background:#253442;border:1px solid #405568;color:var(--text);border-radius:4px;padding:4px 9px;cursor:pointer;font-size:11px}
+  .demo-bar button:hover{border-color:var(--accent)}
+  .demo-bar span{color:var(--faint);font-size:10px;letter-spacing:1px;align-self:center;margin-left:4px}
+
+  .layout{display:grid;grid-template-columns:minmax(300px,1.3fr) minmax(280px,1fr) 280px;gap:12px;padding:12px 16px;height:calc(100vh - 96px)}
+  .col{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto}
+  .panel{background:var(--panel);border-radius:6px;border-top:3px solid var(--accent);padding:10px 12px}
+  .panel h2{font-size:10px;letter-spacing:1.5px;color:var(--faint);margin:0 0 8px;font-weight:normal}
+  .panel h2 .r{float:right;color:var(--accent)}
+
+  /* ---- flag banner ---- */
+  .flags{display:flex;gap:8px;align-items:center;min-height:34px}
+  .flag{display:none;padding:6px 12px;border-radius:4px;font-size:12px;font-weight:bold;letter-spacing:1px}
+  .flag.on{display:inline-block;animation:blink .9s steps(2,end) infinite}
+  .flag.solid{animation:none}
+  .f-yellow{background:var(--yellow);color:#111}
+  .f-local{background:var(--yellow);color:#111}
+  .f-blue{background:var(--blue);color:#04121f}
+  .f-white{background:var(--white);color:#111}
+  .f-cheq{background:repeating-conic-gradient(#111 0% 25%, #fff 0% 50%) 0/10px 10px;color:transparent;text-shadow:0 0 6px #fff,0 0 2px #fff}
+  .f-green{background:var(--green);color:#04121f}
+  @keyframes blink{50%{opacity:.25}}
+
+  /* ---- tower ---- */
+  table.tower{width:100%;border-collapse:collapse;font-size:12px}
+  table.tower th{font-size:9px;letter-spacing:1px;color:var(--faint);text-align:left;padding:2px 4px;border-bottom:1px solid var(--line);font-weight:normal}
+  table.tower td{padding:4px 4px;border-bottom:1px solid #1b2733;white-space:nowrap}
+  table.tower tr.followed td{background:rgba(84,219,196,.08)}
+  table.tower tr:hover td{background:rgba(77,166,255,.06)}
+  .pos{font:12px Consolas,monospace;color:var(--dim);width:24px}
+  .chip{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+  .name{color:var(--text)}
+  .iv{font:12px Consolas,monospace;color:var(--dim)}
+  .iv.lead{color:var(--accent)}
+  .iv.lap{color:var(--faint);font-size:10px}
+  .bl{font:11px Consolas,monospace;color:var(--faint)}
+  .bl.fl{color:#fff;background:linear-gradient(90deg,rgba(192,140,255,.55),rgba(192,140,255,0));border-radius:3px;padding:0 4px;animation:flpulse 1.1s ease-out 3}
+  @keyframes flpulse{0%{background:rgba(192,140,255,.9)}100%{background:rgba(192,140,255,0)}}
+  .st{font-size:10px;letter-spacing:.5px}
+  .st.racing{color:var(--dim)}
+  .st.pit{color:var(--gold)}
+  .st.dmg{color:var(--brake)}
+  .st.ret{color:#6b7684;text-decoration:line-through}
+
+  /* ---- timing board ---- */
+  .carline{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+  .carline .chip{width:14px;height:14px}
+  .carline .n{font-size:15px;font-weight:bold}
+  .carline .t{color:var(--faint);font-size:11px}
+  .lapclock{font:34px/1.1 Consolas,monospace;color:var(--text);margin:2px 0 8px}
+  .lapclock .ms{color:var(--faint);font-size:22px}
+  .big{display:flex;gap:14px;margin-bottom:10px}
+  .big .cell{flex:1}
+  .big small{font-size:9px;letter-spacing:1px;color:var(--faint);display:block}
+  .big .v{font:17px Consolas,monospace}
+  .big .v.pb{color:var(--accent)}
+  .big .v.fl{color:var(--purple)}
+  .delta{font:13px Consolas,monospace;color:var(--brake)}
+  .sectors{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:8px}
+  .sec{background:#182330;border:1px solid #22303d;border-radius:3px;padding:4px 5px;text-align:center}
+  .sec small{display:block;font-size:8px;color:var(--faint);letter-spacing:.5px}
+  .sec b{font:11px Consolas,monospace;font-weight:normal;color:var(--dim)}
+  .sec.done b{color:var(--text)}
+  .sec.sgreen b{color:var(--green)}
+  .sec.spurple{border-color:var(--purple);animation:flpulse 1.1s ease-out 3}
+  .sec.spurple b{color:var(--purple)}
+  .sec.syellow b{color:var(--yellow)}
+  .zone-now{margin-top:10px;font-size:17px;font-weight:bold}
+  .tactic-now{color:var(--dim);font-size:11px}
+  .bars{margin-top:8px}
+  .bars .row{display:flex;justify-content:space-between;font-size:10px;color:var(--faint);margin-top:6px}
+  .bar{height:6px;background:#293642;border-radius:3px;overflow:hidden;margin-top:3px}
+  .bar .fill{height:100%;background:var(--accent)}
+  .bar .fill.brake{background:var(--brake)}
+  .bar .fill.steer{background:var(--blue)}
+
+  /* ---- events ---- */
+  .events{display:flex;flex-direction:column;gap:6px}
+  .ev{font-size:11px;line-height:1.45;color:var(--dim);border-left:3px solid var(--line);padding:2px 8px;animation:evin .3s ease-out}
+  .ev .t{font:10px Consolas,monospace;color:var(--faint);margin-right:6px}
+  .ev.fl{border-color:var(--purple);color:var(--text)}
+  .ev.inc{border-color:var(--brake);color:var(--text)}
+  .ev.flag{border-color:var(--yellow);color:var(--text)}
+  .ev.green{border-color:var(--green)}
+  @keyframes evin{from{opacity:0;transform:translateY(-4px)}to{opacity:1}}
+
+  /* ---- season ---- */
+  table.season{width:100%;border-collapse:collapse;font-size:11px}
+  table.season td,table.season th{padding:3px 6px;text-align:left;border-bottom:1px solid #1b2733}
+  table.season th{font-size:9px;color:var(--faint);letter-spacing:1px;font-weight:normal}
+  table.season .pts{font:12px Consolas,monospace;color:var(--accent);text-align:right}
+
+  .tabs{display:flex;gap:6px;margin-bottom:8px}
+  .tabs button{background:#253442;border:1px solid #405568;color:var(--dim);border-radius:4px;padding:3px 10px;font-size:10px;letter-spacing:1px;cursor:pointer}
+  .tabs button.on{border-color:var(--accent);color:var(--accent)}
+  .tabpane{display:none}.tabpane.on{display:block}
+
+  /* ---- payload inspector ---- */
+  pre.payload{font:10px/1.5 Consolas,monospace;color:var(--dim);background:#0a0f15;border:1px solid #1b2733;border-radius:4px;padding:8px;overflow:auto;max-height:46vh;margin:0}
+  pre.payload .k{color:var(--accent)}pre.payload .s{color:var(--gold)}pre.payload .n{color:var(--blue)}pre.payload .c{color:#5d6b7a}
+</style>
+</head>
+<body>
+<div class="mock-note">UI MOCKUP — FAKE DATA</div>
+
+<header class="top">
+  <h1>GT3 / RACE DIRECTOR</h1>
+  <div class="session">gheo_nordschleife_2026 · 001-Scintilla · <b>LAP 2/4</b> · GRID 10</div>
+  <div class="clock" id="sessClock">07:42.6</div>
+</header>
+
+<div class="demo-bar">
+  <span>TRIGGER:</span>
+  <button onclick="trigFL()">Fastest lap (purple flash)</button>
+  <button onclick="trigYellow()">Yellow flag</button>
+  <button onclick="trigLocal()">Local yellow (LED strip)</button>
+  <button onclick="trigBlue()">Blue flag</button>
+  <button onclick="trigContact()">Contact event</button>
+  <button onclick="trigCheq()">Chequered</button>
+  <button onclick="clearFlags()">Clear flags</button>
+</div>
+
+<div class="layout">
+  <!-- ===== LEFT: TOWER ===== -->
+  <div class="col">
+    <div class="panel">
+      <h2>FLAGS <span class="r" id="flagStateText">GREEN</span></h2>
+      <div class="flags">
+        <div class="flag f-green solid on" id="fg">GREEN</div>
+        <div class="flag f-yellow" id="fy">YELLOW · SECTOR 22 KALLENHARD</div>
+        <div class="flag f-local" id="fyl">LOCAL YELLOW · YOUR SECTOR</div>
+        <div class="flag f-blue" id="fb">BLUE FLAG · LET LEADER THROUGH</div>
+        <div class="flag f-white" id="fw">WHITE · SLOW CAR AHEAD</div>
+        <div class="flag f-cheq" id="fc">FINISH</div>
+      </div>
+    </div>
+    <div class="panel" style="flex:1">
+      <h2>POSITION TOWER <span class="r">GAP = TIME, INTERVALS LIVE</span></h2>
+      <table class="tower">
+        <thead><tr><th>POS</th><th>CAR</th><th>GAP / INT</th><th>BEST LAP</th><th>ST</th></tr></thead>
+        <tbody id="towerBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===== MID: FOLLOWED CAR ===== -->
+  <div class="col">
+    <div class="panel">
+      <h2>TIMING — FOLLOWED CAR <span class="r">#07 · VRS AUD</span></h2>
+      <div class="carline"><span class="chip" style="background:#e63946"></span><span class="n">VRS RACING</span><span class="t">P3 · 11.8s to leader</span></div>
+      <div class="lapclock" id="lapClock">1:23.<span class="ms" id="lapMs">46</span></div>
+      <div class="big">
+        <div class="cell"><small>LAST LAP</small><div class="v" id="lastLap">7:06.312</div></div>
+        <div class="cell"><small>PERSONAL BEST</small><div class="v pb" id="pbLap">7:04.995</div></div>
+        <div class="cell"><small>SESSION FL</small><div class="v fl" id="flLap">7:04.213</div></div>
+      </div>
+      <div class="row" style="display:flex;justify-content:space-between">
+        <small style="color:var(--faint);font-size:9px;letter-spacing:1px">DELTA TO LEADER</small>
+        <div class="delta" id="deltaLead">−0.83 s</div>
+      </div>
+      <div class="sectors" id="sectors"></div>
+      <div class="zone-now">TRAIL BRAKING</div>
+      <div class="tactic-now">FOLLOWING · traffic fresh · telemetry age 0.1 s</div>
+      <div class="bars">
+        <div class="row"><span>THROTTLE COMMAND</span><span>78%</span></div>
+        <div class="bar"><div class="fill" style="width:78%"></div></div>
+        <div class="row"><span>BRAKE COMMAND</span><span>34%</span></div>
+        <div class="bar"><div class="fill brake" style="width:34%"></div></div>
+        <div class="row"><span>STEERING COMMAND</span><span>+61%</span></div>
+        <div class="bar"><div class="fill steer" style="width:80%"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== RIGHT: EVENTS + SEASON + PAYLOAD ===== -->
+  <div class="col">
+    <div class="panel">
+      <h2>RACE EVENTS <span class="r">LIVE</span></h2>
+      <div class="events" id="events"></div>
+    </div>
+    <div class="panel">
+      <div class="tabs">
+        <button class="on" onclick="tab(this,'seasonTab')">SEASON</button>
+        <button onclick="tab(this,'dataTab')">PHASE B PAYLOAD</button>
+      </div>
+      <div class="tabpane on" id="seasonTab">
+        <table class="season">
+          <thead><tr><th>#</th><th>TEAM</th><th>RD1</th><th>PTS</th></tr></thead>
+          <tbody id="seasonBody"></tbody>
+        </table>
+      </div>
+      <div class="tabpane" id="dataTab">
+        <pre class="payload" id="payload"></pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== fake standings (Phase A output shape) =====
+const TEAMS=[
+ {pos:1,chip:'#2f7de1',name:'HALTEN MOTORSPORT',gap:'LEADER',int:null, best:'7:04.213',flNow:false,st:'racing',laps:2},
+ {pos:2,chip:'#f2a900',name:'SPEER ATHLETIC',gap:'+0.83',int:'+0.83',best:'7:04.651',flNow:false,st:'racing',laps:2},
+ {pos:3,chip:'#e63946',name:'VRS RACING',gap:'+11.8',int:'+10.9',best:'7:04.995',flNow:false,st:'racing',laps:2,followed:true},
+ {pos:4,chip:'#00b389',name:'NORDWIND GT',gap:'+14.2',int:'+2.4',best:'7:05.402',flNow:false,st:'racing',laps:2},
+ {pos:5,chip:'#c08cff',name:'AMBERLINE',gap:'+21.7',int:'+7.5',best:'7:06.011',flNow:false,st:'racing',laps:2},
+ {pos:6,chip:'#ff8c42',name:'KESSLER TUNING',gap:'+26.4',int:'+4.7',best:'7:06.877',flNow:false,st:'racing',laps:2},
+ {pos:7,chip:'#9aa7b0',name:'GRID 7 WORKS',gap:'+33.1',int:'+6.7',best:'7:07.530',flNow:false,st:'racing',laps:1},
+ {pos:8,chip:'#4da6ff',name:'ESCHBACH PRO-AM',gap:'+41.9',int:'+8.8',best:'7:09.144',flNow:false,st:'pit',laps:1},
+ {pos:9,chip:'#54dbc4',name:'HOHE AHT RACING',gap:'+58.3',int:'+16.4',best:'7:11.908',flNow:false,st:'dmg',laps:1},
+ {pos:10,chip:'#6b7684',name:'SCHWALBE SQUADRA',gap:'RETIRED',int:null,best:'7:14.260',flNow:false,st:'ret',laps:1},
+];
+const SECTORS=[['S1 T13+NORDKEHRE','46.9'],['S2 HATZENBACH','38.2'],['S3 FUCHSRÖHRE','41.6'],['S4 KOTTENBORN','33.0'],['S5 SCHWEDENKREUZ','35.8'],['S6 AREMBERG','28.4'],['S7 ADENAUER FORST','24.1'],['S8 METZGESFELD','30.9'],['S9 KALLENHARD','44.7'],['S10 WEHRSEIFEN','27.3'],['S11 BREIDSCHEID','31.5'],['S12 KESSELCHEN','52.8'],['S13 MUTKURVE','36.2'],['S14 CARACCIOLA','40.7'],['S15 HOHE ACHT','38.9'],['S16 WIPPERMANN','35.4'],['S17 BRÜNNCHEN','29.8'],['S18 EISKURVE','26.6'],['S19 PFLANZGARTEN','48.3'],['S20 SCHWALBENSCHW','37.9'],['S21 GALGENKOPF','30.2'],['S22 FINISH','12.1']];
+const SECCOLORS=['','sgreen','','','spurple','','','','syellow','','','','','','','','','','','','',''];
+
+function tower(){
+  document.getElementById('towerBody').innerHTML=TEAMS.map(t=>`
+   <tr class="${t.followed?'followed':''}">
+    <td class="pos">${t.pos}</td>
+    <td><span class="chip" style="background:${t.chip}"></span><span class="name">${t.name}</span></td>
+    <td><span class="iv ${t.pos==1?'lead':''}">${t.gap}</span> <span class="iv lap">L${t.laps}</span></td>
+    <td><span class="bl ${t.flNow?'fl':''}">${t.best}</span></td>
+    <td><span class="st ${t.st}">${t.st.toUpperCase()}</span></td>
+   </tr>`).join('');
+}
+function sectors(){
+  document.getElementById('sectors').innerHTML=SECTORS.map((s,i)=>
+   `<div class="sec done ${SECCOLORS[i]||''}"><small>${s[0]}</small><b>${s[1]}</b></div>`).join('');
+}
+function season(){
+  const pts=[[1,'HALTEN MOTORSPORT',25,25],[2,'SPEER ATHLETIC',18,18],[3,'VRS RACING',15,15],[4,'NORDWIND GT',12,12],[5,'AMBERLINE',10,10]];
+  document.getElementById('seasonBody').innerHTML=pts.map((p,i)=>
+   `<tr><td>${i+1}</td><td>${p[1]}</td><td>${p[2]}</td><td class="pts">${p[3]}</td></tr>`).join('');
+}
+
+// ===== events feed =====
+let evN=0;
+function ev(cls,msg,sec){
+  const d=document.createElement('div');d.className='ev '+(cls||'');
+  const s=sec||('0'+(7+Math.floor(evN++/3)%40)).slice(-2)+':'+String(Math.floor(Math.random()*60)).padStart(2,'0');
+  d.innerHTML=`<span class="t">${s}</span>${msg}`;
+  const box=document.getElementById('events');box.prepend(d);
+  while(box.children.length>14)box.lastChild.remove();
+}
+const EV=[
+ ()=>ev('green','GREEN FLAG — GT3 racers unleashed'),
+ ()=>ev('fl','<b>PURPLE SECTOR</b> — S5 Schwedenkreuz by #02 Speer'),
+ ()=>ev('fl','<b>FASTEST LAP</b> — #02 Speer Athletic <b>7:04.213</b>'),
+ ()=>ev('inc','Contact at <b>Kallenhard Triple Right</b> — #09 Hohe Aht, damage 12%'),
+ ()=>ev('inc','#10 Schwalbe Squadra <b>RETIRED</b> — suspension, Ex-Mühle'),
+ ()=>ev('flag','YELLOW — sector 22 Kallenhard (#09 recovery)'),
+ ()=>ev('','#07 VRS pitting — fuel +4.5s, tires'),
+ ()=>ev('','#01 Halten sets session-best S12 Kesselchen'),
+];
+
+// ===== flag / flash triggers =====
+function flagsOnly(...on){['fg','fy','fyl','fb','fw','fc'].forEach(id=>{
+  const e=document.getElementById(id);e.classList.remove('on','solid');e.style.display='none';});
+  on.forEach(id=>{const e=document.getElementById(id);e.style.display='inline-block';e.classList.add('on');});
+  const t=document.getElementById('flagStateText');
+  t.textContent=on.includes('fc')?'CHEQUERED':on.length?'FLAG ACTIVE':'GREEN';
+  t.style.color=on.includes('fy')||on.includes('fyl')?'#ffd23f':on.includes('fb')?'#4da6ff':on.includes('fc')?'#fff':'#54dbc4';
+}
+function trigYellow(){flagsOnly('fy');ev('flag','YELLOW — full course, Pflanzgarten 1');}
+function trigLocal(){flagsOnly('fyl');ev('flag','LOCAL YELLOW — your sector: Kallenhard');}
+function trigBlue(){flagsOnly('fb');ev('flag','BLUE — leader #01 approaching #07');}
+function trigCheq(){flagsOnly('fc');ev('flag','CHEQUERED — #01 Halten wins the GT3 Nordschleife');}
+function clearFlags(){flagsOnly('fg');}
+function trigFL(){
+  TEAMS[1].flNow=true;tower();
+  document.getElementById('flLap').textContent='7:03.947';
+  ev('fl','<b>FASTEST LAP</b> — #02 Speer Athletic <b>7:03.947</b>');
+  setTimeout(()=>{TEAMS[1].flNow=false;tower();},3500);
+}
+function trigContact(){
+  ev('inc','Contact at <b>Adenauer Forst</b> — #06 Kessler spins, rejoining');
+  trigYellow();
+}
+
+// ===== running clocks (fake) =====
+let sess=462.6, lap=83.46;
+setInterval(()=>{
+  sess+=0.1;lap+=0.1;
+  const mm=Math.floor(sess/60),ss=(sess%60).toFixed(1).padStart(4,'0');
+  document.getElementById('sessClock').textContent=mm+':'+ss;
+  const lm=Math.floor(lap/60),ls=(lap%60);
+  document.getElementById('lapClock').innerHTML=lm+':'+ls.toFixed(2).padStart(5,'0').slice(0,2)+'<span class="ms">'+ls.toFixed(2).padStart(5,'0').slice(2,4)+'</span>';
+  document.getElementById('payload').textContent=payloadSample(lm,ls);
+},100);
+
+// Phase B payload shape (what gt3RaceControl.publish() sends at 10 Hz)
+function payloadSample(lm,ls){
+  return JSON.stringify({session:{mission:'001-Scintilla',sessionTime:+(sess.toFixed(1)),lap:2,laps:4,green:true},
+   flags:{session:'yellow',local:true},
+   standings:TEAMS.slice(0,3).map(t=>({id:1042+t.pos,pos:t.pos,name:t.name,progress:+(t.laps*1039+t.pos*97).toFixed(1),gap:t.gap,bestLap:t.best,state:t.st})),
+   vehicles:[{id:1045,plan:{zone:'threshold_brake',racecraft:'follow',entrySpeed:31.4,lateralG:2.1,frictionUtilization:96},actuator:{throttle:0,brake:.34,steering:.61},node:531}],
+   events:[{t:438.1,type:'fastest_lap',vehId:1043,sector:12,text:'FASTEST LAP 7:04.213'}],
+   season:{leader:'HALTEN MOTORSPORT',pts:25}},null,1);
+}
+
+function tab(btn,id){document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on'));btn.classList.add('on');
+  document.querySelectorAll('.tabpane').forEach(p=>p.classList.remove('on'));document.getElementById(id).classList.add('on');}
+
+tower();sectors();season();
+EV.forEach((f,i)=>setTimeout(f,300*i));
+</script>
+</body>
+</html>

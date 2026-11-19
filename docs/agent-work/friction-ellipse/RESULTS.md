@@ -1,0 +1,11 @@
+# Fix braking reserve contaminating lateral capacity
+
+Cause: earlier GT3 brake-reserve implementation passed n.gt3BrakeAccel as acc_max into acc_eval in backward integration. acc_eval uses acc_max for BOTH ax_max_tyre and ay_max_tyre. Thus .75 braking reserve also reduced assumed cornering capacity by25% inside braking integration, while local corner ceilings used full n.acc_max. Artificial inconsistency can depress approach speed profiles and produce brake requests. This error was introduced by our reserve change.
+
+Fix: production linear and elliptical acc_eval functions accept optional longitudinalMax. Default keeps stock behavior. All three backward evaluation calls pass full n.acc_max for lateral capacity and n.gt3BrakeAccel separately for longitudinal capacity. Forward integration, horizontal/crest speed ceilings, geometry, steering and actual vehicle physics unchanged. Brake reserve remains; no grip invented, no blanket full-throttle command and no removal of true corner/traffic/stop limits.
+
+Regression example at90% actual lateral capacity: old reserved-budget call returns0 available deceleration because9m/s^2 lateral use exceeds incorrectly reduced7.5 limit. Corrected ellipse uses actual10 lateral limit and7.5 longitudinal maximum, yielding3.27m/s^2 available deceleration. At actual corner limit it still returns0; straight braking retains7.5. This is force-model evidence, not proof of a safe real-world speed or lap gain.
+
+Checked faster set-speed node candidates240,241,439,799,800,996,1015–1017: median lateral G generally.31–.86, below friction estimates1.33–1.49. Those particular samples do not establish omitted aero grip; many are straight approaches to later restrictions. No speculative aero multiplier was added.
+
+Eight checks passed: actual force-evaluator axes/stock compatibility; actual native solver+stop/traffic tests and source LuaJIT; governor; sampler; steering preview; acceleration scope; coast policy; retirement entry. Native MCP refused connection at final check. Requires fresh vehicle/mission controller load; no live performance claim. Prior source backed up here. Next compare normal-mode braking onset/duration, physical ceiling rejection and full-lap time against8:04.36 while checking slip/edges.

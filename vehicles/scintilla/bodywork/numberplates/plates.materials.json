@@ -1,0 +1,100 @@
+{
+  "scintilla_explates": {
+    "name": "scintilla_explates",
+    "mapTo": "scintilla_explates",
+    "class": "Material",
+    "Stages": [
+      {
+        "baseColorMap": "@scintilla_pronumber",
+        "clearCoatFactor": 0.9,
+        "clearCoatRoughnessFactor": 0.1,
+        "metallicFactor": 0.4,
+        "roughnessFactor": 0.4
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "version": 1.5
+  },
+  "scintilla_nbplates": {
+    "name": "scintilla_nbplates",
+    "mapTo": "scintilla_nbplates",
+    "class": "Material",
+    "Stages": [
+      {
+        "baseColorMap": "@scintilla_amnumber",
+        "clearCoatFactor": 0.9,
+        "clearCoatRoughnessFactor": 0.1,
+        "metallicFactor": 0.4,
+        "roughnessFactor": 0.4
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "version": 1.5
+  },
+  "scintilla_wtplates": {
+    "name": "scintilla_wtplates",
+    "mapTo": "scintilla_wtplates",
+    "class": "Material",
+    "Stages": [
+      {
+        "baseColorMap": "@scintilla_proamnumber",
+        "clearCoatFactor": 0.9,
+        "clearCoatRoughnessFactor": 0.1,
+        "metallicFactor": 0.4,
+        "roughnessFactor": 0.4
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "version": 1.5
+  },
+  "lumirank": {
+    "name": "lumirank",
+    "mapTo": "lumirank",
+    "class": "Material",
+    "Stages": [
+      {
+        "baseColorFactor": [
+            0.5,
+            0.5,
+            0.4,
+            1
+        ],
+        "emissive": true,
+        "emissiveFactor": [
+          8,
+          10,
+          16
+        ],
+        "emissiveMap": "@scintilla_lumiranknumber",
+        "metallicFactor": 0.8,
+        "roughnessFactor": 0.1
+      },
+      {
+        "baseColorFactor": [
+            0.1,
+            0.1,
+            0.1,
+            1
+        ],
+        "opacityMap": "/vehicles/scintilla/bodywork/numberplates/lumirank_opacity.data.png",
+        "normalMap": "/vehicles/scintilla/bodywork/numberplates/lumirank_normal.normal.png",
+        "metallicFactor": 0.8,
+        "roughnessFactor": 0.1
+      },
+      {},
+      {}
+    ],
+    "activeLayers": 2,
+    "dynamicCubemap": true,
+    "version": 1.5
+  }
+}

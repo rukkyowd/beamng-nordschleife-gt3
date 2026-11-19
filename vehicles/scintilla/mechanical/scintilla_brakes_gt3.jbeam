@@ -1,0 +1,120 @@
+{
+"gt3_race_brake_F": {
+    "information":{
+        "authors":"Turbo49",
+        "name":"GT3 Front Disc Brakes",
+        "value":1400,
+    },
+    "slotType" : "scintilla_brake_F",
+    "slots": [
+        ["type", "default", "description"],
+        ["brakepad_F","brakepad_F_race", "Front Brake Pads", {"coreSlot":true}],
+    ],
+    "variables": [
+        ["name", "type", "unit", "category", "default", "min", "max", "title", "description"],
+        ["$brakebias", "range", "", "Brakes", 0.6, 0, 1, "Front/Rear Bias", "Percent of brake torque to the front wheels", {"minDis":0, "maxDis":100}],
+        ["$brakeduct_F", "range", "%", "Brakes", 50, 0, 100, "Front Brake Duct Blanking", "How much of the front brake cooling ducts is blanked off. 0% = fully open for maximum cooling. 100% = fully sealed: the brakes warm up faster in cold or wet conditions, but overheat and fade sooner.", {"stepDis":5, "subCategory":"Front"}],
+    ],
+    "flexbodies": [
+        ["mesh", "[group]:", "nonFlexMaterials"],
+        //brake discs
+        ["brake_disc_drilled",             ["wheel_FR","wheelhub_FR"],    [],  {"pos":{"x":-0.835,"y":-1.3347, "z":0.3475}, "scale":{"x":1.1, "y":1.196, "z":1.196},  "rot":{"x":0,   "y":0,  "z":0  }}],
+		["brake_disc_drilled",             ["wheel_FL","wheelhub_FL"],    [],  {"pos":{"x": 0.835,"y":-1.3347, "z":0.3475}, "scale":{"x":1.1, "y":1.196, "z":1.196},  "rot":{"x":180, "y":0,  "z":0  }}],
+		["brake_caliper_6pot_red_rotopad", ["scintilla_hub_F","wheelhub_FR"], [], {"pos":{"x":-0.835,"y":-1.3347, "z":0.3475}, "scale":{"x":1.15, "y":1.196, "z":1.196},  "rot":{"x":180, "y":0,  "z":0  }}],
+        ["brake_caliper_6pot_red_rotopad", ["scintilla_hub_F","wheelhub_FL"], [], {"pos":{"x": 0.835,"y":-1.3347, "z":0.3475}, "scale":{"x":1.15, "y":1.196, "z":1.196},  "rot":{"x":180,  "y":180,"z":0  }}],
+    ],
+    "pressureWheels": [
+        ["name","hubGroup","group","node1:","node2:","nodeS","nodeArm:","wheelDir"],
+        {"brakeTorque":"$=$brakestrength*5500*$brakebias"},
+        {"brakeInputSplit":1},
+        {"brakeSplitCoef":1},
+        {"parkingTorque":0},
+        {"brakeSpring":125},
+
+        //brake thermals
+        {"enableBrakeThermals":true},
+        {"brakeDiameter":0.410},
+        {"brakeMass":10.9},
+        {"brakeType":"vented-disc"},
+        {"rotorMaterial":"steel"},
+        //brake ducts: 1.4 when fully open, 1.0 (no ducted air) when fully blanked
+        {"brakeVentingCoef":"$=1.0 + 0.4*(1 - $brakeduct_F/100)"},
+        //hub
+        //general settings
+        {"hubRadius":0.19},
+        {"wheelOffset":0.0},
+        {"hubWidth":0.065},
+        {"numRays":5},
+
+        //hub options
+        {"hubTreadBeamSpring":1128940, "hubTreadBeamDamp":5.64},
+        {"hubPeripheryBeamSpring":1128940, "hubPeripheryBeamDamp":5.64},
+        {"hubSideBeamSpring":2256940, "hubSideBeamDamp":5.64},
+        {"hubNodeWeight":0.7},
+        {"hubNodeMaterial":"|NM_METAL"},
+        {"hubFrictionCoef":0.2},
+        {"hubBeamDeform":45500, "hubBeamStrength":87500},
+        //brake sounds
+        {"squealCoefNatural": 1.0, "squealCoefLowSpeed": 1.0}
+    ],
+},
+"gt3_race_brake_R": {
+    "information":{
+        "authors":"BeamNG",
+        "name":"GT3 Rear Disc Brakes",
+        "value":1300,
+    },
+    "slotType" : "scintilla_brake_R",
+    "slots": [
+        ["type", "default", "description"],
+        ["brakepad_R","brakepad_R_race", "Rear Brake Pads", {"coreSlot":true}],
+    ],
+    "flexbodies": [
+        ["mesh", "[group]:", "nonFlexMaterials"],
+        //brake discs
+        ["brake_disc_drilled",             ["wheel_RR","wheelhub_RR"],    [],  {"pos":{"x":-0.835,"y":1.320, "z":0.3476}, "scale":{"x":1.1, "y":1.165, "z":1.165},  "rot":{"x":0,   "y":0,  "z":0  }}],
+		["brake_disc_drilled",             ["wheel_RL","wheelhub_RL"],    [],  {"pos":{"x": 0.835,"y":1.320, "z":0.3476}, "scale":{"x":1.1, "y":1.165, "z":1.165},  "rot":{"x":180, "y":0,  "z":0  }}],
+		["brake_caliper_4pot_red_rotopad", ["scintilla_hub_R","wheelhub_RR"], [],  {"pos":{"x":-0.835,"y":1.320, "z":0.3476}, "scale":{"x":1.15, "y":1.165, "z":1.165}, "rot":{"x":0, "y":180,  "z":0  }}],
+        ["brake_caliper_4pot_red_rotopad", ["scintilla_hub_R","wheelhub_RL"], [],  {"pos":{"x": 0.835,"y":1.320, "z":0.3476}, "scale":{"x":1.15, "y":1.165, "z":1.165}, "rot":{"x":0, "y":0,"z":0  }}],
+    ],
+    "variables": [
+        ["name", "type", "unit", "category", "default", "min", "max", "title", "description"],
+        ["$brakeduct_R", "range", "%", "Brakes", 50, 0, 100, "Rear Brake Duct Blanking", "How much of the rear brake cooling ducts is blanked off. 0% = fully open for maximum cooling. 100% = fully sealed: the brakes warm up faster in cold or wet conditions, but overheat and fade sooner.", {"stepDis":5, "subCategory":"Rear"}],
+    ],
+    "pressureWheels": [
+        ["name","hubGroup","group","node1:","node2:","nodeS","nodeArm:","wheelDir"],
+        //if no race front brake, use default value
+        {"brakeTorque":"$=$brakebias == nil and $brakestrength*1600 or $brakestrength*5500*(1-$brakebias)"},
+        {"brakeInputSplit":1},
+        {"brakeSplitCoef":1},
+        {"parkingTorque":2500},
+        {"brakeSpring":80},
+
+        //brake thermals
+        {"enableBrakeThermals":true},
+        {"brakeDiameter":0.380},
+        {"brakeMass":10.6},
+        {"brakeType":"vented-disc"},
+        {"rotorMaterial":"steel"},
+        //brake ducts: 1.2 when fully open, 1.0 (no ducted air) when fully blanked
+        {"brakeVentingCoef":"$=1.0 + 0.2*(1 - $brakeduct_R/100)"},
+        //hub
+        //general settings
+        {"hubRadius":0.178},
+        {"wheelOffset":0.0},
+        {"hubWidth":0.065},
+        {"numRays":5},
+
+        //hub options
+        {"hubTreadBeamSpring":1128940, "hubTreadBeamDamp":5.64},
+        {"hubPeripheryBeamSpring":1128940, "hubPeripheryBeamDamp":5.64},
+        {"hubSideBeamSpring":2256940, "hubSideBeamDamp":5.64},
+        {"hubNodeWeight":0.7},
+        {"hubNodeMaterial":"|NM_METAL"},
+        {"hubFrictionCoef":0.2},
+        {"hubBeamDeform":45500, "hubBeamStrength":87500},
+        //brake sounds
+        {"squealCoefNatural": 0.0, "squealCoefLowSpeed": 0.0}
+    ],
+},
+}

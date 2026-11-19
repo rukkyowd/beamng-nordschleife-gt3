@@ -1,0 +1,18 @@
+{
+  "name": "GT3 Draft Meter",
+  "author": "Scintilla GT3 Races",
+  "version": "4.0",
+  "description": "Slipstream meter: draft state, gap to the car ahead, fill level and gap trend (closing / dropping / holding).",
+  "directive": "gt3Draft",
+  "domElement": "<gt3-draft></gt3-draft>",
+  "css": {
+    "width": "400px",
+    "height": "44px",
+    "bottom": "334px",
+    "right": "20px"
+  },
+  "preserveAspectRatio": false,
+  "types": [
+    "ui.apps.categories.racing"
+  ]
+}

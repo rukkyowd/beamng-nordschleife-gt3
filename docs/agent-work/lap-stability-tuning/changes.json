@@ -1,0 +1,42 @@
+{
+  "sourceRun": "20261107T180036Z_462458",
+  "effectiveOverrides": {
+    "0": [
+      1.28,
+      1.9,
+      0.65,
+      0.6
+    ],
+    "15": [
+      1.22,
+      1.95,
+      0.62,
+      0.6
+    ],
+    "363": [
+      1.26,
+      2.0,
+      0.63,
+      0.6
+    ],
+    "603": [
+      1.32,
+      2.1,
+      0.65,
+      0.6
+    ],
+    "818": [
+      1.24,
+      1.95,
+      0.64,
+      0.6
+    ],
+    "878": [
+      1.3,
+      2.05,
+      0.64,
+      0.6
+    ]
+  },
+  "rationale": "Local reduction in aggression and lateral spring demand; preserve steering lookahead during high-slip sectors. Hypothesis requiring normal-mode validation. No blanket speed caps or grip changes. UI experiments remain honored and logged."
+}

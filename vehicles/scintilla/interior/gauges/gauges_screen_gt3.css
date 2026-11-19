@@ -1,0 +1,388 @@
+@font-face { font-family: "Arimo"; src: url("assets/Arimo-Bold.ttf"); }
+@font-face { font-family: "Saira"; src: url("assets/Saira-SemiBold.ttf"); }
+@font-face { font-family: "ReloadAlt"; src: url("assets/ReloadAlt-Light.ttf"); }
+:root {
+    /* All colors. BeamNG brightens dark colors on this screen, so these look darker in a browser. */
+    --cell-bg:      linear-gradient(0deg, rgb(21, 25, 34) 0%, rgb(5, 5, 5) 100%);
+    --blue-bg:      linear-gradient(0deg, rgb(18, 44, 126) 0%, rgb(4, 5, 15) 100%);
+    --orange-bg:    linear-gradient(0deg, rgb(136, 45, 4) 0%, rgb(15, 6, 2) 100%);
+    --red-bg:       linear-gradient(0deg, rgb(125, 9, 9) 0%, rgb(15, 3, 3) 100%);
+    --border:       rgb(47, 52, 58);
+    --border-inner: rgb(28, 31, 41);
+    --gear-border:  rgb(48, 71, 139);
+    --signal-green: rgb(0, 220, 60);
+    --signal-glow:  rgba(0, 255, 80, 0.6);
+    --popup-bg:     rgb(255, 255, 255);
+    --delta-faster: rgb(40, 220, 90);
+    --delta-slower: rgb(240, 60, 50);
+    --popup-text:   rgb(0, 0, 0);
+    --num-shadow:   0.5vh 0.5vh 0.6vh rgba(0, 0, 0, 0.85);
+    /* Extra space between digits (labels keep their own 1vh spacing) */
+    --digit-gap:    0.5vh;
+}
+body {
+    left:0%;
+    top: 0%;
+    margin: 0px;
+    padding: 0px;
+    position: relative;
+    font-family: "Arimo";
+    overflow: hidden;
+    background-color: #050505;
+    height: 100%;
+    width: 100%;
+    color: white;
+}
+div.rpmBarOutline {
+    margin-bottom: 2vw;
+    width: 99vw;
+    height: 4vw;
+    border: white solid;
+    border-width: 0vh 0vh 1vh 0vh;
+    border-radius: 0vh 0vh 2vh 2vh;
+}
+div.rpmBar {
+    height: 100%;
+    background-color: #2F2F2F;
+    border-radius: 0vh 0vh 1vh 1vh;
+    left: 0px;
+    top: 0px;
+}
+div.rpm1 {
+    position: absolute;
+    width: 1vh;
+    font-size: 2.5vw;
+    left: 11.65vw;
+    top: 0vw;
+    border: white solid;
+    border-width: 4.25vw 0px 0vw 0px;
+}
+div.rpm2 {
+    position: absolute;
+    width: 1vh;
+    font-size: 2.5vw;
+    left: 23.3vw;
+    top: 0vw;
+    border: white solid;
+    border-width: 4.25vw 0px 0vw 0px;
+}
+div.rpm3 {
+    position: absolute;
+    width: 1vh;
+    font-size: 2.5vw;
+    left: 34.95vw;
+    top: 0vw;
+    border: white solid;
+    border-width: 4.25vw 0px 0vw 0px;
+}
+div.rpm4 {
+    position: absolute;
+    width: 1vh;
+    font-size: 2.5vw;
+    left: 46.59vw;
+    top: 0vw;
+    border: white solid;
+    border-width: 4.25vw 0px 0vw 0px;
+}
+div.rpm5 {
+    position: absolute;
+    width: 1vh;
+    font-size: 2.5vw;
+    left: 58.24vw;
+    top: 0vw;
+    border: white solid;
+    border-width: 4.25vw 0px 0vw 0px;
+}
+div.rpm6 {
+    position: absolute;
+    width: 1vh;
+    font-size: 2.5vw;
+    left: 69.88vw;
+    top: 0vw;
+    border: white solid;
+    border-width: 4.25vw 0px 0vw 0px;
+}
+div.rpm7 {
+    position: absolute;
+    width: 1vh;
+    font-size: 2.5vw;
+    left: 81.53vw;
+    top: 0vw;
+    border: white solid;
+    border-width: 4.25vw 0px 0vw 0px;
+}
+div.rpm8 {
+    position: absolute;
+    width: 1vh;
+    font-size: 2.5vw;
+    left: 93.18vw;
+    top: 0vw;
+    border: white solid;
+    border-width: 4.25vw 0px 0vw 0px;
+}
+div.rpmRedline {
+    position: absolute;
+    width: 1vh;
+    font-size: 2.5vw;
+    left: 96.47vw;
+    top: -0.3vw;
+    border: red solid;
+    border-width: 4.25vw 0px 0vw 0px;
+}
+div.pitLimiter {
+    display: none;
+    position: absolute;
+    text-align: center;
+    width: 100%;
+    height: 7vw;
+    font-size: 12vh;
+    color: black;
+    left: 0vw;
+    top: 0vw;
+}
+table {
+    text-align: center;
+    table-layout: fixed;
+    border-spacing: 1vw;
+    width: 100%;
+}
+table.bottom {
+    position: absolute;
+    text-align: center;
+    table-layout: fixed;
+    border-spacing: 1vw;
+    width: 100%;
+    bottom: -1vh;
+}
+tr {
+    position: relative;
+    height: 12vw;
+}
+tr.bottom {
+    height: 3vw;
+}
+td {
+    position: relative;
+    padding: 0px;
+    border: 1vh var(--border) solid;
+    border-radius: 2vh;
+    font-family: "Saira";
+    letter-spacing: var(--digit-gap);
+    font-size: 12vh;
+    line-height: 0;
+    white-space: nowrap;
+    vertical-align:middle;
+    background: var(--cell-bg);
+    box-shadow: inset 0 0 1.5vh #050505;
+    text-shadow: var(--num-shadow);
+}
+td.large {
+    font-size: 14vh;
+}
+/* Lap time has 9 characters; a vw-based size keeps it inside the cell */
+td#laptimeVal {
+    font-size: 5vw;
+}
+td.gear {
+    font-size: 38vh;
+    color: white;
+    border-color: var(--gear-border);
+    background: var(--blue-bg);
+    box-shadow: inset 0 0 1.5vh #000000;
+}
+td.cut {
+    border-radius: 2vh 2vh 0vh 0vh;
+    border-width: 0vh 1vh 0vh 1vh;
+    letter-spacing: 1vh;
+    font-size: 3vw;
+}
+td.empty {
+    border: none;
+}
+td.left {
+    border-radius: 2vh 0vh 0vh 2vh;
+    border-color: var(--border) var(--border-inner) var(--border) var(--border);
+}
+td.right {
+    border-radius: 0vh 2vh 2vh 0vh;
+    border-color: var(--border) var(--border) var(--border) var(--border-inner);
+}
+td.topLeft {
+    border-radius: 2vh 0vh 0vh 0vh;
+    border-color: var(--border) var(--border-inner) var(--border-inner) var(--border);
+}
+td.topRight {
+    border-radius: 0vh 2vh 0vh 0vh;
+    border-color: var(--border) var(--border) var(--border-inner) var(--border-inner);
+}
+td.bottomLeft {
+    border-radius: 0vh 0vh 0vh 2vh;
+    border-color: var(--border-inner) var(--border-inner) var(--border) var(--border);
+}
+td.bottomRight {
+    border-radius: 0vh 0vh 2vh 0vh;
+    border-color: var(--border-inner) var(--border) var(--border) var(--border-inner);
+}
+/* State backgrounds, toggled by JS */
+td.stateBlue {
+    background: var(--blue-bg);
+}
+td.stateOrange {
+    background: var(--orange-bg);
+}
+td.stateRed {
+    background: var(--red-bg);
+}
+/* Monospaced digits: every digit gets the same width (measured from the font by JS) */
+span.ch {
+    display: inline-block;
+    width: calc(var(--digit-w, 0.6em) + var(--digit-gap));
+    text-align: center;
+    letter-spacing: 0;
+}
+/* Decimal part of the tyre pressure: smaller, so "27.4" still fits the tyre cells */
+span.dec {
+    font-size: 0.6em;
+    letter-spacing: 0;
+}
+div.header {
+    position: absolute;
+    background: #050505;
+    color: white;
+    letter-spacing: 1vh;
+    font-size: 6vh;
+    line-height: 1;
+    top: -1.5vh;
+    left: 50%;
+    transform: translate(-50%, 0); 
+    padding: 0vh 1vh 0vh 2vh;
+    
+}
+/* Screen dimming layer (opacity set by JS from data.brightness) */
+/* Ignition off: black; accessories only: standby picture */
+div#powerOverlay {
+    display: none;
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: #000000;
+    z-index: 90;
+}
+div#powerOverlay.off,
+div#powerOverlay.standby {
+    display: block;
+}
+div#powerOverlay img {
+    display: none;
+    width: 100%;
+    height: 100%;
+}
+div#powerOverlay.standby img {
+    display: block;
+}
+div#dimmer {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: #000000;
+    opacity: 0;
+    pointer-events: none;
+    z-index: 100;
+}
+/* Brake temperature box: same style as the header, sitting on the bottom edge */
+div.footer {
+    position: absolute;
+    background: #050505;
+    color: white;
+    font-size: 6vh;
+    line-height: 1;
+    bottom: -1.5vh;
+    left: 50%;
+    transform: translate(-50%, 0);
+    padding: 0vh 1vh 0vh 1vh;
+}
+/* Turn signal arrows in the top corners of the gear cell (JS adds "on" while the lamp is lit) */
+div.turnArrow {
+    position: absolute;
+    top: 9.85vh;
+    width: 7.5vh;
+    height: 5.7vh; /* keeps the 100:76 shape of the SVG */
+    line-height: 0;
+    color: var(--signal-green);
+    filter: drop-shadow(0 0 0.6vh var(--signal-glow));
+    opacity: 0;
+}
+div.turnArrow svg {
+    display: block;
+    width: 100%;
+    height: 100%;
+}
+div.turnArrow.right svg {
+    transform: scaleX(-1);
+}
+div.turnArrow.left {
+    left: 6.25vh;
+}
+div.turnArrow.right {
+    right: 6.25vh;
+}
+div.turnArrow.on {
+    opacity: 1;
+}
+/* Hotlapping delta: green when faster than the best lap, red when slower */
+td.deltaFaster {
+    color: var(--delta-faster);
+}
+td.deltaSlower {
+    color: var(--delta-slower);
+}
+/* Pop-up for driver setting changes (TC / ABS / engine map) */
+div.popup {
+    display: none;
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    height: 40vh;
+    width: 94vh;
+    box-sizing: border-box;
+    background: var(--popup-bg);
+    color: var(--popup-text);
+    font-family: "ReloadAlt", "Arimo", sans-serif;
+    text-align: center;
+    white-space: nowrap;
+    overflow: hidden;
+    box-shadow: 0 0 3vh rgba(0, 0, 0, 0.85);
+    z-index: 50;
+}
+div.popup.show {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+}
+div.popupLine {
+    font-size: 23.4vh;
+    line-height: 1;
+    /* label on the left, number on the right, same margin on both sides */
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    width: 100%;
+    box-sizing: border-box;
+    /* right side 0.07em smaller to balance the digit slots */
+    padding: 0 0.2em 0 0.27em;
+    /* optical centring: ReloadAlt sits a little high in its line box */
+    position: relative;
+    top: 0.068em;
+}
+/* Monospaced digits in the pop-up (width measured from the pop-up font by JS) */
+span.pch {
+    display: inline-block;
+    width: var(--popup-digit-w, 0.6em);
+    text-align: center;
+}

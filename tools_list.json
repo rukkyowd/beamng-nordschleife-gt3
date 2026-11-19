@@ -1,0 +1,1754 @@
+[
+  {
+    "description": "Switch World Editor edit mode by name (from list_edit_modes), e.g. objectSelect, createObject, terrainEditor.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Edit mode key"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "name": "set_edit_mode"
+  },
+  {
+    "description": "Dump the UI Vue state (current route + Pinia stores) as JSON. Async: call again in a moment to receive the snapshot.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "dump_vue_state"
+  },
+  {
+    "description": "Take a small JPG and return it inline as a base64 image over the wire (no file read needed) for quick visual assessment. Async: call once to trigger, call again in a moment to receive the image.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "scale": {
+          "type": "number",
+          "description": "Resolution scale 0..1 (default 0.4; smaller = faster/lighter)"
+        }
+      }
+    },
+    "name": "screenshot_image"
+  },
+  {
+    "description": "Current camera as JSON: mode, position, rotation (quat), fov.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "get_camera_state"
+  },
+  {
+    "description": "Last frame's performance metrics (frame timings, memory, counts) as JSON.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "get_performance_metrics"
+  },
+  {
+    "description": "Vehicle details (id, jbeam, name, config, pc file, position, speed) as JSON.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        }
+      }
+    },
+    "name": "get_vehicle"
+  },
+  {
+    "description": "Return the id of the current player vehicle (use with the id arg of other vehicle tools).",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "get_player_vehicle_id"
+  },
+  {
+    "description": "List currently selected scene objects as JSON: {count, objects:[{id,name,class}]}. Editor must be active.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "get_editor_selection"
+  },
+  {
+    "description": "Fit/frame the editor camera on the current object selection.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "fit_view_to_selection"
+  },
+  {
+    "description": "Redo World Editor history steps (default 1).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "integer",
+          "description": "How many redo steps (default 1)"
+        }
+      }
+    },
+    "name": "editor_redo"
+  },
+  {
+    "description": "Set position/rotation/scale on scene object(s) with undo (one history transaction; sets dirty). Target per-object with 'items' [{id|name, pos?, euler?/rot?, scale?}], or apply a shared pos/euler/rot/scale to 'ids'/'id'/'name' or the current selection. Rotation is euler {x,y,z} degrees or a quaternion rot {x,y,z,w}. scale is a number or {x,y,z}. Only provided components change.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "scale": {
+          "description": "Uniform number or {x,y,z}"
+        },
+        "name": {
+          "type": "string",
+          "description": "Object name (shared-transform mode)"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Object ids (shared-transform mode)"
+        },
+        "rot": {
+          "type": "object",
+          "description": "{x,y,z,w} quaternion (overrides euler)"
+        },
+        "euler": {
+          "type": "object",
+          "description": "{x,y,z} rotation in degrees"
+        },
+        "pos": {
+          "type": "object",
+          "description": "{x,y,z} world position"
+        },
+        "id": {
+          "type": "integer",
+          "description": "Single object id (shared-transform mode)"
+        },
+        "items": {
+          "type": "array",
+          "description": "Per-object transforms: [{id|name, pos?, euler?/rot?, scale?}]",
+          "items": {
+            "type": "object"
+          }
+        }
+      }
+    },
+    "name": "set_editor_transform"
+  },
+  {
+    "description": "Inspect a scene object (like the editor inspector): class, name, static fields with values, dynamic fields, and position. Identify it by id or name.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Object id"
+        },
+        "name": {
+          "type": "string",
+          "description": "Object name"
+        }
+      }
+    },
+    "name": "get_object"
+  },
+  {
+    "description": "List SimObject-derived class names creatable in the World Editor (optional 'pattern' substring filter). Use with create_editor_object.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pattern": {
+          "type": "string",
+          "description": "Case-insensitive substring filter (e.g. 'Light', 'TS', 'BeamNG')"
+        }
+      }
+    },
+    "name": "list_editor_classes"
+  },
+  {
+    "description": "Hard-reload the UI (CEF), ignoring cache. Use after editing UI files.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "reload_ui"
+  },
+  {
+    "description": "Control the orbit camera around a vehicle (switches to orbit). yaw/pitch in degrees, distance in m. spin (deg/s) continuously rotates around the car; spin=0 stops.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "spin": {
+          "type": "number",
+          "description": "Continuous rotation speed deg/s (0 stops)"
+        },
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        },
+        "distance": {
+          "type": "number",
+          "description": "Camera distance (m)"
+        },
+        "yaw": {
+          "type": "number",
+          "description": "Yaw angle around the car (degrees)"
+        },
+        "pitch": {
+          "type": "number",
+          "description": "Pitch angle (degrees, -85..85)"
+        }
+      }
+    },
+    "name": "orbit_camera"
+  },
+  {
+    "description": "Load and execute a Lua file in the GE VM by path (VFS or real). Returns its result or the error.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Path to a .lua file"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "name": "load_file"
+  },
+  {
+    "description": "Serialize a scene object to JSON (full state, as written to a level/prefab file). Identify by id or name.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pretty": {
+          "type": "boolean",
+          "description": "Pretty-print (default true)"
+        },
+        "name": {
+          "type": "string",
+          "description": "Object name"
+        },
+        "id": {
+          "type": "integer",
+          "description": "Object id"
+        }
+      }
+    },
+    "name": "serialize_object"
+  },
+  {
+    "description": "Resume the physics core after pause_physics.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "resume_physics"
+  },
+  {
+    "description": "Get time of day as JSON: time (0..1), play, dayLength, startTime, latitude, longitude, date, utcOffset, dstRule, celestialProfile.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "get_time_of_day"
+  },
+  {
+    "description": "Copy a file.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ]
+    },
+    "name": "copy_file"
+  },
+  {
+    "description": "Switch to the free camera and optionally place it. pos {x,y,z}, rot {x,y,z,w} (quat), fov degrees. The free cam then flies from that pose on input.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pos": {
+          "type": "object",
+          "description": "{x,y,z}"
+        },
+        "fov": {
+          "type": "number",
+          "description": "Field of view (degrees)"
+        },
+        "rot": {
+          "type": "object",
+          "description": "{x,y,z,w} quaternion"
+        }
+      }
+    },
+    "name": "set_free_camera"
+  },
+  {
+    "description": "Set the simulation time scale: 1 = normal, <1 = slow motion (e.g. 0.25), >1 = fast forward.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "scale": {
+          "type": "number"
+        }
+      },
+      "required": [
+        "scale"
+      ]
+    },
+    "name": "set_simulation_speed"
+  },
+  {
+    "description": "Physics/simulation state as JSON: physicsRunning, timeScale, speedFactor, deterministic, enabled.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "get_simulation_state"
+  },
+  {
+    "description": "Take a screenshot and return its absolute file path (so it can be opened/viewed). Saved under screenshots/mcp/.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "jpg": {
+          "type": "boolean",
+          "description": "Save as JPG instead of PNG (default false)"
+        }
+      }
+    },
+    "name": "screenshot"
+  },
+  {
+    "description": "List registered World Editor edit mode names and the current mode.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "list_edit_modes"
+  },
+  {
+    "description": "Cast a ray and return the first hit (pt, norm, distance, hit object, material if any). Default: from the camera along its view direction (what you're looking at). Or pass from + to, or from + dir + length.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "object",
+          "description": "{x,y,z} end point"
+        },
+        "from": {
+          "type": "object",
+          "description": "{x,y,z} start (default: camera position)"
+        },
+        "renderGeometry": {
+          "type": "boolean",
+          "description": "Hit render meshes too (default false)"
+        },
+        "length": {
+          "type": "number",
+          "description": "Ray length when using dir (default 1000)"
+        },
+        "dir": {
+          "type": "object",
+          "description": "{x,y,z} direction (used with length if 'to' omitted; default: camera forward)"
+        },
+        "includeTerrain": {
+          "type": "boolean",
+          "description": "Hit terrain (default true)"
+        }
+      }
+    },
+    "name": "raycast"
+  },
+  {
+    "description": "Clear the World Editor object selection.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "clear_editor_selection"
+  },
+  {
+    "description": "Spawn a vehicle. Default replaces the current vehicle with the given model+config; add=true spawns an additional one. model defaults to the current model; config defaults to the model default.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "config": {
+          "type": "string",
+          "description": "Config key from get_configs, or a .pc path (default: model default)"
+        },
+        "model": {
+          "type": "string",
+          "description": "Model key, e.g. 'pickup' (default: current)"
+        },
+        "add": {
+          "type": "boolean",
+          "description": "Add an extra vehicle instead of replacing the current one (default false)"
+        }
+      }
+    },
+    "name": "spawn"
+  },
+  {
+    "description": "Run a Lua string in the game engine (GE) Lua VM and return tostring() of its result.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "code": {
+          "type": "string",
+          "description": "Lua source to execute"
+        }
+      },
+      "required": [
+        "code"
+      ]
+    },
+    "name": "run_lua"
+  },
+  {
+    "description": "Launch the external Optick profiler GUI - same as the CTRL+ALT+O keybind (non-shipping Optick builds only).",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "run_optick_ui"
+  },
+  {
+    "description": "Game log (beamng.log): the FIRST call returns the last N lines; subsequent calls return only lines logged since the previous call.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "lines": {
+          "type": "integer",
+          "description": "Tail size for the first call (default 200, max 5000)"
+        }
+      }
+    },
+    "name": "get_logs"
+  },
+  {
+    "description": "Fire a bound game action by name (e.g. 'recover_vehicle', 'reset_physics', 'toggleCamera', 'switch_next_vehicle'). Tap by default; pass state='down'/'up' for hold actions.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "state": {
+          "type": "string",
+          "description": "'down', 'up', or omit for a tap"
+        },
+        "action": {
+          "type": "string",
+          "description": "Input action name"
+        }
+      },
+      "required": [
+        "action"
+      ]
+    },
+    "name": "trigger_action"
+  },
+  {
+    "description": "Current UI state as JSON: router route/scope (ui_router) plus gameplay mode (core_gamestate).",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "get_ui_state"
+  },
+  {
+    "description": "Vehicle part config as a JSON map of slot path -> chosen part name.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        }
+      }
+    },
+    "name": "get_part_tree"
+  },
+  {
+    "description": "Files used by a vehicle: jbeam files of active parts, loaded directories, and .pc config path, as JSON.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        }
+      }
+    },
+    "name": "get_vehicle_files"
+  },
+  {
+    "description": "Recover a vehicle to the last road (teleport + repair). Default: player vehicle.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        }
+      }
+    },
+    "name": "recover_vehicle"
+  },
+  {
+    "description": "Delete (despawn) a vehicle. Default: player vehicle.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        }
+      }
+    },
+    "name": "remove_vehicle"
+  },
+  {
+    "description": "Surface height below a point and terrain drivability (0..1) around it. Default point: under the player vehicle.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "radius": {
+          "type": "number",
+          "description": "Drivability sample radius in m (default 2)"
+        },
+        "pos": {
+          "type": "object",
+          "description": "{x,y,z} (default: player vehicle position)"
+        }
+      }
+    },
+    "name": "get_ground_at_point"
+  },
+  {
+    "description": "Set an engine/preference variable (VariableRegistry). Returns the read-back value.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "New value (string/number/bool)"
+        },
+        "name": {
+          "type": "string",
+          "description": "Variable name (e.g. $pref::...)"
+        }
+      },
+      "required": [
+        "name",
+        "value"
+      ]
+    },
+    "name": "set_var"
+  },
+  {
+    "description": "Load a level (reloads the world; disruptive). Provide path (misFilePath from list_levels) or name (levelName).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Level mis/level file path"
+        },
+        "name": {
+          "type": "string",
+          "description": "Level name (resolved via list_levels)"
+        }
+      }
+    },
+    "name": "load_level"
+  },
+  {
+    "description": "List installed levels as JSON: [{name, title, path}]. Use path/name with load_level.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "list_levels"
+  },
+  {
+    "description": "List currently spawned vehicles (id, jbeam, display name) as JSON.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "get_vehicles"
+  },
+  {
+    "description": "Show/hide the game UI (like Alt+U). Pass show=true/false to set explicitly, or omit to toggle.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "show": {
+          "type": "boolean",
+          "description": "true=show, false=hide, omit=toggle"
+        }
+      }
+    },
+    "name": "toggle_ui"
+  },
+  {
+    "description": "Dispatch a keyboard event to a selector (or the active element if none). Default keydown+keyup.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "selector": {
+          "type": "string",
+          "description": "Target element (default: active element)"
+        },
+        "event": {
+          "type": "string",
+          "description": "'down'/'up'/'press'/both (default both)"
+        },
+        "key": {
+          "type": "string",
+          "description": "KeyboardEvent.key, e.g. 'Enter','Escape','ArrowDown','a'"
+        },
+        "nth": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "key"
+      ]
+    },
+    "name": "ui_key"
+  },
+  {
+    "description": "Activate or deactivate the World Editor (loads editor_main if needed). Activation is async over a couple frames; poll editor_status.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "active": {
+          "type": "boolean",
+          "description": "true to open editor, false to close"
+        },
+        "safeMode": {
+          "type": "boolean",
+          "description": "Load only safe-mode editor extensions"
+        }
+      },
+      "required": [
+        "active"
+      ]
+    },
+    "name": "set_editor_active"
+  },
+  {
+    "description": "Reload the player vehicle from disk, re-reading its jbeam (picks up file edits).",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "reload_vehicle"
+  },
+  {
+    "description": "Delete currently selected objects (editor history / undoable). Editor must be active.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "delete_editor_selection"
+  },
+  {
+    "description": "Select scene object(s) in the World Editor by id, ids[], or name. mode: 'new' (default), 'add', 'remove', 'toggle'.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "description": "new|add|remove|toggle (default new)"
+        },
+        "name": {
+          "type": "string",
+          "description": "Exact object name"
+        },
+        "id": {
+          "type": "integer",
+          "description": "Single object id"
+        },
+        "ids": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          },
+          "description": "Multiple object ids"
+        }
+      }
+    },
+    "name": "select_editor_objects"
+  },
+  {
+    "description": "Set a vehicle's pose (teleports + repairs). Accepts the JSON from get_position; rot is optional (keeps current heading if omitted).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "pos": {
+          "type": "object",
+          "description": "{x,y,z}"
+        },
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        },
+        "rot": {
+          "type": "object",
+          "description": "{x,y,z,w} (optional)"
+        }
+      },
+      "required": [
+        "pos"
+      ]
+    },
+    "name": "set_position"
+  },
+  {
+    "description": "Reset/repair the player vehicle in place (physics reset).",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "reset_vehicle"
+  },
+  {
+    "description": "Vehicle electrics telemetry (rpm, wheelspeed, gear, fuel, throttle/brake/steering, lights, temps, ...) as JSON. Async: call again in a moment. Pass keys=[...] to fetch only specific values.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        },
+        "keys": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Specific electrics keys (default: all scalar values)"
+        }
+      }
+    },
+    "name": "get_electrics"
+  },
+  {
+    "description": "Create a directory (recursive).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "name": "make_dir"
+  },
+  {
+    "description": "Unload a GE extension by name (mcp_server/mcp_tools are protected).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Extension name (underscore form)"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "name": "unload_extension"
+  },
+  {
+    "description": "Physics instability events (a vehicle going unstable/exploding) since the last check. Returns count + events and clears the buffer.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "clear": {
+          "type": "boolean",
+          "description": "Clear the buffer after reading (default true)"
+        }
+      }
+    },
+    "name": "get_instability"
+  },
+  {
+    "description": "Hover an element (pointer/mouse over + move), e.g. to reveal tooltips or hover menus.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "selector": {
+          "type": "string"
+        },
+        "nth": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "selector"
+      ]
+    },
+    "name": "ui_hover"
+  },
+  {
+    "description": "Dispatch a mouse wheel event to an element. deltaY>0 scrolls down (default 120 if no delta given).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "deltaX": {
+          "type": "number"
+        },
+        "deltaY": {
+          "type": "number"
+        },
+        "selector": {
+          "type": "string"
+        },
+        "nth": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "selector"
+      ]
+    },
+    "name": "ui_scroll"
+  },
+  {
+    "description": "Send a vehicle's AI to drive to a location: 'pos' {x,y,z} (snapped to the nearest navgraph node), a named 'waypoint' node, or another vehicle's position via 'targetId'. Defaults to the player vehicle (id). Options: routeSpeed (m/s) with routeSpeedMode ('limit'/'set'), aggression (0.3 calm..1), avoidCars ('on'/'off', default 'on'), driveInLane ('on'/'off'). The AI drives until it arrives; use set_ai mode 'disabled' to hand control back.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "driveInLane": {
+          "type": "string",
+          "description": "'on'/'off' keep to the legal lane"
+        },
+        "targetId": {
+          "type": "integer",
+          "description": "Drive to this vehicle/object's current position"
+        },
+        "routeSpeed": {
+          "type": "number",
+          "description": "Target speed in m/s"
+        },
+        "routeSpeedMode": {
+          "type": "string",
+          "description": "'limit' (cap) or 'set' (hold). Default 'limit' when routeSpeed given"
+        },
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        },
+        "pos": {
+          "type": "object",
+          "description": "{x,y,z} target world position"
+        },
+        "avoidCars": {
+          "type": "string",
+          "description": "'on'/'off' (default 'on')"
+        },
+        "aggression": {
+          "type": "number",
+          "description": "0.3 (calm) .. 1 (race)"
+        },
+        "waypoint": {
+          "type": "string",
+          "description": "Navgraph node name to drive to (overrides pos)"
+        }
+      }
+    },
+    "name": "drive_to"
+  },
+  {
+    "description": "Undo World Editor history steps (default 1).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "integer",
+          "description": "How many undo steps (default 1)"
+        }
+      }
+    },
+    "name": "editor_undo"
+  },
+  {
+    "description": "Run JavaScript in the UI (CEF) and return its value as JSON (the main UI-test/assert tool: query the DOM, read component state). Provide a JS body; use 'return X' (a bare expression is auto-returned). Async: call again in a moment for the result. Examples: \"document.querySelectorAll('.bng-button').length\", \"return [...document.querySelectorAll('button')].map(b=>b.textContent.trim())\".",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "js": {
+          "type": "string",
+          "description": "JS body to evaluate in the UI"
+        }
+      },
+      "required": [
+        "js"
+      ]
+    },
+    "name": "ui_eval"
+  },
+  {
+    "description": "Navigate the UI to a route (ui_router.navigate).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "route": {
+          "type": "string",
+          "description": "Route name, e.g. 'menu' or 'menu.vehicles'"
+        },
+        "params": {
+          "type": "object",
+          "description": "Optional route params"
+        }
+      },
+      "required": [
+        "route"
+      ]
+    },
+    "name": "set_ui_state"
+  },
+  {
+    "description": "Get a vehicle's pose (position + rotation) as JSON. Save it, then pass it back to set_position to return the vehicle to that pose.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        }
+      }
+    },
+    "name": "get_position"
+  },
+  {
+    "description": "Trigger an Optick profiler capture (BNG_PROFILER=OPTICK builds only). Captures for 'duration' seconds after an optional 'delay', saves a .opt file and returns its path. Non-blocking - the game keeps running, so reproduce the slow case during the window; the file is ready after delay+duration seconds, then analyze it with DevTools/optick/optick.py or open it via the optick-ui MCP.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "delay": {
+          "type": "number",
+          "description": "Seconds to wait before starting the capture (default 0)"
+        },
+        "path": {
+          "type": "string",
+          "description": "Output .opt path. Default: <userFolder>/optick/optick_<date>.opt. A relative path or bare filename is placed under <userFolder>/optick/; an absolute drive/UNC path is used as-is."
+        },
+        "duration": {
+          "type": "number",
+          "description": "Capture length in seconds (default 5)"
+        }
+      }
+    },
+    "name": "profiler_run"
+  },
+  {
+    "description": "Load a GE extension by name (e.g. 'core_camera', 'util_richPresence').",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Extension name (underscore form)"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "name": "load_extension"
+  },
+  {
+    "description": "Render backend info as JSON: graphics adapter type, Vulkan enabled, availability, and GPU info.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "get_render_info"
+  },
+  {
+    "description": "Write a text file (creates parent dirs). Overwrites if it exists.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "content": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path",
+        "content"
+      ]
+    },
+    "name": "write_file"
+  },
+  {
+    "description": "Show a message in the in-game message app. Reuse the same category for progress updates (replaces the previous message).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "icon": {
+          "type": "string",
+          "description": "Material icon name (default 'info')"
+        },
+        "ttl": {
+          "type": "number",
+          "description": "Seconds to show (default 5)"
+        },
+        "text": {
+          "type": "string"
+        },
+        "category": {
+          "type": "string",
+          "description": "Group id; same category replaces the prior message (default 'mcp')"
+        }
+      },
+      "required": [
+        "text"
+      ]
+    },
+    "name": "show_message"
+  },
+  {
+    "description": "Vehicle damage summary (total section damage) as JSON. For detailed per-part damage use run_lua_vehicle with beamstate/damageTracker.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        }
+      }
+    },
+    "name": "get_vehicle_damage"
+  },
+  {
+    "description": "Set time of day and astronomical sky fields. time is 0..1 (0/1 = midnight, 0.5 = noon).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "month": {
+          "type": "number",
+          "description": "UTC calendar month, 1-12"
+        },
+        "latitude": {
+          "type": "number",
+          "description": "Observer latitude in degrees north"
+        },
+        "utcOffset": {
+          "type": "number",
+          "description": "Exact UTC offset in hours, including DST when applicable"
+        },
+        "startTime": {
+          "type": "number",
+          "description": "Initial time of day for the level"
+        },
+        "day": {
+          "type": "number",
+          "description": "UTC calendar day of month, 1-31"
+        },
+        "time": {
+          "type": "number",
+          "description": "0..1 (0/1 = midnight, 0.5 = noon)"
+        },
+        "dayLength": {
+          "type": "number",
+          "description": "Full day-night cycle length in real seconds"
+        },
+        "dstRule": {
+          "type": "string",
+          "description": "DST rule: auto, eu, us, au, or none"
+        },
+        "play": {
+          "type": "boolean",
+          "description": "Whether time advances"
+        },
+        "longitude": {
+          "type": "number",
+          "description": "Observer longitude in degrees east"
+        },
+        "celestialProfile": {
+          "type": "string",
+          "description": "Celestial profile name or path"
+        },
+        "year": {
+          "type": "number",
+          "description": "UTC calendar year"
+        }
+      }
+    },
+    "name": "set_time_of_day"
+  },
+  {
+    "description": "One-call situational snapshot: player vehicle (id/jbeam/config/pos/speed/damage), camera (mode/pos), level, sim state, vehicle count. (rpm/gear via get_electrics, AI via get_ai.)",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "get_status"
+  },
+  {
+    "description": "Run a Lua string in a vehicle's Lua VM (default: player vehicle; set all=true for every spawned vehicle). Async: returns the PREVIOUS run's results as a JSON map of vehicleId -> result; call again to get the latest.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "all": {
+          "type": "boolean",
+          "description": "Run in all spawned vehicles instead of one"
+        },
+        "code": {
+          "type": "string",
+          "description": "Lua source to execute in the vehicle VM"
+        },
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        }
+      },
+      "required": [
+        "code"
+      ]
+    },
+    "name": "run_lua_vehicle"
+  },
+  {
+    "description": "Save the current level (MissionGroup serialize). Editor must be active and a level must be open. Disruptive if misused.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "editor_save_level"
+  },
+  {
+    "description": "Read an engine/preference variable (VariableRegistry), e.g. '$pref::Video::gpu'.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "default": {
+          "description": "Default if unset (default '')"
+        },
+        "name": {
+          "type": "string",
+          "description": "Variable name (e.g. $pref::...)"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "name": "get_var"
+  },
+  {
+    "description": "List objects in the camera view via the native frustum query (fast: C++ broad-phase by type mask + exact OOBB cull), sorted by distance. Filter with class: a mask keyword ('vehicles' (default), 'static', 'item', 'player', 'terrain', 'water') or any exact scene class name (e.g. 'TSStatic', 'PointLight'); or pass a raw 'mask'. Returns [{id, name, class, dist, pos, jbeam?}].",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "mask": {
+          "type": "integer",
+          "description": "Raw scene-object type mask (overrides class)"
+        },
+        "maxDist": {
+          "type": "number",
+          "description": "Max distance in meters (default 1000)"
+        },
+        "class": {
+          "type": "string",
+          "description": "Mask keyword or exact class name (default 'vehicles')"
+        }
+      }
+    },
+    "name": "view_objects"
+  },
+  {
+    "description": "Draw a persistent debug shape in the world (redrawn every frame until cleared) to highlight a position/error. kind: 'sphere' (pos+radius), 'line' (from+to), 'text' (pos+label). Optional label, color {r,g,b,a} 0..1 (default red), ttl seconds (0=persistent), id (reuse to move/replace). Returns the shape id.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "ttl": {
+          "type": "number",
+          "description": "Seconds before it disappears (0/omitted = persistent)"
+        },
+        "color": {
+          "type": "object",
+          "description": "{r,g,b,a} 0..1 (default red {1,0,0,1})"
+        },
+        "to": {
+          "type": "object",
+          "description": "{x,y,z} line end"
+        },
+        "from": {
+          "type": "object",
+          "description": "{x,y,z} line start"
+        },
+        "radius": {
+          "type": "number",
+          "description": "Sphere radius in m (default 0.5)"
+        },
+        "id": {
+          "type": "string",
+          "description": "Reuse an id to move/replace an existing shape"
+        },
+        "label": {
+          "type": "string",
+          "description": "Text label drawn at the shape"
+        },
+        "kind": {
+          "type": "string",
+          "description": "'sphere' (default), 'line', or 'text'"
+        },
+        "pos": {
+          "type": "object",
+          "description": "{x,y,z} for sphere/text"
+        }
+      }
+    },
+    "name": "debug_draw"
+  },
+  {
+    "description": "Click a UI element by CSS selector (full pointerdown/mousedown/up/click sequence at its center). Fire-and-forget; assert the effect with ui_eval or dump_vue_state.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "doubleClick": {
+          "type": "boolean",
+          "description": "Also fire dblclick"
+        },
+        "button": {
+          "description": "'left'(0)/'middle'(1)/'right'(2); right also fires contextmenu"
+        },
+        "selector": {
+          "type": "string",
+          "description": "CSS selector"
+        },
+        "nth": {
+          "type": "integer",
+          "description": "1-based index when the selector matches several (default 1)"
+        }
+      },
+      "required": [
+        "selector"
+      ]
+    },
+    "name": "ui_click"
+  },
+  {
+    "description": "Switch the player camera mode: orbit, driver, chase, external, hood, top, dash, etc.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "name": "set_camera"
+  },
+  {
+    "description": "Advance the physics core by N ticks then leave it paused (frame-by-frame debugging).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "steps": {
+          "type": "integer",
+          "description": "Number of physics ticks (default 1)"
+        }
+      }
+    },
+    "name": "step_physics"
+  },
+  {
+    "description": "Clear debug shapes: pass an id to clear one, or omit to clear all.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Shape id from debug_draw (omit to clear all)"
+        }
+      }
+    },
+    "name": "debug_clear"
+  },
+  {
+    "description": "Reload the game-engine (GE) Lua VM (equivalent to CTRL+L). Picks up GE Lua edits including these MCP tools. The MCP may briefly drop; reconnect if so.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "reload_lua"
+  },
+  {
+    "description": "World Editor status JSON: active, initialized, dirty, levelName/path, editMode, selectionCount, undoCount, redoCount, headless.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "editor_status"
+  },
+  {
+    "description": "GPU VRAM usage as JSON.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "get_vram_usage"
+  },
+  {
+    "description": "Freeze the physics core (vehicles stop simulating; rendering/camera keep running). Pair with step_physics / resume_physics.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "pause_physics"
+  },
+  {
+    "description": "Type text into an input/textarea/contenteditable: sets the value and fires input+change (drives Vue v-model). clear=false appends instead of replacing.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string"
+        },
+        "clear": {
+          "type": "boolean",
+          "description": "Replace existing value (default true)"
+        },
+        "selector": {
+          "type": "string"
+        },
+        "nth": {
+          "type": "integer"
+        }
+      },
+      "required": [
+        "selector",
+        "text"
+      ]
+    },
+    "name": "ui_type"
+  },
+  {
+    "description": "Set a vehicle's AI controls. Any of: mode ('disabled'/'random'/'span'/'manual'/'chase'/'flee'/'stop'/'follow'/'traffic'/'script'), speedMode ('set'/'limit'/'legal'/'off'), routeSpeed (m/s), aggression (~0.3 calm .. 1 aggressive), targetObjectID, avoidCars ('on'/'off'). Accepts the keys from get_ai.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "speedMode": {
+          "type": "string"
+        },
+        "mode": {
+          "type": "string"
+        },
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        },
+        "routeSpeed": {
+          "type": "number"
+        },
+        "avoidCars": {
+          "type": "string"
+        },
+        "aggression": {
+          "type": "number"
+        },
+        "targetObjectID": {
+          "type": "integer"
+        }
+      }
+    },
+    "name": "set_ai"
+  },
+  {
+    "description": "Rename/move a file.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "to": {
+          "type": "string"
+        },
+        "from": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ]
+    },
+    "name": "rename_file"
+  },
+  {
+    "description": "Read a text file's content (loose-on-disk paths, e.g. jbeam/json/lua). Truncated to maxBytes.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "VFS or game-relative path"
+        },
+        "maxBytes": {
+          "type": "integer",
+          "description": "Max bytes to return (default 100000)"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "name": "read_file"
+  },
+  {
+    "description": "Open a level in the World Editor via editor.openLevel (discards unsaved editor changes; async). Provide name (from list_levels) or path (level folder / main file). Editor must be active.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Level folder or main/mis file path"
+        },
+        "name": {
+          "type": "string",
+          "description": "Level name (levelName from list_levels)"
+        }
+      }
+    },
+    "name": "editor_load_level"
+  },
+  {
+    "description": "Inject a vehicle input event (control) into a vehicle's Lua VM, e.g. steering/throttle/brake or a vehicle-specific event.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "filter": {
+          "type": "integer",
+          "description": "Input filter (default 2 = FILTER_DIRECT)"
+        },
+        "value": {
+          "type": "number",
+          "description": "Value, typically -1..1 (steering) or 0..1"
+        },
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        },
+        "event": {
+          "type": "string",
+          "description": "Input event name (steering, throttle, brake, parkingbrake, clutch, ...)"
+        }
+      },
+      "required": [
+        "event"
+      ]
+    },
+    "name": "inject_input"
+  },
+  {
+    "description": "Current FPS-limiter sources and caps (vsync, foreground/background limits, focus) as JSON.",
+    "inputSchema": {
+      "type": "object"
+    },
+    "name": "get_fps_limit_reason"
+  },
+  {
+    "description": "Drive an input up -> down -> neutral over ~1.5s and report any errors logged during that window. Async: call again after ~2s to get the result.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        },
+        "event": {
+          "type": "string",
+          "description": "Input event to exercise (default 'steering')"
+        }
+      }
+    },
+    "name": "test_hydro"
+  },
+  {
+    "description": "Spawn-test every config of a model (default current): replaces the vehicle with each config, waits, and records error-log lines + physics instability. Long-running/async: call to start, poll for progress, then receive the final per-config report (config, ok, errors, unstable).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "description": "Model key (default: current)"
+        },
+        "delay": {
+          "type": "number",
+          "description": "Seconds to wait per config before checking (default 3)"
+        }
+      }
+    },
+    "name": "test_configs"
+  },
+  {
+    "description": "Get the AI navgraph (road network used by AI & traffic): always returns summary stats (nodeCount, linkCount, bbox). Pass 'near' {x,y,z} (default: player vehicle) with 'radius' to also get nearby nodes with their links (to, drivability, oneWay, speedLimit, len) and the closest road; or all=true to dump the whole graph (capped by maxNodes).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "all": {
+          "type": "boolean",
+          "description": "Dump all nodes (ignores near/radius), capped by maxNodes"
+        },
+        "near": {
+          "type": "object",
+          "description": "{x,y,z} center for the node query (default: player vehicle position)"
+        },
+        "maxNodes": {
+          "type": "integer",
+          "description": "Max nodes to return (default 300)"
+        },
+        "radius": {
+          "type": "number",
+          "description": "Include nodes within this many meters of 'near' (default 100)"
+        }
+      }
+    },
+    "name": "get_navgraph"
+  },
+  {
+    "description": "Delete a file.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "name": "delete_file"
+  },
+  {
+    "description": "Find files by glob pattern (VFS-aware). Returns {count, files}.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Root dir (default '/')"
+        },
+        "depth": {
+          "type": "integer",
+          "description": "Recursion levels, -1 = all (default 1)"
+        },
+        "pattern": {
+          "type": "string",
+          "description": "Glob, e.g. '*.jbeam' (default '*')"
+        }
+      }
+    },
+    "name": "find_files"
+  },
+  {
+    "description": "Get a vehicle's AI controls (mode, speedMode, routeSpeed, aggression, targetObjectID, avoidCars) as JSON. Async: call again in a moment. Pair with set_ai.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Vehicle id (default: current player vehicle)"
+        }
+      }
+    },
+    "name": "get_ai"
+  },
+  {
+    "description": "Info for a path: exists, isDir, realPath (VFS->real), virtualPath (real->VFS), expanded, and stat (filesize, modtime, filetype).",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "A VFS path (e.g. /vehicles/pickup/pickup.jbeam) or a real OS path"
+        }
+      },
+      "required": [
+        "path"
+      ]
+    },
+    "name": "file_info"
+  },
+  {
+    "description": "Set field(s) on a scene object (write counterpart of get_object); calls postApply so changes take effect. Values are strings (e.g. position '1 2 3'). Identify by id or name.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "index": {
+          "type": "string",
+          "description": "Array index for array fields (default '0')"
+        },
+        "value": {
+          "description": "Value for 'field' (string-coerced)"
+        },
+        "fields": {
+          "type": "object",
+          "description": "Map of {fieldName = value} to set multiple at once"
+        },
+        "field": {
+          "type": "string",
+          "description": "Single field name"
+        },
+        "id": {
+          "type": "integer",
+          "description": "Object id"
+        },
+        "name": {
+          "type": "string",
+          "description": "Object name"
+        }
+      }
+    },
+    "name": "set_object_field"
+  },
+  {
+    "description": "List a directory (VFS-aware) as JSON. files/dirs default both true.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "description": "Directory (default '/')"
+        },
+        "dirs": {
+          "type": "boolean"
+        },
+        "files": {
+          "type": "boolean"
+        }
+      }
+    },
+    "name": "list_dir"
+  },
+  {
+    "description": "Find scene objects in the scenetree. Pass 'class' to list all objects of a class (e.g. TSStatic, PointLight, BeamNGVehicle, SimGroup, Forest), optionally filtered by 'pattern' (name substring), or 'name' for an exact lookup. Returns [{id, name, class}].",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Exact object name to look up"
+        },
+        "pattern": {
+          "type": "string",
+          "description": "Case-insensitive name substring filter (with class)"
+        },
+        "class": {
+          "type": "string",
+          "description": "Class name to enumerate"
+        }
+      }
+    },
+    "name": "find_objects"
+  },
+  {
+    "description": "Delete a scene object (by id or name). Permanent for this session.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "integer",
+          "description": "Object id"
+        },
+        "name": {
+          "type": "string",
+          "description": "Object name"
+        }
+      }
+    },
+    "name": "delete_object"
+  },
+  {
+    "description": "List the config keys (.pc) available for a model (default: current player model). Use the keys with spawn.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "model": {
+          "type": "string",
+          "description": "Model key, e.g. 'pickup' (default: current)"
+        }
+      }
+    },
+    "name": "get_configs"
+  },
+  {
+    "description": "Create a scene object in the World Editor (undoable, selected, dirty). class defaults to TSStatic. For TSStatic pass shape/shapeName (mesh .dae path); otherwise uses the editor no-mesh placeholder. Optional pos {x,y,z} (default: 10m in front of camera), scale, yaw (deg), name, parent/parentId, fields map, collisionType.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "decalType": {
+          "type": "string",
+          "description": "TSStatic decalType (default 'Collision Mesh')"
+        },
+        "fields": {
+          "type": "object",
+          "description": "Extra field map {fieldName = value} set before register"
+        },
+        "scale": {
+          "description": "Uniform number or {x,y,z}"
+        },
+        "parent": {
+          "type": "string",
+          "description": "Parent SimGroup name (default: selected parent or MissionGroup)"
+        },
+        "pos": {
+          "type": "object",
+          "description": "{x,y,z} world position (default: in front of camera)"
+        },
+        "yaw": {
+          "type": "number",
+          "description": "Yaw around Z in degrees"
+        },
+        "collisionType": {
+          "type": "string",
+          "description": "TSStatic collisionType (default 'Collision Mesh')"
+        },
+        "value": {
+          "description": "Value for 'field'"
+        },
+        "name": {
+          "type": "string",
+          "description": "Object name (auto-generated if omitted)"
+        },
+        "field": {
+          "type": "string",
+          "description": "Single extra field name"
+        },
+        "class": {
+          "type": "string",
+          "description": "SimObject class name (default TSStatic). Examples: TSStatic, PointLight, SpotLight, SimGroup, SpawnSphere, BeamNGTrigger"
+        },
+        "shapeName": {
+          "type": "string",
+          "description": "Alias for shape"
+        },
+        "parentId": {
+          "type": "integer",
+          "description": "Parent SimGroup id"
+        },
+        "classname": {
+          "type": "string",
+          "description": "Alias for class"
+        },
+        "shape": {
+          "type": "string",
+          "description": "TSStatic mesh path (shapeName), e.g. /levels/.../myMesh.dae"
+        }
+      }
+    },
+    "name": "create_editor_object"
+  }
+]

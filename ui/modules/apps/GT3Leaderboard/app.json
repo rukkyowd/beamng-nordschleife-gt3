@@ -1,0 +1,18 @@
+{
+  "name": "GT3 Leaderboard",
+  "author": "Scintilla GT3 Races",
+  "version": "4.0",
+  "description": "Broadcast leaderboard: full running order with position-change arrows, real-time intervals, last and best lap, lap-down markers, flag lamp, lane windowing around the player.",
+  "directive": "gt3Leaderboard",
+  "domElement": "<gt3-leaderboard></gt3-leaderboard>",
+  "css": {
+    "width": "420px",
+    "height": "314px",
+    "top": "20px",
+    "left": "20px"
+  },
+  "preserveAspectRatio": false,
+  "types": [
+    "ui.apps.categories.racing"
+  ]
+}

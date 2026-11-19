@@ -1,0 +1,174 @@
+{
+  "apps": [
+    {
+      "appName": "gt3RaceEvents",
+      "placement": {
+        "top": "0px",
+        "left": "0px",
+        "width": "100%",
+        "height": "100%"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "gt3Leaderboard",
+      "placement": {
+        "top": "20px",
+        "left": "20px",
+        "width": "420px",
+        "height": "314px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "gt3Timing",
+      "placement": {
+        "top": "20px",
+        "right": "20px",
+        "width": "400px",
+        "height": "144px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "gt3TrackMap",
+      "placement": {
+        "bottom": "20px",
+        "left": "20px",
+        "width": "240px",
+        "height": "220px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "gt3Cluster",
+      "placement": {
+        "bottom": "20px",
+        "right": "20px",
+        "width": "400px",
+        "height": "106px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "gt3Relative",
+      "placement": {
+        "bottom": "132px",
+        "right": "20px",
+        "width": "400px",
+        "height": "168px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "gt3Draft",
+      "placement": {
+        "bottom": "306px",
+        "right": "20px",
+        "width": "400px",
+        "height": "44px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "gt3Ticker",
+      "placement": {
+        "bottom": "20px",
+        "left": "0px",
+        "right": "0px",
+        "margin": "auto",
+        "width": "600px",
+        "height": "32px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "gt3Pilot",
+      "placement": {
+        "bottom": "60px",
+        "left": "0px",
+        "right": "0px",
+        "margin": "auto",
+        "width": "330px",
+        "height": "430px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "tyreWearThermals",
+      "placement": {
+        "bottom": "20px",
+        "right": "470px",
+        "width": "9.25em",
+        "height": "11em"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "simpleBrakeThermals",
+      "placement": {
+        "bottom": "210px",
+        "right": "470px",
+        "width": "120px",
+        "height": "150px"
+      },
+      "settings": {
+        "noCockpit": true
+      }
+    },
+    {
+      "appName": "gforcesDebug",
+      "placement": {
+        "top": "20px",
+        "left": "500px",
+        "width": "130px",
+        "height": "130px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "damageApp",
+      "appVersion": 3,
+      "placement": {
+        "top": "390px",
+        "left": "20px",
+        "width": "168.75px",
+        "height": "300px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "raceCountdown",
+      "placement": {
+        "top": "220px",
+        "left": "0px",
+        "right": "0px",
+        "margin": "auto",
+        "width": "900px",
+        "height": "160px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "gt3CrewChief",
+      "placement": {
+        "bottom": "246px",
+        "left": "20px",
+        "width": "240px",
+        "height": "60px"
+      },
+      "settings": {}
+    }
+  ],
+  "description": "Scintilla GT3 Races broadcast HUD v4: leaderboard (top left), live timing panel, track map, race-panel cluster, relative, draft meter, race-control ticker, AI pilot drawer, race-events overlay, and GT3 Crew Chief radio HUD, plus stock tyre wear, brake thermals, G-meter, damage and countdown.",
+  "removedApps": {
+    "gameplayApps": 1,
+    "messages": 1,
+    "secondaryApps": 1,
+    "tasklist": 1,
+    "utilityApps": 1
+  },
+  "title": "Scintilla GT3 Race",
+  "type": "aiRace",
+  "version": 1.4
+}

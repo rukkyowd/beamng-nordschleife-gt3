@@ -1,0 +1,18 @@
+{
+  "name": "GT3 Race Control",
+  "author": "Scintilla GT3 Races",
+  "version": "3.1",
+  "description": "LEGACY all-in-one GT3 HUD (tower, gaps, map, ticker, wipes, cluster, pilot). The maintained v4 suite is the split apps: GT3Tower, GT3Timing, GT3Leaderboard, GT3Relative, GT3Cluster, GT3TrackMap, GT3Draft, GT3Ticker, GT3RaceEvents, GT3Pilot.",
+  "directive": "gt3RaceControl",
+  "domElement": "<gt3-race-control></gt3-race-control>",
+  "css": {
+    "width": "100%",
+    "height": "100%",
+    "top": "0px",
+    "left": "0px"
+  },
+  "preserveAspectRatio": false,
+  "types": [
+    "ui.apps.categories.racing"
+  ]
+}

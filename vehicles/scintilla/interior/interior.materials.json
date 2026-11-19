@@ -1,0 +1,546 @@
+{
+  "scintilla_interior_gt3": {
+    "name": "scintilla_interior_gt3",
+    "mapTo": "scintilla_interior_gt3",
+    "class": "Material",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_b.color.png",
+        "metallicMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_m.data.png",
+        "metallicFactor": 1,
+        "roughnessMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_r.data.png",
+        "roughnessFactor": 1,
+        "normalMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_nm.normal.png"
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "translucentBlendOp": "None",
+    "version": 1.5
+  },
+  "scintilla_interior_gt3_off": {
+    "name": "scintilla_interior_gt3_off",
+    "mapTo": "scintilla_interior_gt3_off",
+    "class": "Material",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_b.color.png",
+        "metallicMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_m.data.png",
+        "metallicFactor": 1,
+        "roughnessMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_r.data.png",
+        "roughnessFactor": 1,
+        "normalMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_nm.normal.png",
+        "emissiveMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_glow.color.png",
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ]
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "translucentBlendOp": "None",
+    "version": 1.5
+  },
+  "scintilla_interior_gt3_on": {
+    "name": "scintilla_interior_gt3_on",
+    "mapTo": "scintilla_interior_gt3_on",
+    "class": "Material",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_b.color.png",
+        "metallicMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_m.data.png",
+        "metallicFactor": 1,
+        "roughnessMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_r.data.png",
+        "roughnessFactor": 1,
+        "normalMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_nm.normal.png",
+        "emissiveMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_glow.color.png",
+        "emissiveFactor": [
+          1,
+          1,
+          1
+        ]
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "translucentBlendOp": "None",
+    "version": 1.5
+  },
+  "scintilla_dashboard_gt3": {
+    "name": "scintilla_dashboard_gt3",
+    "mapTo": "scintilla_dashboard_gt3",
+    "class": "Material",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/interior/scintilla_dashboard_gt3_b.color.png",
+        "diffuseMapUseUV": 1,
+        "metallicFactor": 0,
+        "roughnessMap": "/vehicles/scintilla/interior/scintilla_dashboard_gt3_r.data.png",
+        "roughnessMapUseUV": 1,
+        "normalMap": "/vehicles/scintilla/interior/scintilla_interior_gt3_nm.normal.png",
+        "detailNormalMap": "/vehicles/scintilla/interior/scintilla_dashboard_gt3_nm.normal.png",
+        "normalDetailMapUseUV": 1,
+        "detailNormalMapStrength": 1,
+        "detailScale": [
+          1,
+          1
+        ]
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "translucentBlendOp": "None",
+    "version": 1.5
+  },
+  "scintilla_wires_gt3": {
+    "name": "scintilla_wires_gt3",
+    "mapTo": "scintilla_wires_gt3",
+    "class": "Material",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/interior/scintilla_wires_gt3_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/interior/scintilla_wires_gt3_b.color.png",
+        "metallicFactor": 0,
+        "roughnessMap": "/vehicles/scintilla/interior/scintilla_wires_gt3_r.data.png",
+        "roughnessFactor": 1,
+        "normalMap": "/vehicles/scintilla/interior/scintilla_wires_gt3_nm.normal.png"
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "translucentBlendOp": "None",
+    "version": 1.5
+  },
+  "scintilla_steering_wheel_gt3_off": {
+    "name": "scintilla_steering_wheel_gt3_off",
+    "mapTo": "scintilla_steering_wheel_gt3_off",
+    "class": "Material",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/interior/scintilla_steering_wheel_gt3_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/interior/scintilla_steering_wheel_gt3_b.color.png",
+        "metallicMap": "/vehicles/scintilla/interior/scintilla_steering_wheel_gt3_m.data.png",
+        "metallicFactor": 1,
+        "roughnessMap": "/vehicles/scintilla/interior/scintilla_steering_wheel_gt3_r.data.png",
+        "roughnessFactor": 1,
+        "emissiveMap": "/vehicles/scintilla/interior/scintilla_steering_wheel_gt3_glow.color.png",
+        "emissiveFactor": [
+          0,
+          0,
+          0
+        ],
+        "normalMap": "/vehicles/scintilla/interior/scintilla_steering_wheel_gt3_nm.normal.png"
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "translucentBlendOp": "None",
+    "version": 1.5
+  },
+  "scintilla_steering_wheel_gt3_on": {
+    "name": "scintilla_steering_wheel_gt3_on",
+    "mapTo": "scintilla_steering_wheel_gt3_on",
+    "class": "Material",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/interior/scintilla_steering_wheel_gt3_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/interior/scintilla_steering_wheel_gt3_b.color.png",
+        "metallicMap": "/vehicles/scintilla/interior/scintilla_steering_wheel_gt3_m.data.png",
+        "metallicFactor": 1,
+        "roughnessMap": "/vehicles/scintilla/interior/scintilla_steering_wheel_gt3_r.data.png",
+        "roughnessFactor": 1,
+        "emissiveMap": "/vehicles/scintilla/interior/scintilla_steering_wheel_gt3_glow.color.png",
+        "emissiveFactor": [
+          1,
+          1,
+          1
+        ],
+        "normalMap": "/vehicles/scintilla/interior/scintilla_steering_wheel_gt3_nm.normal.png"
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "translucentBlendOp": "None",
+    "version": 1.5
+  },
+  "racing_seat_gt3": {
+    "name": "racing_seat_gt3",
+    "mapTo": "racing_seat_gt3",
+    "class": "Material",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/interior/racing_seat_gt3_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/interior/racing_seat_gt3_b.color.png",
+        "metallicMap": "/vehicles/scintilla/interior/racing_seat_gt3_m.data.png",
+        "metallicFactor": 1,
+        "roughnessMap": "/vehicles/scintilla/interior/racing_seat_gt3_r.data.png",
+        "roughnessFactor": 1,
+        "normalMap": "/vehicles/scintilla/interior/racing_seat_gt3_nm.normal.png"
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "translucentBlendOp": "None",
+    "version": 1.5
+  },
+  "shiftlight_gt3_off": {
+    "name": "shiftlight_gt3_off",
+    "mapTo": "shiftlight_gt3_off",
+    "class": "Material",
+    "Stages": [
+      {
+        "baseColorMap": "/vehicles/scintilla/interior/shiftlight_gt3_b.color.png",
+        "metallicFactor": 1,
+        "roughnessFactor": 0.2
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "translucentBlendOp": "None",
+    "version": 1.5
+  },
+  "shiftlight_gt3_on": {
+    "name": "shiftlight_gt3_on",
+    "mapTo": "shiftlight_gt3_on",
+    "class": "Material",
+    "Stages": [
+      {
+        "baseColorMap": "/vehicles/scintilla/interior/shiftlight_gt3_b.color.png",
+        "metallicFactor": 1,
+        "roughnessFactor": 0.2,
+        "emissiveMap": "/vehicles/scintilla/interior/shiftlight_gt3_g.color.png",
+        "emissiveFactor": [
+          8,
+          8,
+          8
+        ]
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "translucentBlendOp": "None",
+    "version": 1.5
+  },
+  "shiftlight_gt3_purple": {
+    "name": "shiftlight_gt3_purple",
+    "mapTo": "shiftlight_gt3_purple",
+    "class": "Material",
+    "Stages": [
+      {
+        "baseColorMap": "/vehicles/scintilla/interior/shiftlight_gt3_b.color.png",
+        "metallicFactor": 1,
+        "roughnessFactor": 0.2,
+        "emissiveMap": "/vehicles/scintilla/interior/shiftlight_gt3_purple.color.png",
+        "emissiveFactor": [
+          8,
+          8,
+          8
+        ]
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "translucentBlendOp": "None",
+    "version": 1.5
+  },
+  "shiftlight_gt3_yellow": {
+    "name": "shiftlight_gt3_yellow",
+    "mapTo": "shiftlight_gt3_yellow",
+    "class": "Material",
+    "Stages": [
+      {
+        "baseColorMap": "/vehicles/scintilla/interior/shiftlight_gt3_b.color.png",
+        "metallicFactor": 1,
+        "roughnessFactor": 0.2,
+        "emissiveMap": "/vehicles/scintilla/interior/shiftlight_gt3_yellow.color.png",
+        "emissiveFactor": [
+          8,
+          8,
+          8
+        ]
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "translucentBlendOp": "None",
+    "version": 1.5
+  },
+  "shiftlight_gt3_blue": {
+    "name": "shiftlight_gt3_blue",
+    "mapTo": "shiftlight_gt3_blue",
+    "class": "Material",
+    "Stages": [
+      {
+        "baseColorMap": "/vehicles/scintilla/interior/shiftlight_gt3_b.color.png",
+        "metallicFactor": 1,
+        "roughnessFactor": 0.2,
+        "emissiveMap": "/vehicles/scintilla/interior/shiftlight_gt3_blue.color.png",
+        "emissiveFactor": [
+          8,
+          8,
+          8
+        ]
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "translucentBlendOp": "None",
+    "version": 1.5
+  },
+  "shiftlight_gt3_l0": {
+    "name": "shiftlight_gt3_l0",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_l0"
+  },
+  "shiftlight_gt3_l1": {
+    "name": "shiftlight_gt3_l1",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_l1"
+  },
+  "shiftlight_gt3_l2": {
+    "name": "shiftlight_gt3_l2",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_l2"
+  },
+  "shiftlight_gt3_l3": {
+    "name": "shiftlight_gt3_l3",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_l3"
+  },
+  "shiftlight_gt3_l4": {
+    "name": "shiftlight_gt3_l4",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_l4"
+  },
+  "shiftlight_gt3_l5": {
+    "name": "shiftlight_gt3_l5",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_l5"
+  },
+  "shiftlight_gt3_l6": {
+    "name": "shiftlight_gt3_l6",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_l6"
+  },
+  "shiftlight_gt3_l7": {
+    "name": "shiftlight_gt3_l7",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_l7"
+  },
+  "shiftlight_gt3_l8": {
+    "name": "shiftlight_gt3_l8",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_l8"
+  },
+  "shiftlight_gt3_l9": {
+    "name": "shiftlight_gt3_l9",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_l9"
+  },
+  "shiftlight_gt3_l10": {
+    "name": "shiftlight_gt3_l10",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_l10"
+  },
+  "shiftlight_gt3_l11": {
+    "name": "shiftlight_gt3_l11",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_l11"
+  },
+  "shiftlight_gt3_f0": {
+    "name": "shiftlight_gt3_f0",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_f0"
+  },
+  "shiftlight_gt3_f1": {
+    "name": "shiftlight_gt3_f1",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_f1"
+  },
+  "shiftlight_gt3_f2": {
+    "name": "shiftlight_gt3_f2",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_f2"
+  },
+  "shiftlight_gt3_f3": {
+    "name": "shiftlight_gt3_f3",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_f3"
+  },
+  "shiftlight_gt3_f4": {
+    "name": "shiftlight_gt3_f4",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_f4"
+  },
+  "shiftlight_gt3_f5": {
+    "name": "shiftlight_gt3_f5",
+    "class": "Material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ],
+    "mapTo": "shiftlight_gt3_f5"
+  }
+}

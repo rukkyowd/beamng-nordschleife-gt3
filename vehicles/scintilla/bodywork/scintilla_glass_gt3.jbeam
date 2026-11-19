@@ -1,0 +1,107 @@
+{
+"scintilla_doorglass_R_GT3": {
+    "information":{
+        "authors":"Turbo49",
+        "name":"GT3 Polycarbonate Right Door Window",
+        "value":220,
+    },
+    "slotType" : "scintilla_doorglass_R_hardtop",
+    "flexbodies": [
+         ["mesh", "[group]:", "nonFlexMaterials"],
+         {"deformGroup":"doorglass_R_break", "deformMaterialBase":"scintilla_glass", "deformMaterialDamaged":"scintilla_glass_dmg"},
+         ["scintilla_door_window_R_gt3", ["scintilla_windowframe_R"],[]],
+         {"deformGroup":"doorglass_R_break", "deformMaterialBase":"scintilla_glass_int", "deformMaterialDamaged":"scintilla_glass_dmg"},
+         //["scintilla_door_window_hardtop_R_int", ["scintilla_door_R", "scintilla_windowframe_R"]],
+         {"deformGroup":""},
+    ],
+    "nodes": [
+         ["id", "posX", "posY", "posZ"],
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_METAL"},
+         //--RIGHT DOOR--
+         {"collision":true},
+         {"selfCollision":true},
+         {"group":"scintilla_windowframe_R"},
+         {"nodeWeight":1.5},
+
+         //window frame
+         {"group":"scintilla_windowframe_R"},
+         ["d10r",-0.649,-0.599,0.957],
+         ["d11r",-0.544,-0.367,1.1],
+         ["d12r",-0.484,-0.024,1.128],
+         ["d13r",-0.451,0.319,1.101],
+         {"group":""},
+    ],
+    "beams": [
+          ["id1:", "id2:"],
+          {"beamType":"|NORMAL", "beamPrecompression":1, "beamLongBound":1.0, "beamShortBound":1.0},
+          //polycarbonate
+          {"beamSpring":551000,"beamDamp":57},
+          {"beamDeform":16000,"beamStrength":40000},
+          {"disableMeshBreaking":true,"disableTriangleBreaking":true},
+          {"breakGroup":"doorglass_R", "deformGroup":"doorglass_R_break", "deformationTriggerRatio":0.06},
+          {"deformLimitExpansion":""},
+          ["d9r", "d11r"],
+          ["d13r", "d7r"],
+          ["d10r", "d9r"],
+          ["d8r", "d11r"],
+          ["d12r", "d8r"],
+          ["d12r", "d7r"],
+          {"breakGroup":"", "deformGroup":""},
+          {"disableMeshBreaking":false,"disableTriangleBreaking":false},
+          {"deformLimitExpansion":1.2},
+    ],
+},
+"scintilla_doorglass_L_GT3": {
+    "information":{
+        "authors":"Turbo49",
+        "name":"GT3 Polycarbonate Left Door Window",
+        "value":220,
+    },
+    "slotType" : "scintilla_doorglass_L_hardtop",
+    "flexbodies": [
+         ["mesh", "[group]:", "nonFlexMaterials"],
+         {"deformGroup":"doorglass_L_break", "deformMaterialBase":"scintilla_glass", "deformMaterialDamaged":"scintilla_glass_dmg"},
+         ["scintilla_door_window_L_gt3", ["scintilla_windowframe_L"],[]],
+         {"deformGroup":"doorglass_L_break", "deformMaterialBase":"scintilla_glass_int", "deformMaterialDamaged":"scintilla_glass_dmg"},
+         //["scintilla_door_window_hardtop_L_int", ["scintilla_door_L", "scintilla_windowframe_L"]],
+         {"deformGroup":""},
+    ],
+    "nodes": [
+         ["id", "posX", "posY", "posZ"],
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_METAL"},
+         //--LEFT DOOR--
+         {"collision":true},
+         {"selfCollision":true},
+         {"nodeWeight":1.5},
+
+         //window frame
+         {"group":"scintilla_windowframe_L"},
+         ["d10l",0.649,-0.599,0.957],
+         ["d11l",0.544,-0.367,1.1],
+         ["d12l",0.484,-0.024,1.128],
+         ["d13l",0.451,0.319,1.101],
+         {"group":""},
+    ],
+    "beams": [
+          ["id1:", "id2:"],
+          {"beamType":"|NORMAL", "beamPrecompression":1, "beamLongBound":1.0, "beamShortBound":1.0},
+          //polycarbonate
+          {"beamSpring":551000,"beamDamp":57},
+          {"beamDeform":16000,"beamStrength":40000},
+          {"disableMeshBreaking":true,"disableTriangleBreaking":true},
+          {"breakGroup":"doorglass_L", "deformGroup":"doorglass_L_break", "deformationTriggerRatio":0.06},
+          {"deformLimitExpansion":""},
+          ["d9l", "d11l"],
+          ["d13l", "d7l"],
+          ["d10l", "d9l"],
+          ["d8l", "d11l"],
+          ["d12l", "d8l"],
+          ["d12l", "d7l"],
+          {"breakGroup":"", "deformGroup":""},
+          {"disableMeshBreaking":false,"disableTriangleBreaking":false},
+          {"deformLimitExpansion":1.2},
+    ],
+},
+}

@@ -1,0 +1,1792 @@
+<div class="gt3-rc-root">
+  <style>
+    .gt3-rc-root {
+      --ink: #050608;
+      --panel: rgba(8, 10, 14, 0.88);
+      --panel-deep: rgba(4, 5, 8, 0.95);
+      --line: rgba(255, 255, 255, 0.13);
+      --line-bright: rgba(255, 255, 255, 0.24);
+      --line2: rgba(255, 255, 255, 0.055);
+      --white: #f6f8fa;
+      --dim: #b0bac4;
+      --faint: #6e7885;
+      --orange: #ff4d14;
+      --orange-glow: rgba(255, 77, 20, 0.45);
+      --orange2: #ff8a3d;
+      --green: #00f568;
+      --green-glow: rgba(0, 245, 104, 0.4);
+      --purple: #be6aff;
+      --purple-glow: rgba(190, 106, 255, 0.45);
+      --red: #ff3328;
+      --yellow: #ffd60a;
+      --blue: #389eff;
+      --cond: 'Barlow Condensed', 'Bahnschrift', 'Arial Narrow', 'Roboto Condensed', Arial, sans-serif;
+      --body: 'Barlow', 'Segoe UI', Arial, sans-serif;
+
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      pointer-events: none;
+      user-select: none;
+      font-family: var(--body);
+      color: var(--white);
+      -webkit-font-smoothing: antialiased;
+    }
+
+    .gt3-rc-root * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    .gt3-rc-root .rc-interactive {
+      pointer-events: auto;
+    }
+
+    /* ---------- HUD Shell + Entrance Animations ---------- */
+    .gt3-rc-root .hud {
+      position: absolute;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+      transform-origin: 0 0;
+      transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+    }
+
+    .gt3-rc-root .tower-panel,
+    .gt3-rc-root .timing-wrap,
+    .gt3-rc-root .map-panel,
+    .gt3-rc-root .cluster-stack,
+    .gt3-rc-root .ticker {
+      opacity: 0;
+    }
+
+    .gt3-rc-root .hud.live .tower-panel {
+      animation: gt3HudLeft 0.65s 0.02s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .gt3-rc-root .hud.live .timing-wrap {
+      animation: gt3HudRight 0.65s 0.10s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .gt3-rc-root .hud.live .map-panel {
+      animation: gt3HudUp 0.65s 0.22s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .gt3-rc-root .hud.live .cluster-stack {
+      animation: gt3HudUp 0.65s 0.28s cubic-bezier(0.16, 1, 0.3, 1) both;
+    }
+    .gt3-rc-root .hud.live .ticker {
+      animation: gt3HudFade 0.65s 0.40s ease both;
+    }
+
+    @keyframes gt3HudLeft {
+      from { opacity: 0; transform: translateX(-42px); }
+      to { opacity: 1; transform: none; }
+    }
+    @keyframes gt3HudRight {
+      from { opacity: 0; transform: translateX(42px); }
+      to { opacity: 1; transform: none; }
+    }
+    @keyframes gt3HudUp {
+      from { opacity: 0; transform: translateY(28px); }
+      to { opacity: 1; transform: none; }
+    }
+    @keyframes gt3HudFade {
+      from { opacity: 0; transform: translateX(-50%) translateY(12px); }
+      to { opacity: 1; transform: translateX(-50%) translateY(0); }
+    }
+
+    /* ---------- Upgraded Broadcast Glass + Carbon Panel Surface ---------- */
+    .gt3-rc-root .panel {
+      background:
+        radial-gradient(120% 90% at 0% 0%, rgba(255, 255, 255, 0.045) 0%, transparent 60%),
+        repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.012) 0px, rgba(255, 255, 255, 0.012) 1px, transparent 1px, transparent 4px),
+        linear-gradient(180deg, rgba(13, 15, 20, 0.93) 0%, rgba(6, 7, 10, 0.96) 100%);
+      border: 1px solid var(--line);
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.12),
+        inset 0 0 24px rgba(0, 0, 0, 0.55);
+      backdrop-filter: blur(10px) saturate(140%);
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%);
+      filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.55)) drop-shadow(4px 5px 0 rgba(0, 0, 0, 0.35));
+    }
+
+    /* ---------- Top-Left: Position Tower ---------- */
+    .gt3-rc-root .tower-panel {
+      position: absolute;
+      top: 22px;
+      left: 22px;
+      width: 308px;
+      border-top: 3px solid var(--orange);
+    }
+
+    .gt3-rc-root .tower-head {
+      position: relative;
+      display: flex;
+      align-items: center;
+      height: 60px;
+      padding: 0 12px;
+      gap: 11px;
+      background:
+        linear-gradient(90deg, rgba(255, 77, 20, 0.10) 0%, transparent 55%),
+        linear-gradient(180deg, rgba(255, 255, 255, 0.065), rgba(255, 255, 255, 0) 85%);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .gt3-rc-root .flag-icon {
+      width: 24px;
+      height: 30px;
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      background: linear-gradient(180deg, #101318, #07080b);
+      box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.8);
+      display: grid;
+      place-items: center;
+      flex: none;
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - 5px), calc(100% - 5px) 100%, 0 100%);
+    }
+
+    .gt3-rc-root .flag-lamp {
+      width: 14px;
+      height: 18px;
+      background: var(--green);
+      box-shadow: 0 0 12px var(--green-glow), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+    }
+
+    .gt3-rc-root .flag-icon.yellow .flag-lamp {
+      background: var(--yellow);
+      box-shadow: 0 0 14px rgba(255, 214, 10, 0.85);
+      animation: gt3Blink 0.8s steps(2, end) infinite;
+    }
+    .gt3-rc-root .flag-icon.cheq .flag-lamp {
+      background: repeating-conic-gradient(#f4f6f8 0% 25%, #08090b 0% 50%) 0 / 7px 7px;
+      box-shadow: none;
+      outline: 1px solid #fff;
+    }
+    .gt3-rc-root .flag-icon.red .flag-lamp {
+      background: var(--red);
+      box-shadow: 0 0 14px rgba(255, 51, 40, 0.8);
+      animation: gt3Blink 0.5s steps(2, end) infinite;
+    }
+
+    @keyframes gt3Blink {
+      50% { opacity: 0.25; }
+    }
+
+    .gt3-rc-root .lap-box {
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      min-width: 66px;
+    }
+    .gt3-rc-root .lap-lab {
+      font-family: var(--cond);
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 2.8px;
+      color: var(--orange2);
+      line-height: 1;
+    }
+    .gt3-rc-root .lap-line {
+      display: flex;
+      align-items: baseline;
+      gap: 4px;
+      margin-top: 2px;
+      overflow: hidden;
+    }
+    .gt3-rc-root .lap-num {
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 36px;
+      line-height: 0.84;
+      letter-spacing: -0.5px;
+      display: inline-block;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+    }
+    .gt3-rc-root .lap-num.roll {
+      animation: gt3LapRoll 0.45s cubic-bezier(0.2, 0.9, 0.2, 1);
+    }
+    @keyframes gt3LapRoll {
+      0% { transform: translateY(75%); opacity: 0; }
+      55% { opacity: 1; }
+      100% { transform: none; opacity: 1; }
+    }
+    .gt3-rc-root .lap-tot {
+      font-family: var(--cond);
+      font-size: 13.5px;
+      font-weight: 600;
+      color: var(--faint);
+    }
+
+    .gt3-rc-root .session {
+      margin-left: auto;
+      text-align: right;
+      line-height: 1.15;
+    }
+    .gt3-rc-root .s-name {
+      display: block;
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 13.5px;
+      letter-spacing: 1.5px;
+      color: var(--white);
+    }
+    .gt3-rc-root .s-sub {
+      display: block;
+      font-family: var(--cond);
+      font-size: 8.5px;
+      font-weight: 600;
+      letter-spacing: 1.8px;
+      color: var(--faint);
+      margin-top: 2px;
+    }
+
+    /* Segmented Lap Progress Bar with Glowing Tip */
+    .gt3-rc-root .lap-progress {
+      position: relative;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+    }
+    .gt3-rc-root .lap-progress i {
+      display: block;
+      height: 100%;
+      background: linear-gradient(90deg, var(--orange) 0%, #ff944d 100%);
+      box-shadow: 0 0 10px var(--orange);
+      transition: width 0.35s linear;
+    }
+    .gt3-rc-root .lap-progress::before,
+    .gt3-rc-root .lap-progress::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 1px;
+      background: rgba(255, 255, 255, 0.35);
+      z-index: 2;
+    }
+    .gt3-rc-root .lap-progress::before { left: 33.33%; }
+    .gt3-rc-root .lap-progress::after { left: 66.66%; }
+
+    .gt3-rc-root .tower-body {
+      position: relative;
+      min-height: 58px;
+      max-height: 232px;
+      overflow: hidden;
+    }
+
+    .gt3-rc-root .tower-empty {
+      padding: 18px 14px;
+      font-family: var(--cond);
+      font-size: 11px;
+      font-weight: 600;
+      letter-spacing: 1.5px;
+      color: var(--faint);
+      text-align: center;
+    }
+
+    .gt3-rc-root .row {
+      position: relative;
+      height: 29px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 10px 0 0;
+      border-bottom: 1px solid var(--line2);
+      border-left: 2px solid transparent;
+      cursor: pointer;
+      transition: background-color 0.18s ease, border-color 0.18s ease;
+    }
+    .gt3-rc-root .row.alt {
+      background: rgba(255, 255, 255, 0.022);
+    }
+    .gt3-rc-root .row.leader {
+      border-left-color: var(--yellow);
+      background: linear-gradient(90deg, rgba(255, 214, 10, 0.07) 0%, transparent 45%);
+    }
+    .gt3-rc-root .row:hover {
+      background: rgba(255, 255, 255, 0.085);
+    }
+    .gt3-rc-root .row.is-me {
+      background: linear-gradient(90deg, #ff4d14 0%, #ff6a2b 100%);
+      border-left-color: #fff;
+      border-bottom-color: rgba(0, 0, 0, 0.3);
+      box-shadow: 0 2px 12px rgba(255, 77, 20, 0.35);
+      z-index: 2;
+    }
+    .gt3-rc-root .r-pos {
+      width: 28px;
+      text-align: center;
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 13.5px;
+      color: var(--dim);
+      font-variant-numeric: tabular-nums;
+      flex: none;
+    }
+    .gt3-rc-root .row.leader .r-pos {
+      color: var(--yellow);
+      text-shadow: 0 0 8px rgba(255, 214, 10, 0.4);
+    }
+    .gt3-rc-root .r-num {
+      width: 30px;
+      height: 19px;
+      display: grid;
+      place-items: center;
+      background: linear-gradient(180deg, #f4f7f9 0%, #d8e0e6 100%);
+      color: #07080a;
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 11.5px;
+      letter-spacing: 0.4px;
+      flex: none;
+      clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+      box-shadow: 0 1px 2px rgba(0, 0, 0, 0.4);
+    }
+    .gt3-rc-root .r-name {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      min-width: 0;
+      font-family: var(--cond);
+      font-weight: 700;
+      font-size: 13.5px;
+      letter-spacing: 0.6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .gt3-rc-root .r-name .cc {
+      font-size: 8px;
+      font-weight: 700;
+      letter-spacing: 1px;
+      color: var(--faint);
+      background: rgba(255, 255, 255, 0.06);
+      padding: 1px 3px;
+      margin-left: 1px;
+    }
+    .gt3-rc-root .fl-mark {
+      width: 5px;
+      height: 5px;
+      border-radius: 50%;
+      background: var(--purple);
+      box-shadow: 0 0 6px var(--purple);
+      flex: none;
+    }
+    .gt3-rc-root .you-tag {
+      background: #08090b;
+      color: var(--orange);
+      font-family: var(--cond);
+      font-size: 7.5px;
+      font-weight: 800;
+      letter-spacing: 1.5px;
+      padding: 1px 5px;
+      line-height: 1.25;
+      margin-left: 2px;
+      clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 100%, 0 100%);
+    }
+    .gt3-rc-root .r-gap {
+      min-width: 56px;
+      text-align: right;
+      font-family: var(--cond);
+      font-weight: 700;
+      font-size: 12.5px;
+      color: var(--dim);
+      font-variant-numeric: tabular-nums;
+      flex: none;
+    }
+    .gt3-rc-root .r-gap.leader {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 1.6px;
+      color: var(--yellow);
+    }
+    .gt3-rc-root .row.is-me .r-pos,
+    .gt3-rc-root .row.is-me .r-name {
+      color: #060709;
+    }
+    .gt3-rc-root .row.is-me .r-name .cc {
+      color: #ff6a2b;
+      background: rgba(6, 7, 9, 0.85);
+    }
+    .gt3-rc-root .row.is-me .fl-mark { background: #08090b; box-shadow: none; }
+    .gt3-rc-root .row.is-me .r-num {
+      background: #08090b;
+      color: #fff;
+    }
+    .gt3-rc-root .row.is-me .r-gap {
+      color: #060709;
+      font-weight: 800;
+    }
+
+    .gt3-rc-root .tower-foot {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      height: 26px;
+      padding: 0 11px;
+      border-top: 1px solid var(--line);
+      background: rgba(2, 3, 5, 0.55);
+      font-family: var(--cond);
+      font-size: 9px;
+      font-weight: 600;
+      letter-spacing: 2px;
+      color: var(--faint);
+    }
+    .gt3-rc-root .tower-foot .series {
+      background: linear-gradient(135deg, var(--orange), var(--orange2));
+      color: #060709;
+      padding: 1px 7px;
+      font-weight: 800;
+      letter-spacing: 1.2px;
+      font-size: 8.5px;
+      clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 100%, 0 100%);
+    }
+
+    /* ---------- Top-Right: Timing Bar ---------- */
+    .gt3-rc-root .timing-wrap {
+      position: absolute;
+      top: 22px;
+      right: 22px;
+      width: 468px;
+      filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.55)) drop-shadow(4px 5px 0 rgba(0, 0, 0, 0.35));
+    }
+    .gt3-rc-root .live-strip {
+      display: flex;
+      align-items: center;
+      height: 22px;
+      padding: 0 11px;
+      background: linear-gradient(90deg, rgba(6, 7, 10, 0.96), rgba(14, 16, 22, 0.94));
+      border: 1px solid var(--line);
+      border-bottom: 0;
+      font-family: var(--cond);
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 2.2px;
+      color: var(--faint);
+    }
+    .gt3-rc-root .live-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--red);
+      box-shadow: 0 0 8px var(--red);
+      margin-right: 7px;
+      animation: gt3Pulse 1.5s ease-in-out infinite;
+    }
+    .gt3-rc-root .live-dot.online {
+      background: var(--green);
+      box-shadow: 0 0 8px var(--green);
+    }
+    @keyframes gt3Pulse {
+      50% { opacity: 0.25; }
+    }
+    .gt3-rc-root .live-strip .feed {
+      margin-left: 10px;
+      color: var(--dim);
+      letter-spacing: 1.5px;
+    }
+    .gt3-rc-root .live-strip .clock {
+      margin-left: auto;
+      font-variant-numeric: tabular-nums;
+      color: var(--white);
+      font-weight: 700;
+      font-size: 10px;
+      letter-spacing: 1.2px;
+    }
+    .gt3-rc-root .timing {
+      display: flex;
+      height: 86px;
+      background:
+        radial-gradient(100% 100% at 0% 0%, rgba(255, 77, 20, 0.08) 0%, transparent 50%),
+        linear-gradient(180deg, rgba(13, 15, 20, 0.94) 0%, rgba(6, 7, 10, 0.97) 100%);
+      border: 1px solid var(--line);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      backdrop-filter: blur(10px);
+    }
+    .gt3-rc-root .pos {
+      position: relative;
+      width: 146px;
+      padding: 9px 14px 6px;
+      border-top: 3px solid var(--orange);
+      background: linear-gradient(180deg, rgba(255, 77, 20, 0.09) 0%, transparent 65%);
+      flex: none;
+    }
+    .gt3-rc-root .t-lab {
+      font-family: var(--cond);
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 2.4px;
+      color: var(--faint);
+    }
+    .gt3-rc-root .pos-line {
+      display: flex;
+      align-items: baseline;
+      gap: 5px;
+      margin-top: 2px;
+    }
+    .gt3-rc-root .pos-num {
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 50px;
+      line-height: 0.85;
+      letter-spacing: -1px;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 3px 12px rgba(0, 0, 0, 0.65);
+    }
+    .gt3-rc-root .pos-of {
+      font-family: var(--cond);
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--faint);
+    }
+    .gt3-rc-root .delta {
+      position: absolute;
+      right: 12px;
+      top: 26px;
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 11px;
+      letter-spacing: 0.5px;
+      color: var(--faint);
+      font-variant-numeric: tabular-nums;
+    }
+    .gt3-rc-root .delta.up {
+      color: var(--green);
+      text-shadow: 0 0 8px var(--green-glow);
+    }
+    .gt3-rc-root .delta.dn { color: var(--orange2); }
+    .gt3-rc-root .delta.flash { animation: gt3DeltaFlash 0.8s ease-out; }
+    @keyframes gt3DeltaFlash {
+      0% { transform: scale(1.5); color: #fff; }
+      100% { transform: none; }
+    }
+    .gt3-rc-root .gap {
+      flex: 1;
+      min-width: 0;
+      padding: 9px 14px 6px;
+      border-left: 1px solid var(--line);
+      border-top: 3px solid transparent;
+      position: relative;
+    }
+    .gt3-rc-root .gap.ahead {
+      border-top-color: var(--green);
+      background: linear-gradient(180deg, rgba(0, 245, 104, 0.05) 0%, transparent 60%);
+    }
+    .gt3-rc-root .gap.behind {
+      border-top-color: var(--red);
+      background: linear-gradient(180deg, rgba(255, 51, 40, 0.05) 0%, transparent 60%);
+    }
+    .gt3-rc-root .gap .g-line {
+      display: flex;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 6px;
+      margin-top: 4px;
+    }
+    .gt3-rc-root .g-name {
+      font-family: var(--cond);
+      font-weight: 700;
+      font-size: 14px;
+      letter-spacing: 0.6px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .gt3-rc-root .g-num {
+      font-family: var(--cond);
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--dim);
+      background: rgba(255, 255, 255, 0.06);
+      padding: 0 4px;
+      letter-spacing: 0.5px;
+      flex: none;
+    }
+    .gt3-rc-root .g-time {
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 23px;
+      line-height: 1.05;
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+    .gt3-rc-root .g-time small {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--faint);
+      margin-left: 2px;
+    }
+    .gt3-rc-root .gap.ahead .g-time {
+      color: var(--green);
+      text-shadow: 0 0 10px rgba(0, 245, 104, 0.25);
+    }
+    .gt3-rc-root .gap.behind .g-time {
+      color: var(--orange2);
+      text-shadow: 0 0 10px rgba(255, 138, 61, 0.25);
+    }
+
+    .gt3-rc-root .fl-strip {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      height: 27px;
+      padding: 0 12px;
+      background:
+        linear-gradient(90deg, rgba(190, 106, 255, 0.14) 0%, rgba(4, 5, 6, 0.96) 45%);
+      border: 1px solid var(--line);
+      border-top: 0;
+      position: relative;
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+    }
+    .gt3-rc-root .fl-strip::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: var(--purple);
+      box-shadow: 0 0 8px var(--purple);
+    }
+    .gt3-rc-root .fl-tag {
+      font-family: var(--cond);
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 1.8px;
+      color: var(--purple);
+    }
+    .gt3-rc-root .fl-time {
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 14.5px;
+      font-variant-numeric: tabular-nums;
+      color: var(--white);
+    }
+    .gt3-rc-root .fl-driver {
+      font-family: var(--cond);
+      font-size: 10.5px;
+      font-weight: 600;
+      letter-spacing: 0.6px;
+      color: var(--dim);
+    }
+    .gt3-rc-root .fl-lap {
+      margin-left: auto;
+      font-family: var(--cond);
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 1.6px;
+      color: var(--faint);
+    }
+
+    /* ---------- Bottom-Left: Upgraded Nordschleife Radar Map ---------- */
+    .gt3-rc-root .map-panel {
+      position: absolute;
+      left: 22px;
+      bottom: 22px;
+      width: 266px;
+      height: 250px;
+      padding: 10px 12px 8px;
+      border-top: 2px solid rgba(255, 255, 255, 0.22);
+    }
+    .gt3-rc-root .map-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-family: var(--cond);
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 2px;
+      color: var(--faint);
+      border-bottom: 1px solid var(--line2);
+      padding-bottom: 4px;
+    }
+    .gt3-rc-root .map-head b {
+      color: var(--orange2);
+      font-weight: 800;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+    }
+    .gt3-rc-root .map-svg {
+      display: block;
+      width: 100%;
+      height: 192px;
+      margin-top: 2px;
+    }
+    .gt3-rc-root .gt3-map-casing {
+      fill: none;
+      stroke: rgba(255, 255, 255, 0.09);
+      stroke-width: 5.2;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+    }
+    .gt3-rc-root .gt3-map-path {
+      fill: none;
+      stroke: rgba(244, 246, 248, 0.78);
+      stroke-width: 1.85;
+      stroke-linejoin: round;
+      stroke-linecap: round;
+      filter: drop-shadow(0 0 4px rgba(255, 255, 255, 0.22));
+    }
+    .gt3-rc-root .map-tick {
+      fill: var(--white);
+      stroke: #050608;
+      stroke-width: 0.8;
+    }
+    .gt3-rc-root .map-dot {
+      stroke: #050608;
+      stroke-width: 1.4;
+    }
+    .gt3-rc-root .map-dot.ahead {
+      fill: var(--green);
+      filter: drop-shadow(0 0 4px var(--green));
+    }
+    .gt3-rc-root .map-dot.behind {
+      fill: var(--blue);
+      filter: drop-shadow(0 0 4px var(--blue));
+    }
+    .gt3-rc-root .map-dot.me {
+      fill: var(--orange);
+      stroke: #fff;
+      stroke-width: 1.3;
+      filter: drop-shadow(0 0 6px var(--orange));
+    }
+    .gt3-rc-root .map-pulse {
+      fill: none;
+      stroke: var(--orange);
+      stroke-width: 1.3;
+      opacity: 0.65;
+      transform-box: fill-box;
+      transform-origin: center;
+      animation: gt3MapPulse 1.8s ease-out infinite;
+    }
+    @keyframes gt3MapPulse {
+      0% { transform: scale(0.55); opacity: 0.8; }
+      75%, 100% { transform: scale(1.75); opacity: 0; }
+    }
+    .gt3-rc-root .map-legend {
+      display: flex;
+      gap: 12px;
+      margin-top: 2px;
+      font-family: var(--cond);
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 1.1px;
+      color: var(--dim);
+    }
+    .gt3-rc-root .map-legend i {
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      margin-right: 4px;
+      vertical-align: 0;
+    }
+
+    /* ---------- Bottom-Right: Draft + Cluster + Governor Telemetry ---------- */
+    .gt3-rc-root .cluster-stack {
+      position: absolute;
+      right: 22px;
+      bottom: 22px;
+      width: 436px;
+      filter: drop-shadow(0 12px 24px rgba(0, 0, 0, 0.55)) drop-shadow(4px 5px 0 rgba(0, 0, 0, 0.35));
+    }
+    .gt3-rc-root .draft {
+      position: relative;
+      overflow: hidden;
+      background:
+        linear-gradient(90deg, rgba(255, 77, 20, 0.07) 0%, transparent 60%),
+        linear-gradient(180deg, rgba(13, 15, 20, 0.94), rgba(6, 7, 10, 0.96));
+      border: 1px solid var(--line);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+      padding: 6px 12px 9px;
+      margin-bottom: 6px;
+      clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%, 0 10px);
+    }
+    .gt3-rc-root .draft-top {
+      display: flex;
+      align-items: baseline;
+      gap: 8px;
+      font-family: var(--cond);
+    }
+    .gt3-rc-root .d-lab {
+      font-size: 9px;
+      font-weight: 700;
+      letter-spacing: 2.2px;
+      color: var(--faint);
+    }
+    .gt3-rc-root .d-state {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: 1.6px;
+      color: var(--orange);
+      margin-left: auto;
+    }
+    .gt3-rc-root .d-gap {
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+      color: var(--dim);
+      font-variant-numeric: tabular-nums;
+    }
+    .gt3-rc-root .draft-bars {
+      display: flex;
+      gap: 3px;
+      margin-top: 5px;
+    }
+    .gt3-rc-root .draft-bars i {
+      flex: 1;
+      height: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      transform: skewX(-20deg);
+      transition: background 0.18s, box-shadow 0.18s;
+    }
+    .gt3-rc-root .draft-bars i.on {
+      background: linear-gradient(180deg, #ff7b47, var(--orange));
+      box-shadow: 0 0 6px var(--orange-glow);
+    }
+    .gt3-rc-root .draft.full .d-state {
+      color: var(--green);
+      text-shadow: 0 0 8px var(--green-glow);
+    }
+    .gt3-rc-root .draft.full .draft-bars i.on {
+      background: linear-gradient(180deg, #5cff9d, var(--green));
+      box-shadow: 0 0 8px var(--green-glow);
+    }
+
+    .gt3-rc-root .cluster {
+      position: relative;
+      background:
+        radial-gradient(90% 120% at 100% 0%, rgba(255, 77, 20, 0.08) 0%, transparent 55%),
+        repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.012) 0px, rgba(255, 255, 255, 0.012) 1px, transparent 1px, transparent 4px),
+        linear-gradient(180deg, rgba(13, 15, 20, 0.95), rgba(5, 6, 9, 0.98));
+      border: 1px solid var(--line);
+      border-top: 2px solid var(--orange);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12);
+      padding: 9px 14px 10px;
+      clip-path: polygon(0 0, 100% 0, 100% 100%, 15px 100%, 0 calc(100% - 15px));
+    }
+    .gt3-rc-root .shift {
+      display: flex;
+      gap: 4px;
+      height: 8px;
+      margin-bottom: 8px;
+      padding: 1px;
+      background: rgba(0, 0, 0, 0.45);
+      border: 1px solid rgba(255, 255, 255, 0.05);
+    }
+    .gt3-rc-root .shift i {
+      flex: 1;
+      background: rgba(255, 255, 255, 0.06);
+      transform: skewX(-20deg);
+      transition: background 0.05s, box-shadow 0.05s;
+    }
+    .gt3-rc-root .shift i.s-green {
+      background: var(--green);
+      box-shadow: 0 0 6px var(--green-glow);
+    }
+    .gt3-rc-root .shift i.s-warn {
+      background: var(--yellow);
+      box-shadow: 0 0 6px rgba(255, 214, 10, 0.5);
+    }
+    .gt3-rc-root .shift i.s-hot {
+      background: var(--red);
+      box-shadow: 0 0 8px rgba(255, 51, 40, 0.8);
+    }
+    .gt3-rc-root .cluster-row {
+      display: flex;
+      align-items: flex-end;
+      gap: 16px;
+    }
+    .gt3-rc-root .rpm-col { min-width: 82px; }
+    .gt3-rc-root .rpm-num {
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 33px;
+      line-height: 0.9;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.4px;
+      text-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
+    }
+    .gt3-rc-root .rpm-lab,
+    .gt3-rc-root .gear-lab,
+    .gt3-rc-root .speed-lab {
+      font-family: var(--cond);
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 2.3px;
+      color: var(--faint);
+      margin-top: 3px;
+    }
+    .gt3-rc-root .rpm-bar {
+      position: relative;
+      width: 7px;
+      height: 46px;
+      background: rgba(0, 0, 0, 0.6);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      align-self: center;
+      flex: none;
+    }
+    .gt3-rc-root .rpm-bar i {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background: linear-gradient(180deg, var(--red) 0%, var(--yellow) 45%, var(--orange) 100%);
+      box-shadow: 0 0 6px var(--orange-glow);
+    }
+    .gt3-rc-root .gear-col {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      margin-left: 4px;
+    }
+    .gt3-rc-root .gear {
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 42px;
+      line-height: 0.88;
+      background: linear-gradient(180deg, #ffffff 0%, #dce3e9 100%);
+      color: #060709;
+      min-width: 58px;
+      text-align: center;
+      padding: 3px 10px 1px;
+      clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+      box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+      transition: transform 0.12s ease, background 0.12s ease;
+    }
+    .gt3-rc-root .gear.shift-up {
+      background: linear-gradient(180deg, var(--orange2), var(--orange));
+      color: #060709;
+      transform: scale(1.06);
+    }
+    .gt3-rc-root .speed-col {
+      margin-left: auto;
+      text-align: right;
+    }
+    .gt3-rc-root .speed {
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 44px;
+      line-height: 0.88;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.6px;
+      text-shadow: 0 3px 12px rgba(0, 0, 0, 0.65);
+    }
+
+    /* Upgraded Governor Pilot Telemetry Sub-Panel */
+    .gt3-rc-root .pilot-strip {
+      margin-top: 6px;
+      background: linear-gradient(180deg, rgba(10, 12, 16, 0.95), rgba(5, 6, 9, 0.98));
+      border: 1px solid var(--line);
+      border-left: 3px solid var(--orange);
+      padding: 7px 12px 8px;
+      font-family: var(--cond);
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%);
+    }
+    .gt3-rc-root .ps-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 10.5px;
+      letter-spacing: 1.3px;
+    }
+    .gt3-rc-root .ps-zone {
+      font-weight: 800;
+      color: var(--orange);
+      text-shadow: 0 0 8px rgba(255, 77, 20, 0.3);
+    }
+    .gt3-rc-root .ps-sec {
+      color: var(--white);
+      font-weight: 700;
+      letter-spacing: 1px;
+    }
+    .gt3-rc-root .ps-sec span {
+      color: var(--faint);
+      font-weight: 600;
+      margin-left: 3px;
+    }
+    .gt3-rc-root .ps-metrics {
+      display: flex;
+      gap: 14px;
+      margin-top: 4px;
+      font-size: 9.5px;
+      font-weight: 600;
+      letter-spacing: 1.3px;
+      color: var(--faint);
+    }
+    .gt3-rc-root .ps-metrics b {
+      color: var(--white);
+      font-weight: 800;
+      margin-left: 3px;
+      font-variant-numeric: tabular-nums;
+    }
+    .gt3-rc-root .ps-pedals {
+      display: flex;
+      gap: 8px;
+      margin-top: 6px;
+    }
+    .gt3-rc-root .ps-bar {
+      flex: 1;
+      height: 4px;
+      background: rgba(0, 0, 0, 0.65);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      overflow: hidden;
+    }
+    .gt3-rc-root .ps-bar i {
+      display: block;
+      height: 100%;
+      transition: width 0.08s linear;
+    }
+    .gt3-rc-root .ps-bar.thr i {
+      background: linear-gradient(90deg, #18c95b, var(--green));
+      box-shadow: 0 0 6px var(--green-glow);
+    }
+    .gt3-rc-root .ps-bar.brk i {
+      background: linear-gradient(90deg, #d92018, var(--red));
+      box-shadow: 0 0 6px rgba(255, 51, 40, 0.5);
+    }
+    .gt3-rc-root .ps-bar.str i {
+      background: linear-gradient(90deg, #2176ff, var(--blue));
+    }
+
+    /* ---------- Bottom-Center: Race Control Ticker ---------- */
+    .gt3-rc-root .ticker {
+      position: absolute;
+      left: 50%;
+      bottom: 22px;
+      transform: translateX(-50%);
+      width: min(590px, 34vw);
+      height: 34px;
+      display: flex;
+      align-items: stretch;
+      background: linear-gradient(180deg, rgba(12, 14, 19, 0.95), rgba(6, 7, 10, 0.98));
+      border: 1px solid var(--line);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.1), 0 10px 24px rgba(0, 0, 0, 0.55);
+      clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%);
+      overflow: hidden;
+    }
+    .gt3-rc-root .ticker .tag {
+      display: flex;
+      align-items: center;
+      padding: 0 12px 0 14px;
+      background: linear-gradient(135deg, var(--orange) 0%, var(--orange2) 100%);
+      color: #060709;
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 9px;
+      letter-spacing: 1.8px;
+      white-space: nowrap;
+      clip-path: polygon(0 0, 100% 0, calc(100% - 7px) 100%, 0 100%);
+    }
+    .gt3-rc-root .ticker .msg {
+      flex: 1;
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      overflow: hidden;
+      font-family: var(--cond);
+      font-size: 12.5px;
+      font-weight: 600;
+      letter-spacing: 0.75px;
+      color: var(--white);
+    }
+    .gt3-rc-root .ticker .msg span {
+      display: block;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .gt3-rc-root .ticker .lap {
+      display: flex;
+      align-items: center;
+      padding: 0 12px;
+      border-left: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.02);
+      font-family: var(--cond);
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: var(--orange2);
+      white-space: nowrap;
+    }
+
+    /* ---------- Compact Interactive Control Dock ---------- */
+    .gt3-rc-root .controls {
+      position: absolute;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 60;
+      display: flex;
+      align-items: center;
+      gap: 4px;
+      padding: 4px 8px;
+      background: rgba(6, 7, 10, 0.90);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+      backdrop-filter: blur(8px);
+      clip-path: polygon(0 0, 100% 0, calc(100% - 6px) 100%, 6px 100%);
+      font-family: var(--cond);
+    }
+    .gt3-rc-root .controls .lbl {
+      font-size: 9px;
+      font-weight: 800;
+      letter-spacing: 1.8px;
+      color: var(--orange);
+      padding: 0 6px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .gt3-rc-root .controls button {
+      font-family: var(--cond);
+      font-weight: 700;
+      font-size: 10px;
+      letter-spacing: 0.9px;
+      background: #14171d;
+      border: 1px solid #2b313a;
+      color: #e2e8f0;
+      padding: 2px 7px;
+      cursor: pointer;
+      text-transform: uppercase;
+      line-height: 1.35;
+      transition: all 0.12s ease;
+    }
+    .gt3-rc-root .controls button:hover,
+    .gt3-rc-root .controls button.active {
+      background: var(--orange);
+      border-color: var(--orange);
+      color: #060709;
+      box-shadow: 0 0 8px var(--orange-glow);
+    }
+    .gt3-rc-root .controls .sep {
+      width: 1px;
+      height: 15px;
+      background: rgba(255, 255, 255, 0.14);
+      margin: 0 2px;
+      flex: none;
+    }
+
+    /* ---------- Broadcast Wipes (Enhanced Carbon + Laser Edge) ---------- */
+    .gt3-rc-root .wipe {
+      position: absolute;
+      inset: 0;
+      z-index: 40;
+      overflow: hidden;
+      pointer-events: none;
+      display: none;
+    }
+    .gt3-rc-root .wipe.run { display: block; }
+    .gt3-rc-root .wipe-band {
+      position: absolute;
+      left: -4vw;
+      width: 108vw;
+      display: flex;
+      align-items: center;
+      background:
+        repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.018) 0px, rgba(255, 255, 255, 0.018) 1px, transparent 1px, transparent 5px),
+        linear-gradient(90deg, rgba(8, 9, 12, 0.98) 0%, rgba(15, 17, 23, 0.96) 50%, rgba(8, 9, 12, 0.98) 100%);
+      border-top: 2px solid var(--orange);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.22);
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.75);
+      transform: translateX(-125%) skewX(-9deg);
+      animation: gt3WipeSweep 2.7s cubic-bezier(0.22, 0.82, 0.25, 1) both;
+    }
+    @keyframes gt3WipeSweep {
+      0% { transform: translateX(-125%) skewX(-9deg); }
+      16% { transform: translateX(0) skewX(-9deg); }
+      70% { transform: translateX(0) skewX(-9deg); }
+      100% { transform: translateX(125%) skewX(-9deg); }
+    }
+    .gt3-rc-root .wipe-inner {
+      transform: skewX(9deg);
+      width: 100%;
+      max-width: 1060px;
+      margin: 0 auto;
+      padding: 0 24px;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+    }
+    .gt3-rc-root .wb-tag {
+      background: linear-gradient(135deg, var(--orange), var(--orange2));
+      color: #060709;
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 11px;
+      letter-spacing: 2.2px;
+      padding: 9px 16px;
+      clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%);
+      white-space: nowrap;
+      box-shadow: 0 0 14px var(--orange-glow);
+    }
+    .gt3-rc-root .wb-change {
+      display: flex;
+      align-items: baseline;
+      gap: 12px;
+      font-family: var(--cond);
+      font-weight: 800;
+      line-height: 0.8;
+    }
+    .gt3-rc-root .wb-old { font-size: 42px; color: var(--faint); }
+    .gt3-rc-root .wb-arrow { font-size: 26px; color: var(--orange); line-height: 1; }
+    .gt3-rc-root .wb-new {
+      font-size: 66px;
+      line-height: 0.8;
+      font-variant-numeric: tabular-nums;
+      text-shadow: 0 4px 16px rgba(0, 0, 0, 0.7);
+    }
+    .gt3-rc-root .wb-copy {
+      display: flex;
+      flex-direction: column;
+      line-height: 1;
+      min-width: 0;
+    }
+    .gt3-rc-root .wb-verdict {
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 24px;
+      letter-spacing: 1.4px;
+    }
+    .gt3-rc-root .wb-verdict.gain {
+      color: var(--green);
+      text-shadow: 0 0 12px var(--green-glow);
+    }
+    .gt3-rc-root .wb-verdict.loss { color: var(--red); }
+    .gt3-rc-root .wb-sub {
+      font-family: var(--cond);
+      font-size: 9.5px;
+      font-weight: 700;
+      letter-spacing: 2.2px;
+      color: var(--dim);
+      margin-top: 5px;
+      white-space: nowrap;
+    }
+    .gt3-rc-root .wb-tail {
+      margin-left: auto;
+      display: flex;
+      gap: 4px;
+      height: 52px;
+      flex: none;
+    }
+    .gt3-rc-root .wb-tail i {
+      width: 7px;
+      background: var(--orange);
+      transform: skewX(-20deg);
+      opacity: 0.9;
+    }
+    .gt3-rc-root .pos-band { top: 31%; height: 110px; }
+    .gt3-rc-root .fl-band {
+      top: 63%;
+      height: 84px;
+      border-top-color: var(--purple);
+    }
+    .gt3-rc-root .fl-band .wb-tag {
+      background: var(--purple);
+      color: #fff;
+      box-shadow: 0 0 14px var(--purple-glow);
+    }
+    .gt3-rc-root .fl-band .fl-big {
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 40px;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+    .gt3-rc-root .fl-band .wb-tail i { background: var(--purple); }
+    .gt3-rc-root .final-band {
+      top: 40%;
+      height: 136px;
+      background: repeating-linear-gradient(112deg, #0a0b0d 0 120px, #12141a 120px 240px);
+    }
+    .gt3-rc-root .final-main {
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 58px;
+      line-height: 0.82;
+      letter-spacing: 2.5px;
+    }
+    .gt3-rc-root .flag-band {
+      top: 37%;
+      height: 92px;
+      --fc: var(--yellow);
+      border-top-color: var(--fc);
+    }
+    .gt3-rc-root .flag-band.green { --fc: var(--green); }
+    .gt3-rc-root .flag-band.red { --fc: var(--red); }
+    .gt3-rc-root .flag-band .wb-tag {
+      background: var(--fc);
+      color: #060709;
+      box-shadow: none;
+    }
+    .gt3-rc-root .flag-band .wb-tail i { background: var(--fc); }
+    .gt3-rc-root .flag-main {
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 36px;
+      line-height: 0.9;
+      letter-spacing: 1.5px;
+    }
+
+    /* ---------- Finish Card ---------- */
+    .gt3-rc-root .finish {
+      position: absolute;
+      inset: 0;
+      z-index: 50;
+      display: none;
+      place-items: center;
+      background: rgba(3, 4, 6, 0.65);
+      backdrop-filter: blur(6px);
+    }
+    .gt3-rc-root .finish.show { display: grid; }
+    .gt3-rc-root .finish-card {
+      width: min(560px, 82vw);
+      background: linear-gradient(180deg, #101218 0%, #07080b 100%);
+      border: 1px solid rgba(255, 255, 255, 0.24);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.8);
+      clip-path: polygon(0 0, 100% 0, 100% calc(100% - 18px), calc(100% - 18px) 100%, 0 100%);
+      cursor: pointer;
+    }
+    .gt3-rc-root .fc-check {
+      height: 18px;
+      background: repeating-conic-gradient(#f4f6f8 0% 25%, #08090b 0% 50%) 0 / 14px 14px;
+      border-bottom: 2px solid var(--orange);
+    }
+    .gt3-rc-root .fc-body {
+      padding: 20px 26px 16px;
+      display: flex;
+      gap: 24px;
+      align-items: flex-end;
+    }
+    .gt3-rc-root .fc-pos {
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 98px;
+      line-height: 0.78;
+      letter-spacing: -2px;
+      font-variant-numeric: tabular-nums;
+      color: var(--orange);
+    }
+    .gt3-rc-root .fc-pos small {
+      font-size: 22px;
+      color: var(--faint);
+      font-weight: 700;
+      letter-spacing: 0;
+    }
+    .gt3-rc-root .fc-title {
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 34px;
+      letter-spacing: 4px;
+      line-height: 1;
+    }
+    .gt3-rc-root .fc-sub {
+      font-family: var(--cond);
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 2.2px;
+      color: var(--faint);
+      margin-top: 7px;
+    }
+    .gt3-rc-root .fc-driver {
+      font-family: var(--cond);
+      font-size: 12px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: var(--white);
+      margin-top: 5px;
+    }
+    .gt3-rc-root .fc-row {
+      display: flex;
+      gap: 36px;
+      border-top: 1px solid var(--line);
+      margin: 16px 26px 20px;
+      padding-top: 12px;
+    }
+    .gt3-rc-root .fc-row div {
+      font-family: var(--cond);
+      font-size: 8.5px;
+      font-weight: 700;
+      letter-spacing: 1.8px;
+      color: var(--faint);
+    }
+    .gt3-rc-root .fc-row b {
+      display: block;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--white);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* ---------- Broadcast Open Intro ---------- */
+    .gt3-rc-root .intro {
+      position: absolute;
+      inset: 0;
+      z-index: 80;
+      display: none;
+      overflow: hidden;
+    }
+    .gt3-rc-root .intro.play { display: block; }
+    .gt3-rc-root .intro-black {
+      position: absolute;
+      inset: 0;
+      background: radial-gradient(circle at 30% 50%, #0d1017 0%, #040507 100%);
+      animation: gt3IntroBlack 3.3s ease both;
+    }
+    @keyframes gt3IntroBlack {
+      0%, 56% { opacity: 1; }
+      84%, 100% { opacity: 0; }
+    }
+    .gt3-rc-root .intro-title {
+      position: absolute;
+      left: 7vw;
+      top: 50%;
+      z-index: 2;
+      animation: gt3IntroTitle 3.3s ease both;
+    }
+    @keyframes gt3IntroTitle {
+      0% { opacity: 0; transform: translate(-22px, -50%); }
+      13%, 50% { opacity: 1; transform: translate(0, -50%); }
+      62%, 100% { opacity: 0; transform: translate(0, -56%); }
+    }
+    .gt3-rc-root .it-kicker {
+      font-family: var(--cond);
+      font-size: 12px;
+      font-weight: 800;
+      letter-spacing: 4.5px;
+      color: var(--orange);
+      margin-bottom: 9px;
+    }
+    .gt3-rc-root .it-main {
+      font-family: var(--cond);
+      font-weight: 800;
+      font-size: 8.2vw;
+      line-height: 0.82;
+      letter-spacing: 2px;
+      text-shadow: 0 6px 24px rgba(0, 0, 0, 0.6);
+    }
+    .gt3-rc-root .it-sub {
+      font-family: var(--cond);
+      font-size: 13px;
+      font-weight: 700;
+      letter-spacing: 3px;
+      color: var(--dim);
+      margin-top: 12px;
+    }
+    .gt3-rc-root .it-rule {
+      width: 136px;
+      height: 4px;
+      background: linear-gradient(90deg, var(--orange), var(--orange2));
+      box-shadow: 0 0 12px var(--orange-glow);
+      margin-top: 16px;
+    }
+    .gt3-rc-root .intro-panel {
+      position: absolute;
+      top: -20%;
+      bottom: -20%;
+      width: 95vw;
+      left: 0;
+      z-index: 3;
+      transform: translateX(-140%) skewX(-18deg);
+      animation: gt3IpSweep 3.3s cubic-bezier(0.25, 0.8, 0.3, 1) both;
+    }
+    .gt3-rc-root .ip-white { background: #eef1f3; }
+    .gt3-rc-root .ip-orange { background: var(--orange); animation-delay: 0.17s; }
+    @keyframes gt3IpSweep {
+      0%, 49% { transform: translateX(-140%) skewX(-18deg); }
+      76% { transform: translateX(8%) skewX(-18deg); }
+      100% { transform: translateX(132%) skewX(-18deg); }
+    }
+  </style>
+
+  <!-- ============ MAIN BROADCAST HUD ============ -->
+  <div class="hud" ng-class="{live: ui.live}" ng-style="{transform: 'scale(' + ui.scale + ')'}">
+
+    <!-- TOP LEFT: POSITION TOWER -->
+    <section class="panel tower-panel rc-interactive">
+      <div class="tower-head">
+        <div class="flag-icon" ng-class="hud.flag"><span class="flag-lamp"></span></div>
+        <div class="lap-box">
+          <span class="lap-lab">LAP</span>
+          <div class="lap-line">
+            <span class="lap-num" ng-class="{roll: ui.lapRoll}">{{hud.lap !== null ? hud.lap : '—'}}</span>
+            <span class="lap-tot" ng-if="hud.totalLaps">/ {{hud.totalLaps}}</span>
+          </div>
+        </div>
+        <div class="session">
+          <span class="s-name">{{hud.sessionName}}</span>
+          <span class="s-sub">{{hud.sessionSub}}</span>
+        </div>
+      </div>
+      <div class="lap-progress"><i ng-style="{width: hud.lapPct + '%'}"></i></div>
+
+      <div class="tower-body">
+        <div class="tower-empty" ng-if="!hud.tower.length">
+          {{connected ? 'NO COMPETING VEHICLES ENROLLED' : 'WAITING FOR TELEMETRY CONNECTION'}}
+        </div>
+        <div class="row"
+             ng-repeat="car in hud.tower track by car.id"
+             ng-click="selectCar(car.id)"
+             ng-class="{alt: ($index % 2 === 1), leader: ($index === 0), 'is-me': car.me}">
+          <div class="r-pos">{{car.pos}}</div>
+          <div class="r-num">{{car.no}}</div>
+          <div class="r-name">
+            <span>{{car.name}}</span>
+            <span class="cc">{{car.cc}}</span>
+            <span class="you-tag" ng-if="car.me">FOCUS</span>
+            <span class="fl-mark" ng-if="car.fl"></span>
+          </div>
+          <div class="r-gap" ng-class="{leader: $index === 0}">{{car.gap}}</div>
+        </div>
+      </div>
+
+      <div class="tower-foot">
+        <span>{{hud.moreCars > 0 ? (hud.moreCars + ' MORE CARS') : (connected ? 'LIVE TELEMETRY' : (ui.simMode ? 'SIMULATION FEED' : 'OFFLINE'))}}</span>
+        <span class="series">GT3 PRO</span>
+      </div>
+    </section>
+
+    <!-- TOP RIGHT: TIMING & SPLITS -->
+    <section class="timing-wrap">
+      <div class="live-strip">
+        <span class="live-dot" ng-class="{online: connected || ui.simMode}"></span>
+        {{connected ? 'LIVE TIMING' : (ui.simMode ? 'SIMULATED TIMING' : 'STANDBY')}}
+        <span class="feed">WORLD FEED · RACE 01</span>
+        <span class="clock">{{hud.clockStr}}</span>
+      </div>
+      <div class="timing">
+        <div class="pos">
+          <span class="t-lab">POSITION</span>
+          <div class="pos-line">
+            <span class="pos-num">{{hud.pos !== null ? hud.pos : '—'}}</span>
+            <span class="pos-of" ng-if="hud.totalCars">/ {{hud.totalCars}}</span>
+          </div>
+          <span class="delta" ng-class="hud.posDeltaCls">{{hud.posDeltaText}}</span>
+        </div>
+        <div class="gap ahead">
+          <span class="t-lab">AHEAD</span>
+          <div class="g-line">
+            <span class="g-name">{{hud.ahead.name}}</span>
+            <span class="g-num" ng-if="hud.ahead.no">{{hud.ahead.no}}</span>
+          </div>
+          <div class="g-time">
+            <span>{{hud.ahead.gap}}</span><small ng-if="hud.ahead.gap !== '—'">s</small>
+          </div>
+        </div>
+        <div class="gap behind">
+          <span class="t-lab">BEHIND</span>
+          <div class="g-line">
+            <span class="g-name">{{hud.behind.name}}</span>
+            <span class="g-num" ng-if="hud.behind.no">{{hud.behind.no}}</span>
+          </div>
+          <div class="g-time">
+            <span>{{hud.behind.gap}}</span><small ng-if="hud.behind.gap !== '—'">s</small>
+          </div>
+        </div>
+      </div>
+      <div class="fl-strip" ng-class="{hot: ui.flHot}">
+        <span class="fl-tag">FASTEST LAP</span>
+        <span class="fl-time">{{hud.fl.time}}</span>
+        <span class="fl-driver">{{hud.fl.driver}}</span>
+        <span class="fl-lap">{{hud.fl.lap}}</span>
+      </div>
+    </section>
+
+    <!-- BOTTOM LEFT: REAL NORDSCHLEIFE TRACK MAP -->
+    <section class="panel map-panel">
+      <div class="map-head">
+        <span>NORDSCHLEIFE GP</span>
+        <b>{{hud.lapPct}}%</b>
+      </div>
+      <svg class="map-svg" viewBox="0 0 200 200" aria-hidden="true">
+        <path class="gt3-map-casing" d="M 75.7 170.3 L 73.5 171.1 L 71.5 170.9 L 69.6 169.3 L 68.1 167.4 L 66.4 166.0 L 65.0 167.9 L 63.8 169.9 L 61.9 171.4 L 59.7 172.4 L 57.4 172.2 L 55.2 171.1 L 53.0 170.1 L 50.7 169.7 L 48.3 169.6 L 46.0 169.9 L 44.4 168.2 L 43.1 166.2 L 41.5 164.5 L 40.0 162.9 L 37.6 162.5 L 35.5 161.6 L 35.0 159.3 L 33.3 157.6 L 31.3 156.2 L 29.4 154.8 L 27.5 153.3 L 25.7 151.8 L 24.2 149.9 L 22.7 148.0 L 21.2 146.1 L 19.8 144.2 L 19.4 141.8 L 19.5 139.5 L 20.6 137.3 L 21.3 135.1 L 21.8 132.7 L 22.1 130.3 L 22.0 127.9 L 21.8 125.5 L 21.5 123.1 L 20.8 120.8 L 19.9 118.6 L 18.9 116.4 L 18.1 114.2 L 17.2 111.9 L 16.4 109.6 L 15.0 107.6 L 13.2 106.1 L 11.1 105.0 L 8.9 103.9 L 8.0 101.9 L 9.7 100.4 L 11.9 99.5 L 14.2 98.7 L 16.4 97.6 L 18.2 96.1 L 20.2 94.8 L 21.9 93.1 L 23.6 91.5 L 25.5 89.9 L 27.3 88.4 L 28.7 86.5 L 29.8 84.3 L 30.7 82.1 L 30.8 79.7 L 31.3 77.4 L 33.2 76.0 L 33.1 73.8 L 33.4 71.8 L 35.3 70.2 L 37.3 68.8 L 39.0 67.2 L 40.6 65.5 L 42.4 63.9 L 44.2 62.2 L 45.7 60.3 L 47.0 58.3 L 46.9 55.9 L 46.4 53.6 L 45.2 51.7 L 42.8 51.5 L 40.7 50.2 L 38.9 48.7 L 39.3 46.7 L 41.5 45.6 L 43.6 44.4 L 45.3 42.7 L 45.8 40.4 L 47.1 38.4 L 48.9 36.8 L 51.2 36.6 L 53.4 37.6 L 55.3 39.0 L 57.3 40.5 L 58.4 42.5 L 60.2 41.3 L 62.5 40.7 L 64.8 40.6 L 67.3 40.5 L 69.6 40.8 L 72.0 41.5 L 73.9 40.5 L 74.8 38.3 L 74.9 35.9 L 76.9 34.7 L 79.2 33.9 L 81.5 33.2 L 83.8 32.7 L 86.2 32.2 L 88.6 31.8 L 90.8 31.1 L 92.8 29.7 L 94.8 28.3 L 97.0 27.6 L 98.3 29.5 L 98.4 31.8 L 98.1 34.2 L 98.1 36.6 L 98.2 39.0 L 98.7 41.4 L 99.7 43.5 L 101.3 45.3 L 103.3 46.8 L 105.4 47.8 L 107.7 48.8 L 109.9 49.6 L 112.3 49.6 L 114.7 49.6 L 117.1 49.9 L 119.5 50.2 L 121.8 50.6 L 124.2 51.1 L 126.4 51.9 L 128.6 52.8 L 130.5 54.3 L 132.4 55.8 L 134.5 56.9 L 136.8 57.7 L 139.1 57.4 L 141.3 56.3 L 143.3 55.1 L 145.3 53.7 L 147.1 52.1 L 149.4 51.3 L 151.7 51.0 L 154.1 50.7 L 156.5 50.2 L 157.7 51.9 L 156.3 53.7 L 154.4 55.1 L 152.5 56.6 L 150.5 58.0 L 149.8 59.8 L 151.6 59.0 L 153.1 57.3 L 155.3 56.2 L 157.6 55.5 L 159.9 54.9 L 162.3 54.6 L 164.3 53.4 L 166.2 51.9 L 167.5 49.9 L 167.5 47.6 L 168.3 45.4 L 169.7 43.5 L 171.9 43.2 L 174.1 44.3 L 176.4 44.9 L 178.7 45.7 L 180.3 47.4 L 182.0 49.1 L 184.3 49.6 L 186.1 51.0 L 187.7 53.0 L 188.4 55.1 L 187.5 57.3 L 186.6 59.6 L 186.9 61.8 L 188.8 63.2 L 191.1 63.8 L 191.8 66.0 L 192.0 68.4 L 191.4 70.6 L 189.1 71.0 L 186.7 70.8 L 184.3 70.5 L 182.8 72.1 L 181.6 74.1 L 180.1 76.0 L 179.1 78.2 L 178.9 80.5 L 179.0 82.9 L 178.9 85.3 L 178.6 87.6 L 176.8 89.3 L 174.4 89.9 L 172.4 91.0 L 170.7 92.7 L 169.1 94.5 L 168.1 96.7 L 166.8 98.7 L 165.0 100.3 L 162.9 101.4 L 160.9 102.7 L 158.5 103.2 L 156.2 103.8 L 153.9 104.6 L 151.6 105.3 L 149.2 105.3 L 147.2 104.1 L 145.3 102.6 L 143.1 103.0 L 141.0 104.3 L 139.1 105.7 L 139.6 107.8 L 141.4 109.4 L 143.5 110.4 L 145.9 111.3 L 147.9 112.3 L 149.1 114.4 L 149.6 116.8 L 149.2 119.1 L 147.6 120.8 L 145.4 122.0 L 143.3 123.1 L 141.2 124.2 L 139.1 125.4 L 137.0 126.6 L 134.9 127.8 L 132.9 128.9 L 130.8 130.1 L 128.7 131.3 L 126.4 132.6 L 124.2 133.8 L 122.3 134.9 L 120.2 136.1 L 118.2 137.3 L 116.1 138.5 L 114.0 139.7 L 111.9 141.0 L 109.9 142.2 L 107.8 143.4 L 105.7 144.6 L 103.6 145.9 L 101.6 147.1 L 99.5 148.3 L 97.4 149.5 L 95.3 150.8 L 93.3 152.0 L 91.3 153.3 L 89.5 154.9 L 87.9 156.7 L 86.4 158.6 L 84.8 160.4 L 83.3 162.2 L 82.1 164.3 L 80.6 166.2 L 78.8 167.8 L 77.6 169.8 Z"/>
+        <path class="gt3-map-path" d="M 75.7 170.3 L 73.5 171.1 L 71.5 170.9 L 69.6 169.3 L 68.1 167.4 L 66.4 166.0 L 65.0 167.9 L 63.8 169.9 L 61.9 171.4 L 59.7 172.4 L 57.4 172.2 L 55.2 171.1 L 53.0 170.1 L 50.7 169.7 L 48.3 169.6 L 46.0 169.9 L 44.4 168.2 L 43.1 166.2 L 41.5 164.5 L 40.0 162.9 L 37.6 162.5 L 35.5 161.6 L 35.0 159.3 L 33.3 157.6 L 31.3 156.2 L 29.4 154.8 L 27.5 153.3 L 25.7 151.8 L 24.2 149.9 L 22.7 148.0 L 21.2 146.1 L 19.8 144.2 L 19.4 141.8 L 19.5 139.5 L 20.6 137.3 L 21.3 135.1 L 21.8 132.7 L 22.1 130.3 L 22.0 127.9 L 21.8 125.5 L 21.5 123.1 L 20.8 120.8 L 19.9 118.6 L 18.9 116.4 L 18.1 114.2 L 17.2 111.9 L 16.4 109.6 L 15.0 107.6 L 13.2 106.1 L 11.1 105.0 L 8.9 103.9 L 8.0 101.9 L 9.7 100.4 L 11.9 99.5 L 14.2 98.7 L 16.4 97.6 L 18.2 96.1 L 20.2 94.8 L 21.9 93.1 L 23.6 91.5 L 25.5 89.9 L 27.3 88.4 L 28.7 86.5 L 29.8 84.3 L 30.7 82.1 L 30.8 79.7 L 31.3 77.4 L 33.2 76.0 L 33.1 73.8 L 33.4 71.8 L 35.3 70.2 L 37.3 68.8 L 39.0 67.2 L 40.6 65.5 L 42.4 63.9 L 44.2 62.2 L 45.7 60.3 L 47.0 58.3 L 46.9 55.9 L 46.4 53.6 L 45.2 51.7 L 42.8 51.5 L 40.7 50.2 L 38.9 48.7 L 39.3 46.7 L 41.5 45.6 L 43.6 44.4 L 45.3 42.7 L 45.8 40.4 L 47.1 38.4 L 48.9 36.8 L 51.2 36.6 L 53.4 37.6 L 55.3 39.0 L 57.3 40.5 L 58.4 42.5 L 60.2 41.3 L 62.5 40.7 L 64.8 40.6 L 67.3 40.5 L 69.6 40.8 L 72.0 41.5 L 73.9 40.5 L 74.8 38.3 L 74.9 35.9 L 76.9 34.7 L 79.2 33.9 L 81.5 33.2 L 83.8 32.7 L 86.2 32.2 L 88.6 31.8 L 90.8 31.1 L 92.8 29.7 L 94.8 28.3 L 97.0 27.6 L 98.3 29.5 L 98.4 31.8 L 98.1 34.2 L 98.1 36.6 L 98.2 39.0 L 98.7 41.4 L 99.7 43.5 L 101.3 45.3 L 103.3 46.8 L 105.4 47.8 L 107.7 48.8 L 109.9 49.6 L 112.3 49.6 L 114.7 49.6 L 117.1 49.9 L 119.5 50.2 L 121.8 50.6 L 124.2 51.1 L 126.4 51.9 L 128.6 52.8 L 130.5 54.3 L 132.4 55.8 L 134.5 56.9 L 136.8 57.7 L 139.1 57.4 L 141.3 56.3 L 143.3 55.1 L 145.3 53.7 L 147.1 52.1 L 149.4 51.3 L 151.7 51.0 L 154.1 50.7 L 156.5 50.2 L 157.7 51.9 L 156.3 53.7 L 154.4 55.1 L 152.5 56.6 L 150.5 58.0 L 149.8 59.8 L 151.6 59.0 L 153.1 57.3 L 155.3 56.2 L 157.6 55.5 L 159.9 54.9 L 162.3 54.6 L 164.3 53.4 L 166.2 51.9 L 167.5 49.9 L 167.5 47.6 L 168.3 45.4 L 169.7 43.5 L 171.9 43.2 L 174.1 44.3 L 176.4 44.9 L 178.7 45.7 L 180.3 47.4 L 182.0 49.1 L 184.3 49.6 L 186.1 51.0 L 187.7 53.0 L 188.4 55.1 L 187.5 57.3 L 186.6 59.6 L 186.9 61.8 L 188.8 63.2 L 191.1 63.8 L 191.8 66.0 L 192.0 68.4 L 191.4 70.6 L 189.1 71.0 L 186.7 70.8 L 184.3 70.5 L 182.8 72.1 L 181.6 74.1 L 180.1 76.0 L 179.1 78.2 L 178.9 80.5 L 179.0 82.9 L 178.9 85.3 L 178.6 87.6 L 176.8 89.3 L 174.4 89.9 L 172.4 91.0 L 170.7 92.7 L 169.1 94.5 L 168.1 96.7 L 166.8 98.7 L 165.0 100.3 L 162.9 101.4 L 160.9 102.7 L 158.5 103.2 L 156.2 103.8 L 153.9 104.6 L 151.6 105.3 L 149.2 105.3 L 147.2 104.1 L 145.3 102.6 L 143.1 103.0 L 141.0 104.3 L 139.1 105.7 L 139.6 107.8 L 141.4 109.4 L 143.5 110.4 L 145.9 111.3 L 147.9 112.3 L 149.1 114.4 L 149.6 116.8 L 149.2 119.1 L 147.6 120.8 L 145.4 122.0 L 143.3 123.1 L 141.2 124.2 L 139.1 125.4 L 137.0 126.6 L 134.9 127.8 L 132.9 128.9 L 130.8 130.1 L 128.7 131.3 L 126.4 132.6 L 124.2 133.8 L 122.3 134.9 L 120.2 136.1 L 118.2 137.3 L 116.1 138.5 L 114.0 139.7 L 111.9 141.0 L 109.9 142.2 L 107.8 143.4 L 105.7 144.6 L 103.6 145.9 L 101.6 147.1 L 99.5 148.3 L 97.4 149.5 L 95.3 150.8 L 93.3 152.0 L 91.3 153.3 L 89.5 154.9 L 87.9 156.7 L 86.4 158.6 L 84.8 160.4 L 83.3 162.2 L 82.1 164.3 L 80.6 166.2 L 78.8 167.8 L 77.6 169.8 Z"/>
+        <circle class="map-tick" ng-repeat="tk in mapTicks" ng-attr-cx="{{tk.cx}}" ng-attr-cy="{{tk.cy}}" ng-attr-r="{{tk.r}}"/>
+        <circle class="map-dot ahead" ng-if="mapDots.ahead.visible" r="3.5" ng-attr-cx="{{mapDots.ahead.cx}}" ng-attr-cy="{{mapDots.ahead.cy}}"/>
+        <circle class="map-dot behind" ng-if="mapDots.behind.visible" r="3.5" ng-attr-cx="{{mapDots.behind.cx}}" ng-attr-cy="{{mapDots.behind.cy}}"/>
+        <circle class="map-pulse" ng-if="mapDots.me.visible" r="8.5" ng-attr-cx="{{mapDots.me.cx}}" ng-attr-cy="{{mapDots.me.cy}}"/>
+        <circle class="map-dot me" ng-if="mapDots.me.visible" r="4.8" ng-attr-cx="{{mapDots.me.cx}}" ng-attr-cy="{{mapDots.me.cy}}"/>
+      </svg>
+      <div class="map-legend">
+        <span><i style="background:var(--orange)"></i>FOCUS</span>
+        <span><i style="background:var(--green)"></i>AHEAD</span>
+        <span><i style="background:var(--blue)"></i>BEHIND</span>
+      </div>
+    </section>
+
+    <!-- BOTTOM RIGHT: DRAFT + CLUSTER + PILOT GOVERNOR TELEMETRY -->
+    <div class="cluster-stack">
+      <div class="draft" ng-class="{full: hud.draft.full}">
+        <div class="draft-top">
+          <span class="d-lab">AERO WAKE</span>
+          <span class="d-state">{{hud.draft.state}}</span>
+          <span class="d-gap">{{hud.draft.gap}}</span>
+        </div>
+        <div class="draft-bars">
+          <i ng-repeat="n in [0,1,2,3,4,5,6,7,8,9,10,11,12,13]" ng-class="{on: n < hud.draft.bars}"></i>
+        </div>
+      </div>
+
+      <div class="cluster">
+        <div class="shift">
+          <i ng-repeat="st in hud.cluster.shiftLights track by $index"
+             ng-class="{'s-green': st === 1, 's-warn': st === 2, 's-hot': st === 3}"></i>
+        </div>
+        <div class="cluster-row">
+          <div class="rpm-col">
+            <div class="rpm-num">{{hud.cluster.rpm}}</div>
+            <div class="rpm-lab">RPM</div>
+          </div>
+          <div class="rpm-bar"><i ng-style="{height: hud.cluster.rpmPct + '%'}"></i></div>
+          <div class="gear-col">
+            <div class="gear" ng-class="{'shift-up': ui.gearShift}">{{hud.cluster.gear}}</div>
+            <div class="gear-lab">GEAR</div>
+          </div>
+          <div class="speed-col">
+            <div class="speed">{{hud.cluster.speedKmh}}</div>
+            <div class="speed-lab">KM/H</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Live Governor Sub-Strip -->
+      <div class="pilot-strip" ng-if="ui.showPilotStrip">
+        <div class="ps-top">
+          <span class="ps-zone">{{hud.pilot.zone}} · {{hud.pilot.tactic}}</span>
+          <span class="ps-sec">{{hud.pilot.sectorName}}<span ng-if="hud.pilot.node !== null">#{{hud.pilot.node}}</span></span>
+        </div>
+        <div class="ps-metrics">
+          <span>LAT G <b>{{hud.pilot.lateralG !== null ? (hud.pilot.lateralG | number:2) : '—'}}</b></span>
+          <span>GRIP <b>{{hud.pilot.gripPct !== null ? (hud.pilot.gripPct | number:0) + '%' : '—'}}</b></span>
+          <span>APEX <b>{{hud.pilot.apexKmh !== null ? (hud.pilot.apexKmh | number:0) + ' KM/H' : '—'}}</b></span>
+          <span style="margin-left:auto">{{hud.pilot.healthText}}</span>
+        </div>
+        <div class="ps-pedals">
+          <div class="ps-bar thr" title="Throttle"><i ng-style="{width: hud.pilot.throttlePct + '%'}"></i></div>
+          <div class="ps-bar brk" title="Brake"><i ng-style="{width: hud.pilot.brakePct + '%'}"></i></div>
+          <div class="ps-bar str" title="Steering"><i ng-style="{width: hud.pilot.steerPct + '%'}"></i></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM CENTER: RACE CONTROL TICKER -->
+    <div class="ticker">
+      <span class="tag">RACE CONTROL</span>
+      <span class="msg"><span>{{hud.ticker.text}}</span></span>
+      <span class="lap">{{hud.ticker.lapText}}</span>
+    </div>
+
+  </div><!-- /hud -->
+
+  <!-- ============ COMPACT INTERACTIVE CONTROL DOCK ============ -->
+  <div class="controls rc-interactive">
+    <span class="lbl" ng-click="ui.dockOpen = !ui.dockOpen">RC HUD V3.5 {{ui.dockOpen ? '▾' : '▸'}}</span>
+    <span class="sep" ng-if="ui.dockOpen"></span>
+    <button ng-if="ui.dockOpen" ng-class="{active: ui.simMode}" ng-click="toggleSim()" title="Toggle built-in demo data">SIM</button>
+    <button ng-if="ui.dockOpen" ng-click="simMove(-1)" title="Gain Position Wipe">+POS</button>
+    <button ng-if="ui.dockOpen" ng-click="simMove(1)" title="Lose Position Wipe">-POS</button>
+    <button ng-if="ui.dockOpen" ng-click="simNextLap()" title="Advance Lap">LAP</button>
+    <button ng-if="ui.dockOpen" ng-click="simFastestLap()" title="Fastest Lap Wipe">FL</button>
+    <button ng-if="ui.dockOpen" ng-click="fireFlagWipe('yellow', 'YELLOW FLAG', 'SECTOR 2', 'INCIDENT AHEAD')" title="Yellow Flag Wipe">YEL</button>
+    <button ng-if="ui.dockOpen" ng-click="fireFlagWipe('green', 'GREEN FLAG', 'TRACK CLEAR', 'RACING RESUMES')" title="Green Flag Wipe">GRN</button>
+    <button ng-if="ui.dockOpen" ng-click="simFinish()" title="Finish Card">END</button>
+    <button ng-if="ui.dockOpen" ng-click="playIntro()" title="Broadcast Intro">INTRO</button>
+    <span class="sep" ng-if="ui.dockOpen"></span>
+    <button ng-if="ui.dockOpen" ng-class="{active: ui.showPilotStrip}" ng-click="ui.showPilotStrip = !ui.showPilotStrip" title="Toggle Governor Telemetry Strip">GOV</button>
+    <button ng-if="ui.dockOpen" ng-click="togglePilot()" title="Enable/Disable AI Governor">{{enabled ? 'AI ON' : 'AI OFF'}}</button>
+  </div>
+
+  <!-- ============ BROADCAST WIPES ============ -->
+  <div class="wipe" ng-class="{run: wipes.pos.run}" aria-hidden="true">
+    <div class="wipe-band pos-band">
+      <div class="wipe-inner">
+        <div class="wb-tag">POSITION</div>
+        <div class="wb-change">
+          <span class="wb-old">{{wipes.pos.oldPos}}</span>
+          <span class="wb-arrow">&rsaquo;</span>
+          <span class="wb-new">{{wipes.pos.newPos}}</span>
+        </div>
+        <div class="wb-copy">
+          <span class="wb-verdict" ng-class="wipes.pos.gain ? 'gain' : 'loss'">{{wipes.pos.gain ? 'GAINED' : 'LOST'}}</span>
+          <span class="wb-sub">{{wipes.pos.sub}}</span>
+        </div>
+        <div class="wb-tail"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wipe" ng-class="{run: wipes.fl.run}" aria-hidden="true">
+    <div class="wipe-band fl-band">
+      <div class="wipe-inner">
+        <div class="wb-tag">FASTEST LAP</div>
+        <div class="fl-big">{{wipes.fl.time}}</div>
+        <div class="wb-copy">
+          <span class="wb-verdict">{{wipes.fl.driver}}</span>
+          <span class="wb-sub">{{wipes.fl.sub}}</span>
+        </div>
+        <div class="wb-tail"><i></i><i></i><i></i></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wipe" ng-class="{run: wipes.final.run}" aria-hidden="true">
+    <div class="wipe-band final-band">
+      <div class="wipe-inner">
+        <div class="wb-tag">{{wipes.final.tag}}</div>
+        <div class="final-main">FINAL LAP</div>
+        <div class="wb-copy">
+          <span class="wb-verdict" style="color:var(--orange)">ONE TO GO</span>
+          <span class="wb-sub">PUSH TO THE LINE</span>
+        </div>
+        <div class="wb-tail"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wipe" ng-class="{run: wipes.flag.run}" aria-hidden="true">
+    <div class="wipe-band flag-band" ng-class="wipes.flag.color">
+      <div class="wipe-inner">
+        <div class="wb-tag">{{wipes.flag.tag}}</div>
+        <div class="wb-copy">
+          <span class="flag-main">{{wipes.flag.main}}</span>
+          <span class="wb-sub">{{wipes.flag.sub}}</span>
+        </div>
+        <div class="wb-tail"><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ FINISH CARD ============ -->
+  <div class="finish rc-interactive" ng-class="{show: ui.finishShow}" ng-click="ui.finishShow = false">
+    <div class="finish-card">
+      <div class="fc-check"></div>
+      <div class="fc-body">
+        <div class="fc-pos">{{hud.finish.pos}}<small>/{{hud.finish.total}}</small></div>
+        <div class="fc-meta">
+          <div class="fc-title">FINISH</div>
+          <div class="fc-sub">NORDSCHLEIFE · RACE 01 · GT3</div>
+          <div class="fc-driver">{{hud.finish.driver}}</div>
+        </div>
+      </div>
+      <div class="fc-row">
+        <div>BEST LAP<b>{{hud.finish.bestLap}}</b></div>
+        <div>TOTAL TIME<b>{{hud.finish.totalTime}}</b></div>
+        <div>LAPS<b>{{hud.finish.laps}}</b></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ BROADCAST OPEN INTRO ============ -->
+  <div class="intro rc-interactive" ng-class="{play: ui.introPlay}" ng-click="ui.introPlay = false; ui.live = true">
+    <div class="intro-black"></div>
+    <div class="intro-title">
+      <div class="it-kicker">RACE CONTROL · LIVE</div>
+      <div class="it-main">NORDSCHLEIFE</div>
+      <div class="it-sub">SCINTILLA GT3 · RACE 01</div>
+      <div class="it-rule"></div>
+    </div>
+    <div class="intro-panel ip-white"></div>
+    <div class="intro-panel ip-orange"></div>
+  </div>
+</div>

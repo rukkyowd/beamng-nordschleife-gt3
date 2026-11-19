@@ -1,0 +1,56 @@
+{
+"scintilla_numberplates_pro": {
+    "information":{
+        "authors":"Turbo49",
+        "name":"Pro Series Plate",
+        "value":52,
+    },
+    "slotType" : "scintilla_numberplates",
+    "flexbodies": [
+        ["mesh", "[group]:", "nonFlexMaterials"],
+        ["scintilla_explate_L", ["scintilla_quarterpanel_L"]],
+        ["scintilla_explate_R", ["scintilla_quarterpanel_R"]],
+        ["scintilla_explate_F", ["scintilla_hood"]],
+    ],
+        "controller": [
+        ["fileName"],
+        ["numberPro", {"materialName": "@scintilla_pronumber", "textureWidth":512, "textureHeight":512, "htmlPath": "local://local/vehicles/scintilla/bodywork/numberplates/scintilla_pronumber.html", "number":"$racingnumber"}],
+    ],
+},
+"scintilla_numberplates_am": {
+    "information":{
+        "authors":"Turbo49",
+        "name":"Amateur Series Plate",
+        "value":50,
+    },
+    "slotType" : "scintilla_numberplates",
+    "flexbodies": [
+        ["mesh", "[group]:", "nonFlexMaterials"],
+        ["scintilla_nbplate_L", ["scintilla_quarterpanel_L"]],
+        ["scintilla_nbplate_R", ["scintilla_quarterpanel_R"]],
+        ["scintilla_nbplate_F", ["scintilla_hood"]],
+    ],
+        "controller": [
+        ["fileName"],
+        ["numberAm", {"materialName": "@scintilla_amnumber", "textureWidth":512, "textureHeight":512, "htmlPath": "local://local/vehicles/scintilla/bodywork/numberplates/scintilla_amnumber.html", "number":"$racingnumber"}],
+    ],
+},
+"scintilla_numberplates_proam": {
+    "information":{
+        "authors":"Turbo49",
+        "name":"Pro-Am Series Plate",
+        "value":51,
+    },
+    "slotType" : "scintilla_numberplates",
+    "flexbodies": [
+        ["mesh", "[group]:", "nonFlexMaterials"],
+        ["scintilla_wtplate_L", ["scintilla_quarterpanel_L"]],
+        ["scintilla_wtplate_R", ["scintilla_quarterpanel_R"]],
+        ["scintilla_wtplate_F", ["scintilla_hood"]],
+    ],
+        "controller": [
+        ["fileName"],
+        ["numberProAm", {"materialName": "@scintilla_proamnumber", "textureWidth":512, "textureHeight":512, "htmlPath": "local://local/vehicles/scintilla/bodywork/numberplates/scintilla_proamnumber.html", "number":"$racingnumber"}],
+    ],
+},
+}

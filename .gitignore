@@ -1,0 +1,25 @@
+# Python / Test Caches
+.pytest_cache/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Temporary / Scratch / Report files
+scratch/
+reports/
+
+# Empty or temporary test files in root
+test.mp3
+test_screen.jpg
+
+# Editor / OS files
+.vscode/
+.idea/
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+.DS_Store
+
+# Log files
+*.log

@@ -1,0 +1,150 @@
+{
+  "additionalAttributes": {
+    "difficulty": "high"
+  },
+  "author": "Rukky",
+  "careerSetup": {
+    "defaultStarKeys": [
+      "finishBronze",
+      "finishSilver",
+      "finishGold"
+    ],
+    "showInFreeroam": true,
+    "skill": "apm-aiRacing",
+    "starOutroTexts": {},
+    "starRewards": {},
+    "starsActive": {
+      "finishBronze": true,
+      "finishGold": true,
+      "finishSilver": true,
+      "recoveries": true
+    }
+  },
+  "customAdditionalAttributes": {},
+  "date": 1780860000,
+  "description": "GT3 race on the Nordschleife circuit. 5 laps in equal Scintilla GT3 machinery against 5 AI opponents with deterministic racecraft intelligence, with a race-engineer radio.",
+  "devMission": false,
+  "grouping": {
+    "id": "scintilla_gt3",
+    "label": "Scintilla GT3"
+  },
+  "isAvailableAsScenario": true,
+  "layers": [
+    {
+      "dir": "/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/",
+      "fixed": true,
+      "isMissionFolderDir": true,
+      "isMissionTypeDir": false
+    },
+    {
+      "dir": "/gameplay/missionTypes/aiRace/",
+      "fixed": true,
+      "isMissionFolderDir": false,
+      "isMissionTypeDir": true
+    }
+  ],
+  "missionType": "aiRace",
+  "missionTypeData": {
+    "allowFlip": true,
+    "allowRecover": true,
+    "camPathActive": false,
+    "damageFailActive": false,
+    "damageFailText": "missions.aiRace.general.damageFail",
+    "damageLimit": 10000,
+    "flipLimit": -1,
+    "goalCollisionsLimit": 1,
+    "goalCollisionsTarget": 5,
+    "goalLaps": 5,
+    "goalRecoveries": 0,
+    "goalTime": 3600,
+    "lapCount": 5,
+    "mapPreviewMode": "navgraph",
+    "maxRacerCount": 6,
+    "minRacerCount": 5,
+    "playerStartIndex": 6,
+    "prefabActive": false,
+    "raceFile": "/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json",
+    "vehicleGroupActive": true,
+    "vehicleGroupByClass": "disabled",
+    "vehicleGroupByClassActive": false,
+    "racerAggression": 1,
+    "racerAwareness": true,
+    "racerCount": 1,
+    "racerRandomnessScale": 0.03,
+    "racerRough": false,
+    "racerRubberbandMode": false,
+    "racerSkill": 1,
+    "recoverLimit": -1,
+    "shuffleGroup": false,
+    "smartStartPlace": true,
+    "startText": "5 laps of the Nordschleife against 5 Civetta Scintilla GT3 opponents. Standing start from the back of the grid, full force model, zone-capped blind corners, fuel to the end.",
+    "stoppedLimit": 4,
+    "useGroundmarkers": false,
+    "vehicleFilters": {
+      "allowAuxiliaryVehicles": false,
+      "allowLoadedTrailers": false,
+      "baseFilter": {},
+      "manualAdditions": {},
+      "manualRemovals": {},
+      "maxVehicles": 0,
+      "popAttribute": "Population",
+      "probabilitySettings": {}
+    },
+    "vehiclePerformanceOffset": 0
+  },
+  "name": "Scintilla GT3 Races",
+  "retryBehaviour": "infiniteRetries",
+  "setupModules": {
+    "environment": {
+      "cloudCover": 0.3,
+      "cloudWindSpeed": 0.5,
+      "enabled": true,
+      "fogDensity": 0.0001,
+      "time": 16,
+      "timeScale": 0,
+      "todUserSetting": true,
+      "weatherUserSetting": false,
+      "windDirAngle": 0,
+      "windSpeed": 0
+    },
+    "traffic": {
+      "enabled": false
+    },
+    "vehicles": {
+      "enabled": true,
+      "includePlayerVehicle": false,
+      "playerVehicleDiffs": {},
+      "prioritizePlayerVehicle": false,
+      "vehicles": [
+        {
+          "config": "sro_gt3_sequential",
+          "configPath": "vehicles/scintilla/sro_gt3_sequential.pc",
+          "model": "scintilla",
+          "useCustomConfig": false
+        }
+      ]
+    }
+  },
+  "startCondition": {
+    "type": "automatic"
+  },
+  "startTrigger": {
+    "level": "gheo_nordschleife_2026",
+    "pos": [
+      -66.455,
+      -2061.329,
+      384.006
+    ],
+    "radius": 30,
+    "rot": [
+      0.0295627,
+      -0.010846,
+      -0.3442637,
+      0.9383448
+    ],
+    "type": "coordinates"
+  },
+  "visibleCondition": {
+    "type": "always"
+  }
+}

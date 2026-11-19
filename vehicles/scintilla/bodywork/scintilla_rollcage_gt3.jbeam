@@ -1,0 +1,102 @@
+{
+"scintilla_rollcage_gt3": {
+    "information":{
+        "authors":"BeamNG (mesh), GT3 mod (jbeam)",
+        "name":"GT3 Roll Cage",
+        "value":7000,
+    },
+    "slotType" : "scintilla_rollcage_gt3",
+    //the cage uses the existing body / chassis nodes along the tubes of the cage mesh
+    "flexbodies": [
+         ["mesh", "[group]:", "nonFlexMaterials"],
+         ["scintilla_rollcage_hardtop", ["scintilla_roof","scintilla_body","scintilla_chassis"]],
+    ],
+    "nodes": [
+         ["id", "posX", "posY", "posZ"],
+         //--ADD WEIGHT-- cage mass (15 kg) spread over the nodes along its tubes
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_METAL"},
+         {"selfCollision":true},
+         {"collision":true},
+         {"group":["scintilla_body","scintilla_roof"]},
+         {"nodeWeight":3.2},
+         ["rf2r", -0.2, -0.152, 1.188],
+         ["rf2l", 0.2, -0.152, 1.188],
+         {"nodeWeight":3.3},
+         ["rf3r", -0.198, 0.319, 1.155],
+         ["rf3l", 0.198, 0.319, 1.155],
+         {"nodeWeight":2.9},
+         ["rf4rr", -0.42, 0.526, 1.085],
+         ["rf4ll", 0.42, 0.526, 1.085],
+         {"group":["scintilla_chassis","scintilla_dash"]},
+         {"nodeWeight":6.3},
+         ["f5rr", -0.874, -0.915, 0.49],
+         ["f5ll", 0.874, -0.915, 0.49],
+         {"group":"scintilla_chassis"},
+         {"nodeWeight":5.4},
+         ["f8rr", -0.766, 0.067, 0.422],
+         ["f8ll", 0.766, 0.067, 0.422],
+         {"group":""},
+    ],
+    "beams": [
+          ["id1:", "id2:"],
+          {"beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+          {"beamSpring":1201000,"beamDamp":30},
+          {"beamDeform":40000,"beamStrength":"FLT_MAX"},
+          //front hoop leg
+          ["f1rr", "f5rr"],
+          ["f1ll", "f5ll"],
+          ["f5rr", "f6rr"],
+          ["f5ll", "f6ll"],
+          //front hoop leg brace
+          ["f1rr", "f6rr"],
+          ["f1ll", "f6ll"],
+          //front hoop along the A-pillar
+          ["f6rr", "rf1rr"],
+          ["f6ll", "rf1ll"],
+          //front hoop leg to roof
+          ["f1rr", "rf1rr"],
+          ["f1ll", "rf1ll"],
+          //front hoop top
+          ["rf1rr", "rf1"],
+          ["rf1ll", "rf1"],
+          //roof rail
+          ["rf1rr", "rf3rr"],
+          ["rf1ll", "rf3ll"],
+          //padded roof bar
+          ["rf2r", "rf3r"],
+          ["rf2l", "rf3l"],
+          ["rf2r", "rf1rr"],
+          ["rf2l", "rf1ll"],
+          //roof V
+          ["rf1", "rf3r"],
+          ["rf1", "rf3l"],
+          //main hoop leg
+          ["f3rr", "f8rr"],
+          ["f3ll", "f8ll"],
+          ["f8rr", "f10rr"],
+          ["f8ll", "f10ll"],
+          ["f10rr", "rf3rr"],
+          ["f10ll", "rf3ll"],
+          //main hoop top
+          ["rf3rr", "rf3r"],
+          ["rf3ll", "rf3l"],
+          //main hoop diagonal to harness bar
+          ["rf3rr", "f9r"],
+          ["rf3ll", "f9l"],
+          //door bar
+          ["f5rr", "f8rr"],
+          ["f5ll", "f8ll"],
+          //rear stay
+          ["rf4rr", "f4rr"],
+          ["rf4ll", "f4ll"],
+          ["rf3rr", "f9rr"],
+          ["rf3ll", "f9ll"],
+          //dash bar
+          ["f6rr", "f6ll"],
+          //main hoop top
+          ["rf3r", "rf3l"],
+          ["rf3rr", "rf3ll"],
+    ],
+},
+}

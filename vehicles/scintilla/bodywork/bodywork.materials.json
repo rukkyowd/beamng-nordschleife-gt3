@@ -1,0 +1,277 @@
+{
+  "scintilla_carbon_fiber_gt3": {
+    "name": "scintilla_carbon_fiber_gt3",
+    "mapTo": "scintilla_carbon_fiber_gt3",
+    "class": "material",
+    "persistentId": "e9beae0a-817f-44ae-bff8-e0045520edf6",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "vehicles/scintilla/bodywork/scintilla_carbon_gt3_ao.data.png",
+        "metallicFactor": 1,
+        "normalMap": "/vehicles/scintilla/bodywork/scintilla_carbon_gt3_nm.normal.png",
+        "detailMap": "/vehicles/common/carbonfiber_d.color.png",
+        "detailBaseColorMapStrength": 0.89,
+        "detailNormalMap": "/vehicles/common/carbonfiber_n.normal.png",
+        "detailNormalMapStrength": 0.6,
+        "roughnessDetailMap": "/vehicles/common/carbonfiber_r.data.png",
+        "roughnessFactor": 0.3,
+        "detailScale": [
+          119,
+          59.5
+        ]
+      },
+      {
+        "ambientOcclusionMap": "vehicles/scintilla/bodywork/scintilla_carbon_gt3_ao.data.png",
+        "clearCoatMap": "vehicles/scintilla/bodywork/scintilla_carbon_gt3_c.data.png",
+        "clearCoatMapUseUV": 1,
+        "clearCoatFactor": 0,
+        "normalMap": "/vehicles/scintilla/bodywork/scintilla_carbon_gt3_nm.normal.png",
+        "opacityMap": "vehicles/scintilla/bodywork/scintilla_carbon_gt3_c.data.png",
+        "opacityMapUseUV": 1,
+        "opacityFactor": 0
+      },
+      {},
+      {}
+    ],
+    "activeLayers": 2,
+    "dynamicCubemap": true,
+    "version": 1.5
+  },
+  "scintilla_gt3_stuff_ext": {
+    "name": "scintilla_gt3_stuff_ext",
+    "mapTo": "scintilla_gt3_stuff_ext",
+    "class": "Material",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "vehicles/scintilla/bodywork/scintilla_gt3_stuff_ext_ao.data.png",
+        "metallicMap": "vehicles/scintilla/bodywork/scintilla_gt3_stuff_ext_m.data.png",
+        "metallicFactor": 1,
+        "baseColorMap": "/vehicles/scintilla/bodywork/scintilla_gt3_stuff_ext_b.color.png",
+        "normalMap": "/vehicles/scintilla/bodywork/scintilla_gt3_stuff_ext_nm.normal.png",
+        "roughnessMap": "/vehicles/scintilla/bodywork/scintilla_gt3_stuff_ext_r.data.png"
+      },
+      {},
+      {},
+      {}
+    ],
+    "activeLayers": 1,
+    "dynamicCubemap": true,
+    "version": 1.5
+  },
+  "scintilla_lights_gt3": {
+    "name": "scintilla_lights_gt3",
+    "mapTo": "scintilla_lights_gt3",
+    "class": "material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ]
+  },
+  "scintilla_lights_gt3_on": {
+    "name": "scintilla_lights_gt3_on",
+    "mapTo": "scintilla_lights_gt3_on",
+    "class": "material",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/bodywork/scintilla_lights_gt3_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/bodywork/scintilla_lights_gt3_b.color.png",
+        "metallicMap": "/vehicles/scintilla/bodywork/scintilla_lights_gt3_m.data.png",
+        "metallicFactor": 1,
+        "normalMap": "/vehicles/scintilla/bodywork/scintilla_lights_gt3_nm.normal.png",
+        "roughnessMap": "/vehicles/scintilla/bodywork/scintilla_lights_gt3_r.data.png",
+        "emissiveFactor": [
+          5,
+          5,
+          5
+        ],
+        "emissiveMap": "/vehicles/scintilla/bodywork/scintilla_lights_gt3_g.color.png"
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "version": 1.5
+  },
+  "scintilla_lights_gt3_off": {
+    "name": "scintilla_lights_gt3_off",
+    "mapTo": "scintilla_lights_gt3_off",
+    "class": "material",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/bodywork/scintilla_lights_gt3_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/bodywork/scintilla_lights_gt3_b.color.png",
+        "metallicMap": "/vehicles/scintilla/bodywork/scintilla_lights_gt3_m.data.png",
+        "metallicFactor": 1,
+        "normalMap": "/vehicles/scintilla/bodywork/scintilla_lights_gt3_nm.normal.png",
+        "roughnessMap": "/vehicles/scintilla/bodywork/scintilla_lights_gt3_r.data.png"
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "version": 1.5
+  },
+  "scintilla_lights_gt3_glass": {
+    "name": "scintilla_lights_gt3_glass",
+    "mapTo": "scintilla_lights_gt3_glass",
+    "class": "material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ]
+  },
+  "scintilla_lights_gt3_glass_on": {
+    "name": "scintilla_lights_gt3_glass_on",
+    "mapTo": "scintilla_lights_gt3_glass_on",
+    "class": "material",
+    "Stages": [
+      {
+        "baseColorMap": "/vehicles/scintilla/bodywork/scintilla_lights_gt3_glass_b.color.png",
+        "metallicFactor": 0.85,
+        "roughnessFactor": 0,
+        "emissiveFactor": [
+          4,
+          4,
+          4
+        ],
+        "opacityFactor": 0.12,
+        "emissiveMap": "/vehicles/scintilla/bodywork/scintilla_lights_gt3_glass_g.color.png"
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "translucent": true,
+    "translucentBlendOp": "PreMulAlpha",
+    "version": 1.5
+  },
+  "scintilla_lights_gt3_glass_off": {
+    "name": "scintilla_lights_gt3_glass_off",
+    "mapTo": "scintilla_lights_gt3_glass_off",
+    "class": "material",
+    "Stages": [
+      {
+        "baseColorMap": "/vehicles/scintilla/bodywork/scintilla_lights_gt3_glass_b.color.png",
+        "metallicFactor": 0.85,
+        "roughnessFactor": 0,
+        "opacityFactor": 0.12
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "translucent": true,
+    "translucentBlendOp": "PreMulAlpha",
+    "version": 1.5
+  },
+  "scintilla_aux_lights_gt3": {
+    "name": "scintilla_aux_lights_gt3",
+    "mapTo": "scintilla_aux_lights_gt3",
+    "class": "material",
+    "Stages": [
+      {},
+      {},
+      {},
+      {}
+    ]
+  },
+  "scintilla_aux_lights_gt3_on": {
+    "name": "scintilla_aux_lights_gt3_on",
+    "mapTo": "scintilla_aux_lights_gt3_on",
+    "class": "material",
+    "Stages": [
+      {
+        "baseColorMap": "/vehicles/scintilla/bodywork/scintilla_aux_lights_gt3.color.png",
+        "colorPaletteMap": "/vehicles/common/nullcolormaskG.dds",
+        "emissiveFactor": [
+          25,
+          25,
+          25
+        ],
+        "emissiveMap": "/vehicles/scintilla/bodywork/scintilla_aux_lights_gt3.data.png",
+        "instanceEmissive": true,
+        "metallicFactor": 0.4
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "version": 1.5
+  },
+  "scintilla_aux_lights_gt3_off": {
+    "name": "scintilla_aux_lights_gt3_off",
+    "mapTo": "scintilla_aux_lights_gt3_off",
+    "class": "material",
+    "Stages": [
+      {
+        "baseColorMap": "/vehicles/scintilla/bodywork/scintilla_aux_lights_gt3.color.png",
+        "metallicFactor": 0.4
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "version": 1.5
+  },
+  "scintilla_glass_yellow": {
+    "name": "scintilla_glass_yellow",
+    "mapTo": "scintilla_glass_yellow",
+    "class": "material",
+    "persistentId": "13c3e5a2-a544-4c38-aa30-a3d756329270",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/scintilla_glass_b.color.png",
+        "baseColorMap": "/vehicles/scintilla/scintilla_glass_b.color.png",
+        "baseColorFactor": [
+          1,
+          0.8,
+          0.2,
+          1
+        ],
+        "metallicFactor": 0.31,
+        "normalMap": "/vehicles/scintilla/scintilla_glass_nm.normal.png",
+        "opacityMap": "/vehicles/scintilla/scintilla_glass_op.data.png",
+        "roughnessMap": "/vehicles/scintilla/scintilla_glass_r.data.png"
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "translucent": true,
+    "translucentBlendOp": "PreMulAlpha",
+    "version": 1.5
+  },
+  "scintilla_glass_gt3": {
+    "name": "scintilla_glass_gt3",
+    "mapTo": "scintilla_glass_gt3",
+    "class": "material",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/scintilla_glass_b.color.png",
+        "baseColorFactor": [0.645, 0.716, 0.716, 1],
+        "metallicFactor": 1,
+        "normalMap": "/vehicles/scintilla/bodywork/scintilla_glass_gt3_nm.normal.png",
+        "opacityMap": "/vehicles/scintilla/bodywork/scintilla_glass_gt3_op.data.png",
+        "roughnessMap": "/vehicles/scintilla/bodywork/scintilla_glass_gt3_r.data.png"
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "translucent": true,
+    "translucentBlendOp": "PreMulAlpha",
+    "version": 1.5
+  }
+}

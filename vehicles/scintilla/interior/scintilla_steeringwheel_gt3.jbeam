@@ -1,0 +1,21 @@
+{
+"scintilla_steeringwheel_gt3": {
+    "information":{
+        "authors":"Exchy",
+        "name":"GT3 Steering Wheel",
+        "value":900,
+    },
+    "slotType" : "scintilla_steer",
+    "props": [
+        ["func", "mesh",  "idRef:", "idX:", "idY:", "baseRotation", "rotation",  "translation", "min", "max", "offset", "multiplier"],
+        //steering wheel
+        ["steering", "scintilla_steering_wheel_gt3", "dsh1","dsh1l","dsh2",  {"x":65,"y":0,"z":0}, {"x":0,"y":0,"z":1}, {"x":0,"y":0,"z":0}, -1000, 1000, 0, 1, {"baseTranslation":{"x":0.327,"y":0.09,"z":0.01}}],
+        //["steering", "scintilla_steeringwheel_gt3", "dsh1","dsh1l","dsh2",  {"x":65,"y":0,"z":0}, {"x":0,"y":0,"z":1}, {"x":0,"y":0,"z":0}, -1000, 1000, 0, 1],
+		
+     ],
+     "glowMap":{
+         "scintilla_steering_wheel_gt3":{"simpleFunction":{"lowhighbeam":1}, "off":"scintilla_steering_wheel_gt3_off", "on":"scintilla_steering_wheel_gt3_on", "on_intense":"scintilla_steering_wheel_gt3_on"},
+     },
+	 
+},
+}

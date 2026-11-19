@@ -1,0 +1,294 @@
+{
+  "schemaVersion": 1,
+  "vehicleModel": "scintilla",
+  "vehicleConfig": "sro_gt3_sequential",
+  "conditions": {
+    "ktsEnabled": true,
+    "preheat": "soaked",
+    "measurementPhase": "after_wheels_gfx_cached_force"
+  },
+  "sources": [
+    {
+      "run": "coast_20261115T054705Z",
+      "requestedKph": 120,
+      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T054705Z_veh_98760.jsonl",
+      "sha256": "762c1994322ebbe1b14f78b84f7adc2e3081527c37eb6f05c1b1d7040c4856e1",
+      "gfxFrames": 302,
+      "coastSamples": 90,
+      "aeroSamples": 90
+    },
+    {
+      "run": "coast_20261115T054823Z",
+      "requestedKph": 120,
+      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T054823Z_veh_98760.jsonl",
+      "sha256": "a76aa88d47f5035c1163a9dc162b2598a4d478b7b19902e7f356ece03b81d873",
+      "gfxFrames": 318,
+      "coastSamples": 82,
+      "aeroSamples": 82
+    },
+    {
+      "run": "coast_20261115T054842Z",
+      "requestedKph": 180,
+      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T054842Z_veh_98760.jsonl",
+      "sha256": "086f986a0a2cd2720903054addf85676b4392e706335a2c7a36d49c1043a4685",
+      "gfxFrames": 418,
+      "coastSamples": 90,
+      "aeroSamples": 90
+    },
+    {
+      "run": "coast_20261115T054906Z",
+      "requestedKph": 180,
+      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T054906Z_veh_98760.jsonl",
+      "sha256": "24c9dffbbd63bce0b043b39886e2098be6254c9462529290ffa42104fa9d87f0",
+      "gfxFrames": 417,
+      "coastSamples": 89,
+      "aeroSamples": 89
+    },
+    {
+      "run": "coast_20261115T054930Z",
+      "requestedKph": 250,
+      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T054930Z_veh_98760.jsonl",
+      "sha256": "6267027957301ef368d24ee7bb1b862e0ec806139d2e08f8a34fcca9fada51ef",
+      "gfxFrames": 615,
+      "coastSamples": 89,
+      "aeroSamples": 89
+    },
+    {
+      "run": "coast_20261115T054959Z",
+      "requestedKph": 250,
+      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T054959Z_veh_98760.jsonl",
+      "sha256": "9548340169961170a85098451016aefeb04814ceefbe53d23c862392a6973279",
+      "gfxFrames": 621,
+      "coastSamples": 90,
+      "aeroSamples": 90
+    },
+    {
+      "run": "coast_20261115T055435Z",
+      "requestedKph": 150,
+      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T055435Z_veh_98760.jsonl",
+      "sha256": "ce8863c9df51a85260019a36e45db3f9e18734eceacb471770d1b4455e42948a",
+      "gfxFrames": 371,
+      "coastSamples": 91,
+      "aeroSamples": 91
+    },
+    {
+      "run": "coast_20261115T055456Z",
+      "requestedKph": 150,
+      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T055456Z_veh_98760.jsonl",
+      "sha256": "8cb3fcbc33bed032136c0b73c59f37ade243f18453d8dda1ea64a2f0b23d8111",
+      "gfxFrames": 364,
+      "coastSamples": 81,
+      "aeroSamples": 81
+    },
+    {
+      "run": "coast_20261115T055515Z",
+      "requestedKph": 220,
+      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T055515Z_veh_98760.jsonl",
+      "sha256": "274e8ced0dab864636f59a3441c8f77669a2557ff5a9fba6fe1edb3d9f62cd71",
+      "gfxFrames": 510,
+      "coastSamples": 90,
+      "aeroSamples": 90
+    },
+    {
+      "run": "coast_20261115T055540Z",
+      "requestedKph": 220,
+      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T055540Z_veh_98760.jsonl",
+      "sha256": "68147cf75b284c0cdb9e0b3c3d748b7f0716bbcb6e76e6b3ac570be8f1cf6684",
+      "gfxFrames": 508,
+      "coastSamples": 91,
+      "aeroSamples": 91
+    }
+  ],
+  "entries": [
+    {
+      "minSpeedMps": 25.24588573384288,
+      "maxSpeedMps": 29.97779594460269,
+      "measurementRangeMps": [
+        25.24588573384288,
+        29.97779594460269
+      ],
+      "samples": 114,
+      "runs": [
+        "coast_20261115T054705Z",
+        "coast_20261115T054823Z"
+      ],
+      "gear": 2,
+      "observedLowQuantileMps2": 1.877155054035881,
+      "resistanceMps2": 1.577155054035881,
+      "medianResistanceMps2": 2.0004166579283016
+    },
+    {
+      "minSpeedMps": 30.073805997162953,
+      "maxSpeedMps": 32.58692506739759,
+      "measurementRangeMps": [
+        30.073805997162953,
+        32.58692506739759
+      ],
+      "samples": 54,
+      "runs": [
+        "coast_20261115T054705Z",
+        "coast_20261115T054823Z"
+      ],
+      "gear": 2,
+      "observedLowQuantileMps2": 1.899672898111694,
+      "resistanceMps2": 1.5996728981116939,
+      "medianResistanceMps2": 2.0760531741856334
+    },
+    {
+      "minSpeedMps": 32.96255730815361,
+      "maxSpeedMps": 34.946626878367766,
+      "measurementRangeMps": [
+        32.96255730815361,
+        34.946626878367766
+      ],
+      "samples": 46,
+      "runs": [
+        "coast_20261115T055435Z",
+        "coast_20261115T055456Z"
+      ],
+      "gear": 2,
+      "observedLowQuantileMps2": 2.1125143765529666,
+      "resistanceMps2": 1.8125143765529665,
+      "medianResistanceMps2": 2.1915035226513315
+    },
+    {
+      "minSpeedMps": 35.080889457434736,
+      "maxSpeedMps": 35.661437250913444,
+      "measurementRangeMps": [
+        35.080889457434736,
+        35.661437250913444
+      ],
+      "samples": 14,
+      "runs": [
+        "coast_20261115T055435Z",
+        "coast_20261115T055456Z"
+      ],
+      "gear": 2,
+      "observedLowQuantileMps2": 2.210343642446581,
+      "resistanceMps2": 1.9103436424465812,
+      "medianResistanceMps2": 2.2636910020444314
+    },
+    {
+      "minSpeedMps": 40.62754767376124,
+      "maxSpeedMps": 44.89281600717919,
+      "measurementRangeMps": [
+        40.62754767376124,
+        44.89281600717919
+      ],
+      "samples": 93,
+      "runs": [
+        "coast_20261115T054842Z",
+        "coast_20261115T054906Z"
+      ],
+      "gear": 3,
+      "observedLowQuantileMps2": 2.0002121886158477,
+      "resistanceMps2": 1.7002121886158477,
+      "medianResistanceMps2": 2.215911736477145
+    },
+    {
+      "minSpeedMps": 45.01633759022628,
+      "maxSpeedMps": 48.98019987755875,
+      "measurementRangeMps": [
+        45.01633759022628,
+        48.98019987755875
+      ],
+      "samples": 80,
+      "runs": [
+        "coast_20261115T054842Z",
+        "coast_20261115T054906Z"
+      ],
+      "gear": 3,
+      "observedLowQuantileMps2": 2.2932750169441656,
+      "resistanceMps2": 1.9932750169441655,
+      "medianResistanceMps2": 2.4370351023501735
+    },
+    {
+      "minSpeedMps": 50.295878576895646,
+      "maxSpeedMps": 54.92165067020724,
+      "measurementRangeMps": [
+        50.295878576895646,
+        54.92165067020724
+      ],
+      "samples": 91,
+      "runs": [
+        "coast_20261115T055515Z",
+        "coast_20261115T055540Z"
+      ],
+      "gear": 4,
+      "observedLowQuantileMps2": 2.357901583983149,
+      "resistanceMps2": 2.057901583983149,
+      "medianResistanceMps2": 2.489144984740844
+    },
+    {
+      "minSpeedMps": 55.17753746721449,
+      "maxSpeedMps": 59.94330691372474,
+      "measurementRangeMps": [
+        55.17753746721449,
+        59.94330691372474
+      ],
+      "samples": 84,
+      "runs": [
+        "coast_20261115T055515Z",
+        "coast_20261115T055540Z"
+      ],
+      "gear": 4,
+      "observedLowQuantileMps2": 2.640386335449418,
+      "resistanceMps2": 2.340386335449418,
+      "medianResistanceMps2": 2.7663678788670523
+    },
+    {
+      "minSpeedMps": 56.01633878792862,
+      "maxSpeedMps": 59.82223363916319,
+      "measurementRangeMps": [
+        56.01633878792862,
+        59.82223363916319
+      ],
+      "samples": 61,
+      "runs": [
+        "coast_20261115T054930Z",
+        "coast_20261115T054959Z"
+      ],
+      "gear": 5,
+      "observedLowQuantileMps2": 2.5243603237229406,
+      "resistanceMps2": 2.224360323722941,
+      "medianResistanceMps2": 2.635242479171531
+    },
+    {
+      "minSpeedMps": 60.036156677394565,
+      "maxSpeedMps": 64.87888760012497,
+      "measurementRangeMps": [
+        60.036156677394565,
+        64.87888760012497
+      ],
+      "samples": 71,
+      "runs": [
+        "coast_20261115T054930Z",
+        "coast_20261115T054959Z"
+      ],
+      "gear": 5,
+      "observedLowQuantileMps2": 2.8003013209638357,
+      "resistanceMps2": 2.500301320963836,
+      "medianResistanceMps2": 2.9487564532704074
+    },
+    {
+      "minSpeedMps": 65.07685013070821,
+      "maxSpeedMps": 67.9506599499973,
+      "measurementRangeMps": [
+        65.07685013070821,
+        67.9506599499973
+      ],
+      "samples": 40,
+      "runs": [
+        "coast_20261115T054930Z",
+        "coast_20261115T054959Z"
+      ],
+      "gear": 5,
+      "observedLowQuantileMps2": 3.0892619527846215,
+      "resistanceMps2": 2.7892619527846216,
+      "medianResistanceMps2": 3.207486478296554
+    }
+  ],
+  "calibrationKind": "gfx_kts_repeated_coast",
+  "resistanceReserveMps2": 0.3,
+  "runtimeValidated": false
+}

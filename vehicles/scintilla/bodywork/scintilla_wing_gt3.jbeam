@@ -1,0 +1,385 @@
+{
+"scintilla_wing_gt3": {
+    "information":{
+        "authors":"Turbo49",
+        "name":"GT3 Gooseneck Wing",
+        "value":4900,
+    },
+    "slotType" : "scintilla_spoiler_perf",
+    "flexbodies": [
+         ["mesh", "[group]:", "nonFlexMaterials"],
+         ["scintilla_wing_gt3", ["scintilla_wing_a"], [], {"pos":{"x": 0.0, "y":2.163, "z":1.173}, "rot":{"x":"$=$spoiler_angle_R-8", "y":0, "z":0}, "scale":{"x":1, "y":1, "z":1}}],
+         ["scintilla_wing_L_gt3", ["scintilla_wing_b"]],
+         ["scintilla_wing_R_gt3", ["scintilla_wing_c"]],
+         ["scintilla_wing_d_gt3", ["scintilla_fascia_R"]],
+    ],
+	"variables": [
+        ["name", "type", "unit", "category", "default", "min", "max", "title", "description"],
+        ["$spoiler_angle_R", "range", "Degrees", "Chassis", 8, 2, 12, "Rear Wing Angle", "Angle of attack of the rear wing (+1° gives around +15kg to the rear and -5kg to the front)", {"stepDis":1}],
+    ],
+    "components": {
+        "cos": "$=cos(($spoiler_angle_R-8)*(pi/180))",
+        "sin": "$=sin(($spoiler_angle_R-8)*(pi/180))",
+
+    }
+    "nodes": [
+        ["id", "posX", "posY", "posZ"],
+        //--TRUNK--
+        {"nodeMaterial":"|NM_PLASTIC"},
+        {"frictionCoef":0.5},
+        {"group":"scintilla_wing_b"},
+        {"collision":true},
+        {"nodeWeight":0.48},
+        {"selfCollision":true},
+        //left wing support lower
+        ["1sp1l", 0.39, 1.69, 0.94],
+        ["1sp2l", 0.39, 1.85, 0.92],
+
+        //left wing support upper
+        ["1sp3l", 0.39, 1.88, 1.18],
+        ["1sp4l", 0.39, 2.19, 1.19],
+
+        {"group":"scintilla_wing_c"},
+        //right wing support lower
+        ["1sp1r", -0.39, 1.69, 0.94],
+        ["1sp2r", -0.39, 1.85, 0.92],
+
+        //right wing support upper
+        ["1sp3r", -0.39, 1.88, 1.18],
+        ["1sp4r", -0.39, 2.19, 1.19],
+
+        //wing
+        {"nodeWeight":0.3},
+        {"group":"scintilla_wing_a"},
+        ["1wing1rr", -0.93, "$=-0.25*$components.cos+0.14*$components.sin+2.19", "$=-0.25*$components.sin-0.14*$components.cos+1.19"],
+        ["1wing1r", -0.43, "$=-0.25*$components.cos+0.10*$components.sin+2.19", "$=-0.25*$components.sin-0.10*$components.cos+1.19"],
+        ["1wing1", 0.0, "$=-0.25*$components.cos+0.10*$components.sin+2.19", "$=-0.25*$components.sin-0.10*$components.cos+1.19"],
+        ["1wing1l", 0.43, "$=-0.25*$components.cos+0.10*$components.sin+2.19", "$=-0.25*$components.sin-0.10*$components.cos+1.19"],
+        ["1wing1ll", 0.93, "$=-0.25*$components.cos+0.14*$components.sin+2.19", "$=-0.25*$components.sin-0.14*$components.cos+1.19"],
+
+        ["1wing2ll2", 0.93, "$=0.07*$components.cos+2.19", "$=0.07*$components.sin+1.19", {"group":"","selfCollision":false,"collision":false}],
+        ["1wing2ll", 0.93, "$=0.07*$components.cos+2.19", "$=0.07*$components.sin+1.19", {"selfCollision":false}],
+        ["1wing2l", 0.43, "$=0.07*$components.cos+2.19", "$=0.07*$components.sin+1.19"],
+        ["1wing2", 0.0, "$=0.07*$components.cos+2.19", "$=0.07*$components.sin+1.19"],
+        ["1wing2r", -0.43, "$=0.07*$components.cos+2.19", "$=0.07*$components.sin+1.19"],
+        ["1wing2rr", -0.93, "$=0.07*$components.cos+2.19", "$=0.07*$components.sin+1.19", {"selfCollision":false}],
+        ["1wing2rr2", -0.93, "$=0.07*$components.cos+2.19", "$=0.07*$components.sin+1.19", {"group":"","selfCollision":false,"collision":false}],
+
+        ["1wing3rr2", -0.93, "$=-0.25*$components.cos+2.19", "$=-0.25*$components.sin+1.19", {"group":"","selfCollision":false,"collision":false}],
+        ["1wing3rr", -0.93, "$=-0.25*$components.cos+2.19", "$=-0.25*$components.sin+1.19", {"selfCollision":false}],
+        ["1wing3ll", 0.93, "$=-0.25*$components.cos+2.19", "$=-0.25*$components.sin+1.19", {"selfCollision":false}],
+        ["1wing3ll2", 0.93, "$=-0.25*$components.cos+2.19", "$=-0.25*$components.sin+1.19", {"group":"","selfCollision":false,"collision":false}],
+
+        ["1wing4rr", -0.93, "$=0.07*$components.cos+0.18*$components.sin+2.19", "$=0.07*$components.sin-0.18*$components.cos+1.19"],
+        ["1wing4ll", 0.93, "$=0.07*$components.cos+0.18*$components.sin+2.19", "$=0.07*$components.sin-0.18*$components.cos+1.19"],
+
+        {"collision":false},
+        {"selfCollision":false},
+        {"nodeWeight":0.35},
+        {"group":""},
+        ["1wing0", 0.0, "$=(2.056-2.19)*$components.cos-(0.945-1.19)*$components.sin+2.19", "$=(2.056-2.19)*$components.sin+(0.945-1.19)*$components.cos+1.19"],
+        {"group":""},
+   ],
+   "beams": [
+         ["id1:", "id2:"],
+         {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+         //wing reinf
+         {"beamSpring":101000,"beamDamp":50},
+         {"beamDeform":2500,"beamStrength":"FLT_MAX"},
+         ["1wing2", "1wing0"],
+         ["1wing1", "1wing0"],
+         ["1wing2l", "1wing0"],
+         ["1wing1l", "1wing0"],
+         ["1wing2r", "1wing0"],
+         ["1wing1r", "1wing0"],
+         ["1wing1rr", "1wing0"],
+         ["1wing2rr", "1wing0"],
+         ["1wing1ll", "1wing0"],
+         ["1wing2ll", "1wing0"],
+
+         //left wing support
+         {"beamSpring":701000,"beamDamp":25},
+         {"beamDeform":10000,"beamStrength":"FLT_MAX"},
+         ["1sp1l","1sp2l"],
+         ["1sp1l","1sp3l"],
+         ["1sp1l","1sp4l"],
+         ["1sp2l","1sp3l"],
+         ["1sp2l","1sp4l"],
+         ["1sp3l","1sp4l"],
+
+         //right wing support
+         ["1sp1r","1sp2r"],
+         ["1sp1r","1sp3r"],
+         ["1sp1r","1sp4r"],
+         ["1sp2r","1sp3r"],
+         ["1sp2r","1sp4r"],
+         ["1sp3r","1sp4r"],
+
+         //left wing
+         {"beamSpring":251000,"beamDamp":25},
+         {"beamDeform":9000,"beamStrength":29000},
+         ["1wing1l","1wing1"],
+         ["1wing1l","1wing2"],
+         ["1wing1l","1wing2l"],
+         ["1wing1l","1wing1ll"],
+         ["1wing1l","1wing2ll"],
+         ["1wing1l","1wing3ll"],
+         ["1wing1l","1wing4ll"],
+
+         ["1wing1","1wing2"],
+         ["1wing1","1wing2l"],
+         ["1wing2","1wing2l"],
+
+         ["1wing2l","1wing1ll"],
+         ["1wing2l","1wing2ll"],
+         ["1wing2l","1wing3ll"],
+         ["1wing2l","1wing4ll"],
+
+         //side plate
+         ["1wing1ll","1wing2ll2"],
+         ["1wing1ll","1wing3ll2"],
+         ["1wing1ll","1wing4ll"],
+
+         ["1wing2ll2","1wing3ll2"],
+         ["1wing2ll2","1wing4ll"],
+
+         ["1wing3ll2","1wing4ll"],
+
+         //right wing
+         ["1wing1r","1wing1"],
+         ["1wing1r","1wing2"],
+         ["1wing1r","1wing2r"],
+         ["1wing1r","1wing1rr"],
+         ["1wing1r","1wing2rr"],
+         ["1wing1r","1wing3rr"],
+         ["1wing1r","1wing4rr"],
+
+         ["1wing1","1wing2r"],
+         ["1wing2","1wing2r"],
+
+         ["1wing2r","1wing1rr"],
+         ["1wing2r","1wing2rr"],
+         ["1wing2r","1wing3rr"],
+         ["1wing2r","1wing4rr"],
+
+         //side plate
+         ["1wing1rr","1wing2rr2"],
+         ["1wing1rr","1wing3rr2"],
+         ["1wing1rr","1wing4rr"],
+
+         ["1wing2rr2","1wing3rr2"],
+         ["1wing2rr2","1wing4rr"],
+
+         ["1wing3rr2","1wing4rr"],
+
+         //0 length beam to prevent aero normals from being bent
+         {"beamSpring":101000,"beamDamp":25},
+         {"beamDeform":"FLT_MAX","beamStrength":"FLT_MAX"},
+         ["1wing2ll","1wing2ll2", {"optional":true}],
+         ["1wing3ll","1wing3ll2", {"optional":true}],
+
+         ["1wing2rr","1wing2rr2", {"optional":true}],
+         ["1wing3rr","1wing3rr2", {"optional":true}],
+
+         //cross-wing stiffeners
+         {"beamDeform":2000,"beamStrength":30000},
+         {"beamSpring":151000,"beamDamp":25},
+         ["1wing3rr","1wing3ll"],
+         ["1wing3rr","1wing4ll"],
+
+         ["1wing4rr","1wing3ll"],
+         ["1wing4rr","1wing4ll"],
+
+         ["1wing1","1wing1ll"],
+         ["1wing1","1wing2ll"],
+         ["1wing1","1wing3ll"],
+         ["1wing1","1wing4ll"],
+
+         ["1wing2","1wing1ll"],
+         ["1wing2","1wing2ll"],
+         ["1wing2","1wing3ll"],
+         ["1wing2","1wing4ll"],
+
+         ["1wing1","1wing1rr"],
+         ["1wing1","1wing2rr"],
+         ["1wing1","1wing3rr"],
+         ["1wing1","1wing4rr"],
+
+         ["1wing2","1wing1rr"],
+         ["1wing2","1wing2rr"],
+         ["1wing2","1wing3rr"],
+         ["1wing2","1wing4rr"],
+
+         //left support trunk attach
+         {"breakGroup":"spoiler_trunk_L"},
+         {"beamSpring":401000,"beamDamp":15},
+         {"beamDeform":4500,"beamStrength":7600},
+         ["1sp1l", "rfs2ll"],
+         ["1sp1l", "rfs1l"],
+         ["1sp1l", "rfs2"],
+         ["1sp1l", "rfs1"],
+         ["1sp1l", "rfs4l"],
+         ["1sp1l", "rfs1ll"],
+
+         ["1sp2l", "rfs2ll"],
+         ["1sp2l", "rfs1l"],
+         ["1sp2l", "rfs2"],
+         ["1sp2l", "rfs1"],
+         ["1sp2l", "rfs4l"],
+         ["1sp2l", "rfs1ll"],
+
+         //right support trunk attach
+         {"breakGroup":"spoiler_trunk_R"},
+         ["1sp1r", "rfs2rr"],
+         ["1sp1r", "rfs1r"],
+         ["1sp1r", "rfs2"],
+         ["1sp1r", "rfs1"],
+         ["1sp1r", "rfs4r"],
+         ["1sp1r", "rfs1rr"],
+
+         ["1sp2r", "rfs2rr"],
+         ["1sp2r", "rfs1r"],
+         ["1sp2r", "rfs2"],
+         ["1sp2r", "rfs1"],
+         ["1sp2r", "rfs4r"],
+         ["1sp2r", "rfs1rr"],
+
+         //left support trunk rigidifiers
+         {"beamSpring":151000,"beamDamp":25},
+         {"beamDeform":4500,"beamStrength":7600},
+         {"breakGroup":"spoiler_trunk_R"},
+         ["1sp4r", "rfs1r"],
+         ["1sp4r", "rfs2rr"],
+         ["1sp3r", "rfs2rr"],
+         ["1sp3r", "rfs1r"],
+         ["1sp4r", "rfs1"],
+         ["1sp4r", "rfs2"],
+         ["1sp3r", "rfs2"],
+         ["1sp3r", "rfs1"],
+         ["1sp4r", "rfs1rr"],
+         ["1sp3r", "rfs1rr"],
+
+         //right support trunk rigidifiers
+         {"breakGroup":"spoiler_trunk_L"},
+         ["1sp4l", "rfs1l"],
+         ["1sp4l", "rfs2ll"],
+         ["1sp3l", "rfs2ll"],
+         ["1sp3l", "rfs1l"],
+         ["1sp4l", "rfs1"],
+         ["1sp4l", "rfs2"],
+         ["1sp3l", "rfs2"],
+         ["1sp3l", "rfs1"],
+         ["1sp4l", "rfs1ll"],
+         ["1sp3l", "rfs1ll"],
+
+         //left support wing attach
+         {"beamSpring":501000,"beamDamp":25},
+         {"beamDeform":6000,"beamStrength":6500},
+         {"breakGroup":"spoiler_L"},
+         ["1sp3l","1wing1l"],
+         ["1sp3l","1wing2l"],
+         ["1sp3l","1wing1ll"],
+         ["1sp3l","1wing2ll"],
+
+         ["1sp4l","1wing1l"],
+         ["1sp4l","1wing2l"],
+         ["1sp4l","1wing1ll"],
+         ["1sp4l","1wing2ll"],
+
+         //["1sp1l","1wing1l"],
+         //["1sp1l","1wing2l"],
+         //["1sp1l","1wing1ll"],
+         //["1sp1l","1wing2ll"],
+
+         //["1sp2l","1wing1l"],
+         //["1sp2l","1wing2l"],
+         //["1sp2l","1wing1ll"],
+         //["1sp2l","1wing2ll"],
+
+         ["1sp3l","1wing0"],
+         ["1sp4l","1wing0"],
+
+         //["1sp3l","1wing1"],
+         //["1sp3l","1wing2"],
+         //["1sp4l","1wing1"],
+         //["1sp4l","1wing2"],
+
+         //right support wing attach
+         {"beamDeform":6000,"beamStrength":6500},
+         {"breakGroup":"spoiler_R"},
+         ["1sp3r","1wing1r"],
+         ["1sp3r","1wing2r"],
+         ["1sp3r","1wing1rr"],
+         ["1sp3r","1wing2rr"],
+
+         ["1sp4r","1wing1r"],
+         ["1sp4r","1wing2r"],
+         ["1sp4r","1wing1rr"],
+         ["1sp4r","1wing2rr"],
+
+         //["1sp1r","1wing1r"],
+         //["1sp1r","1wing2r"],
+         //["1sp1r","1wing1rr"],
+         //["1sp1r","1wing2rr"],
+
+         //["1sp2r","1wing1r"],
+         //["1sp2r","1wing2r"],
+         //["1sp2r","1wing1rr"],
+         //["1sp2r","1wing2rr"],
+
+         ["1sp3r","1wing0"],
+         ["1sp4r","1wing0"],
+
+         //["1sp3r","1wing1"],
+         //["1sp3r","1wing2"],
+         //["1sp4r","1wing1"],
+         //["1sp4r","1wing2"],
+         {"breakGroup":""},
+
+         //damp help
+         {"beamSpring":0,"beamDamp":25},
+         {"breakGroup":["spoiler_R","spoiler_trunk_R"]},
+         {"breakGroupType":1},
+         ["1wing4rr", "rx6r"],
+         ["1wing1rr", "rx6r"],
+         {"breakGroup":["spoiler_L","spoiler_trunk_L"]},
+         ["1wing4ll", "rx6l"],
+         ["1wing1ll", "rx6l"],
+         {"breakGroupType":0},
+         {"breakGroup":""},
+   ],
+   "triangles": [
+       ["id1:","id2:","id3:"],
+       {"triangleType":"NORMALTYPE"},
+       {"dragCoef":70, "liftCoef":78.3849},
+       {"groundModel":"plastic"},
+       ["1wing1ll","1wing2ll","1wing1l", {"liftCoef":212.759, "stallAngle":0.5}],
+       ["1wing2ll","1wing2l","1wing1l", {"liftCoef":212.759, "stallAngle":0.5}],
+
+       ["1wing1l","1wing2l","1wing2", {"liftCoef":212.759, "stallAngle":0.5}],
+       ["1wing1l","1wing2","1wing1", {"liftCoef":212.759, "stallAngle":0.5}],
+
+       ["1wing1","1wing2","1wing1r", {"liftCoef":212.759, "stallAngle":0.5}],
+       ["1wing2","1wing2r","1wing1r", {"liftCoef":212.759, "stallAngle":0.5}],
+
+       ["1wing1r","1wing2r","1wing2rr", {"liftCoef":212.759, "stallAngle":0.5}],
+       ["1wing1r","1wing2rr","1wing1rr", {"liftCoef":212.759, "stallAngle":0.5}],
+
+       //side
+       {"dragCoef":40, "liftCoef":44.7914},
+       ["1wing2ll2","1wing3ll2","1wing1ll"],
+       ["1wing2ll2","1wing1ll","1wing4ll"],
+       ["1wing2rr2","1wing1rr","1wing3rr2"],
+       ["1wing2rr2","1wing4rr","1wing1rr"],
+
+       //supports
+       {"dragCoef":5, "liftCoef":5.5989},
+       ["1sp3l", "1sp1l", "1sp2l"],
+       ["1sp2l", "1sp4l", "1sp3l"],
+
+       ["1sp1r", "1sp3r", "1sp2r"],
+       ["1sp4r", "1sp2r", "1sp3r"],
+
+   ],
+},
+}

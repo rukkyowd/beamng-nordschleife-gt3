@@ -1,0 +1,18 @@
+{
+"scintilla_lumirank": {
+    "information":{
+        "authors":"Turbo49",
+        "name":"3-Digit Display",
+        "value":200,
+    },
+    "slotType" : "scintilla_lumirank",
+    "flexbodies": [
+         ["mesh", "[group]:", "nonFlexMaterials"],
+         ["scintilla_lumirank", ["scintilla_windshield", "scintilla_chassis"]],
+    ],
+        "controller": [
+        ["fileName"],
+        ["numberLumirank", {"materialName": "@scintilla_lumiranknumber", "textureWidth":1024, "textureHeight":532, "htmlPath": "local://local/vehicles/scintilla/bodywork/numberplates/scintilla_lumiranknumber.html", "number":"$racingnumber"}],
+    ],
+},
+}

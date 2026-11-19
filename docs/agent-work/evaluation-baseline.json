@@ -1,0 +1,9 @@
+{
+  "paceReferenceRun": "20261107T180036Z_462458",
+  "selectedBy": "user",
+  "role": "Full-lap demonstrated pace reference, including mixed set-speed control",
+  "useFullLapIncludingIncidents": true,
+  "retainModeAndSetpointContext": true,
+  "comparison": "Match nodes and corner phases; report pace, line, stability and contacts together",
+  "currentRegressionEvidenceVideo": "C:\\Users\\Paul\\Videos\\Captures\\BeamNG.drive - 0.40.3.0.290897 - RELEASE - Direct3D11 2026-11-08 16-45-17.mp4"
+}

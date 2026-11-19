@@ -1,0 +1,19 @@
+{
+  "name": "GT3 Race Control Ticker",
+  "author": "Scintilla GT3 Races",
+  "version": "4.0",
+  "description": "Race-control ticker: priority-coloured flag / battle / pit / lap messages, lap counter and session clock.",
+  "directive": "gt3Ticker",
+  "domElement": "<gt3-ticker></gt3-ticker>",
+  "css": {
+    "width": "600px",
+    "height": "32px",
+    "bottom": "20px",
+    "left": "50%",
+    "marginLeft": "-330px"
+  },
+  "preserveAspectRatio": false,
+  "types": [
+    "ui.apps.categories.racing"
+  ]
+}

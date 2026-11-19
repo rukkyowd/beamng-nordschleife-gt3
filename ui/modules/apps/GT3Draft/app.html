@@ -1,0 +1,56 @@
+<div class="gt3draft">
+<style>
+@font-face{font-family:'GT3 Archivo';font-weight:500;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Medium.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:700;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Bold.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:900;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Black.ttf') format('truetype')}
+
+.gt3draft{position:relative;width:100%;height:100%;overflow:hidden;pointer-events:none;contain:layout style;
+  --panel:rgba(12,15,20,.58);--panel2:rgba(6,8,11,.64);--line:rgba(255,255,255,.14);--line2:rgba(255,255,255,.06);
+  --white:#f4f6f8;--dim:#a7b1ba;--faint:#8b96a0;--orange:#ff4d14;--green:#22e06a;--red:#ff3b30;--yellow:#ffd400;
+  --font:'GT3 Archivo','Archivo SemiExpanded','Bahnschrift SemiCondensed','Arial Narrow',Arial,sans-serif;
+  font-family:var(--font);color:var(--white);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 3px rgba(0,0,0,.92)}
+.gt3draft *{box-sizing:border-box;margin:0;padding:0}
+.gt3draft .hud{position:absolute;left:0;top:0;transform-origin:0 0}
+.gt3draft .draft{position:relative;background:linear-gradient(180deg,var(--panel),var(--panel2));
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-left:3px solid var(--orange);
+  box-shadow:0 12px 26px rgba(0,0,0,.40),inset 0 1px 0 rgba(255,255,255,.12);padding:4px 10px 5px;
+  clip-path:polygon(0 0,100% 0,100% 100%,10px 100%,0 calc(100% - 10px));
+  animation:gt3draft-in .5s .16s cubic-bezier(.2,.85,.25,1) both}
+@keyframes gt3draft-in{from{opacity:0;transform:translateY(20px)}to{opacity:1;transform:none}}
+.gt3draft .top{display:flex;align-items:baseline}
+.gt3draft .lab{font-size:8px;font-weight:700;letter-spacing:1.9px;color:var(--faint)}
+.gt3draft .state{font-size:10px;font-weight:900;letter-spacing:1.4px;color:var(--orange);margin-left:8px;text-shadow:0 0 6px rgba(255,77,20,.4)}
+.gt3draft .gap{margin-left:auto;font-size:9.5px;font-weight:700;letter-spacing:.4px;color:var(--dim)}
+.gt3draft .gap b{font-size:11.5px;font-weight:900;color:var(--white)}
+.gt3draft .trend{font-size:7.5px;font-weight:700;letter-spacing:1.5px;color:var(--faint);margin-left:9px;min-width:54px;text-align:right}
+.gt3draft .trend.closing{color:var(--green);text-shadow:0 0 6px rgba(34,224,106,.5)}
+.gt3draft .trend.dropping{color:var(--red);text-shadow:0 0 6px rgba(255,59,48,.5)}
+.gt3draft .bars{display:flex;margin-top:3px}
+.gt3draft .bars i{flex:1;height:6px;margin-right:2px;background:rgba(255,255,255,.09);transform:skewX(-20deg);transition:background .18s,box-shadow .18s}
+.gt3draft .bars i.on{background:var(--orange);box-shadow:0 0 6px rgba(255,77,20,.6)}
+.gt3draft .draft.full{border-left-color:var(--green)}
+.gt3draft .draft.full .state{color:var(--green);text-shadow:0 0 6px rgba(34,224,106,.5)}
+.gt3draft .draft.full .bars i.on{background:var(--green);box-shadow:0 0 7px rgba(34,224,106,.6)}
+.gt3draft .draft.clean{border-left-color:rgba(255,255,255,.22)}
+.gt3draft .draft.clean .state{color:var(--dim);text-shadow:none}
+.gt3draft .draft.clean .bars i.on{background:rgba(255,255,255,.22);box-shadow:none}
+.gt3draft .status{position:absolute;left:8px;right:8px;top:50%;height:26px;margin-top:-13px;display:flex;align-items:center;justify-content:center;
+  background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--faint);
+  font-size:9px;font-weight:700;letter-spacing:1.9px;color:var(--faint)}
+</style>
+
+<div class="hud" ng-style="hud.frame">
+  <div class="draft" ng-if="hud.feed" ng-class="{full: hud.level > 80, clean: !hud.active}">
+    <div class="top">
+      <span class="lab">DRAFT</span>
+      <span class="state">{{hud.label}}</span>
+      <span class="trend" ng-class="hud.trendCls" ng-if="hud.trend">{{hud.trend}}</span>
+      <span class="gap" ng-if="hud.has"><b>{{hud.gap}}</b> s</span>
+    </div>
+    <div class="bars"><i ng-repeat="b in hud.bars track by $index" ng-class="{on: b}"></i></div>
+  </div>
+  <div class="status" ng-if="!hud.feed">AWAITING RACE FEED &middot; DRAFT</div>
+</div>
+</div>

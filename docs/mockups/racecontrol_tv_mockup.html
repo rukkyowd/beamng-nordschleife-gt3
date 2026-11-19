@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GT3 RaceControl — TV-broadcast mockup (small panel)</title>
+<style>
+  :root{
+    --accent:#54dbc4; --brake:#ff807b; --purple:#c08cff; --gold:#ffc777; --yellow:#ffd23f;
+    --text:#f2f6f9; --dim:#aebdc9; --faint:#7d8d9a; --line:rgba(255,255,255,.08);
+  }
+  *{box-sizing:border-box;margin:0}
+  body{background:#0a0d11;font:12px "Segoe UI",Arial,sans-serif;color:var(--text);display:flex;flex-direction:column;align-items:center;padding:14px;gap:12px}
+  .demo{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}
+  .demo button{background:#1c2732;border:1px solid #33424f;color:#dfe8ee;border-radius:4px;padding:4px 9px;cursor:pointer;font-size:11px}
+  .demo button:hover{border-color:var(--accent)}
+  .demo .lbl{font-size:9px;letter-spacing:1.5px;color:#66757f}
+
+  /* ============ THE PANEL (this part ships to BeamNG) ============ */
+  .panel{width:var(--w,460px);background:rgba(9,13,18,.88);border:1px solid rgba(255,255,255,.10);border-radius:8px;overflow:hidden;
+         box-shadow:0 8px 28px rgba(0,0,0,.5);backdrop-filter:blur(3px)}
+  .panel *{font-family:"Segoe UI",Arial,sans-serif}
+  .mono{font-family:Consolas,"Courier New",monospace!important}
+
+  /* --- top timing bug --- */
+  .bug{display:flex;align-items:center;height:34px;padding:0 10px;background:linear-gradient(90deg,rgba(84,219,196,.16),transparent 55%);border-bottom:1px solid var(--line)}
+  .bug .flag{min-width:74px;text-align:center;font-size:10px;font-weight:bold;letter-spacing:1px;padding:4px 8px;border-radius:3px;margin-right:10px}
+  .flag.green{background:rgba(84,219,196,.2);color:var(--accent);outline:1px solid rgba(84,219,196,.5)}
+  .flag.yellow{background:var(--yellow);color:#111;animation:blink 1s steps(2,end) infinite}
+  .flag.blue{background:#4da6ff;color:#04121f}
+  .flag.white{background:#e9eff5;color:#111}
+  .flag.cheq{background:repeating-conic-gradient(#111 0% 25%,#fff 0% 50%) 0/8px 8px;color:transparent;box-shadow:inset 0 0 0 1px #fff}
+  @keyframes blink{50%{opacity:.3}}
+  .bug .lap{font-size:12px;font-weight:bold;letter-spacing:.5px}
+  .bug .lap small{color:var(--faint);font-weight:normal}
+  .bug .clock{margin-left:auto;font-size:14px;color:var(--text)}
+  .bug .clock small{color:var(--faint);font-size:10px;margin-right:6px;letter-spacing:1px}
+
+  /* --- ticker --- */
+  .ticker{display:flex;align-items:center;gap:8px;height:24px;padding:0 10px;border-bottom:1px solid var(--line);font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden}
+  .ticker .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px var(--accent);flex:none}
+  .ticker b{color:var(--text)}
+  .ticker .fl{color:var(--purple)}
+  .ticker .inc{color:var(--brake)}
+  .ticker .y{color:var(--yellow)}
+
+  /* --- tower --- */
+  .tower{padding:4px 0}
+  .trow{display:flex;align-items:center;height:27px;padding:0 10px 0 0;border-left:3px solid var(--tc,#555);transition:background .3s}
+  .trow:nth-child(odd){background:rgba(255,255,255,.025)}
+  .trow.followed{background:rgba(84,219,196,.10)!important;outline:1px solid rgba(84,219,196,.35);outline-offset:-1px}
+  .trow.fl-row{animation:flflash 1.2s ease-out 2}
+  @keyframes flflash{0%{background:rgba(192,140,255,.45)}100%{background:rgba(192,140,255,0)}}
+  .trow .pos{width:30px;text-align:center;font-size:12px;font-weight:bold;color:var(--dim)}
+  .trow.p1 .pos{color:var(--gold)}
+  .trow .who{flex:1;min-width:0}
+  .trow .abbr{font-size:12px;font-weight:bold;letter-spacing:.5px}
+  .trow .team{font-size:9px;color:var(--faint);letter-spacing:.5px;margin-left:6px}
+  .trow .gap{width:70px;text-align:right;font-size:12px;color:var(--dim)}
+  .trow.p1 .gap{color:var(--accent);font-weight:bold}
+  .trow .l{width:52px;text-align:right;font-size:10px;color:var(--faint)}
+  .trow .st{width:34px;text-align:center;font-size:8px;letter-spacing:1px;color:var(--faint)}
+  .trow .st.pit{color:var(--gold)}
+  .trow .st.dmg{color:var(--brake)}
+  .trow .st.ret{color:#5a646d;text-decoration:line-through}
+
+  /* --- sector strip --- */
+  .secline{display:flex;gap:2px;padding:6px 10px 4px;border-top:1px solid var(--line)}
+  .secline .s{flex:1;height:10px;border-radius:2px;background:#1d2933}
+  .s.ok{background:#2e5f57}
+  .s.pg{background:rgba(84,219,196,.75)}
+  .s.pp{background:var(--purple);animation:blink 1.2s ease-out 2}
+  .s.py{background:var(--yellow)}
+  .s.cur{outline:1px solid var(--accent);outline-offset:1px;animation:blink 1s steps(2,end) infinite}
+
+  /* --- followed car strip --- */
+  .me{display:flex;align-items:stretch;border-top:1px solid var(--line)}
+  .me .d{flex:1.1;padding:8px 10px;border-right:1px solid var(--line)}
+  .me .d small{display:block;font-size:9px;letter-spacing:1.5px;color:var(--faint);margin-bottom:2px}
+  .me .d .v{font-size:26px;line-height:1;color:var(--brake)}
+  .me .d .v.gain{color:var(--accent)}
+  .me .lap{flex:1;padding:8px 10px;border-right:1px solid var(--line)}
+  .me .lap .v{font-size:22px;line-height:1.1}
+  .me .lap .v small{font-size:13px;color:var(--faint)}
+  .me .pb{flex:1;padding:8px 10px}
+  .me .pb .v{font-size:14px;line-height:1.35}
+  .me .pb .v.fl{color:var(--purple)}
+  .me .pb small{font-size:9px;letter-spacing:1.5px;color:var(--faint)}
+
+  /* --- pedals --- */
+  .pedals{display:flex;gap:10px;padding:6px 10px 8px;border-top:1px solid var(--line)}
+  .pedals .p{flex:1}
+  .pedals .p small{font-size:8px;letter-spacing:1px;color:var(--faint)}
+  .pedals .bar{height:4px;background:#1d2933;border-radius:2px;margin-top:2px}
+  .pedals .bar i{display:block;height:100%;border-radius:2px}
+  .pedals .thr i{background:var(--accent)}
+  .pedals .brk i{background:var(--brake)}
+  .pedals .str i{background:#4da6ff}
+  .pedals .gear{flex:none;display:flex;flex-direction:column;align-items:center;width:44px}
+  .pedals .gear b{font-size:22px;line-height:1;color:var(--text)}
+  .pedals .gear small{font-size:8px;letter-spacing:1px;color:var(--faint)}
+  .mock-note{font-size:9px;letter-spacing:2px;color:#66757f}
+</style>
+</head>
+<body>
+
+<div class="demo">
+  <span class="lbl">DEMO CONTROLS (NOT IN-GAME)</span>
+  <button onclick="setFlag('yellow')">Yellow</button>
+  <button onclick="setFlag('blue')">Blue</button>
+  <button onclick="setFlag('cheq')">Chequered</button>
+  <button onclick="setFlag('green')">Green</button>
+  <button onclick="flashFL()">Fastest lap</button>
+  <button onclick="event_()">Contact event</button>
+  <span class="lbl" style="margin-left:10px">PANEL WIDTH</span>
+  <button onclick="w(460)">460</button>
+  <button onclick="w(380)">380</button>
+  <button onclick="w(300)">300</button>
+</div>
+
+<div class="panel" id="panel">
+  <div class="bug">
+    <div class="flag green" id="flag">GREEN</div>
+    <div class="lap">LAP 2<small>/4</small></div>
+    <div class="clock mono"><small>RACE</small><span id="sessClock">07:42.6</span></div>
+  </div>
+
+  <div class="ticker"><div class="dot"></div><span id="ticker"></span></div>
+
+  <div class="tower" id="tower"></div>
+
+  <div class="secline" id="sectors"></div>
+
+  <div class="me">
+    <div class="d"><small>TO LEADER</small><div class="v mono" id="delta">−0.83</div></div>
+    <div class="lap"><small>CURRENT LAP</small><div class="v mono" id="lapClock">1:24.1</div></div>
+    <div class="pb"><small>LAST · BEST</small><div class="v mono">7:06.31 <span class="fl">7:04.99</span></div></div>
+  </div>
+
+  <div class="pedals">
+    <div class="p"><small>THROTTLE</small><div class="bar thr"><i id="bThr" style="width:78%"></i></div></div>
+    <div class="p"><small>BRAKE</small><div class="bar brk"><i id="bBrk" style="width:34%"></i></div></div>
+    <div class="p"><small>STEER</small><div class="bar str"><i id="bStr" style="width:80%"></i></div></div>
+    <div class="gear"><b id="gear">4</b><small>GEAR</small></div>
+  </div>
+</div>
+
+<div class="mock-note">UI MOCKUP · FAKE DATA · TV-BROADCAST STYLE FOR SMALL IN-GAME PANEL</div>
+
+<script>
+const CARS=[
+ {pos:1,tc:'#2f7de1',abbr:'HAL',team:'Halten Motorsport',gap:'LEADER',lap:2,best:'7:04.2',st:''},
+ {pos:2,tc:'#f2a900',abbr:'SPE',team:'Speer Athletic',gap:'+0.83',lap:2,best:'7:04.6',st:''},
+ {pos:3,tc:'#e63946',abbr:'VRS',team:'VRS Racing',gap:'+11.8',lap:2,best:'7:04.9',st:'',followed:true},
+ {pos:4,tc:'#00b389',abbr:'NWD',team:'Nordwind GT',gap:'+14.2',lap:2,best:'7:05.4',st:''},
+ {pos:5,tc:'#c08cff',abbr:'AMB',team:'Amberline',gap:'+21.7',lap:2,best:'7:06.0',st:''},
+ {pos:6,tc:'#ff8c42',abbr:'KES',team:'Kessler Tuning',gap:'+26.4',lap:2,best:'7:06.8',st:''},
+ {pos:7,tc:'#9aa7b0',abbr:'G7W',team:'Grid 7 Works',gap:'+33.1',lap:1,best:'7:07.5',st:''},
+ {pos:8,tc:'#4da6ff',abbr:'EPA',team:'Eschbach Pro-AM',gap:'+41.9',lap:1,best:'7:09.1',st:'PIT'},
+ {pos:9,tc:'#54dbc4',abbr:'HHT',team:'Hohe Aht Racing',gap:'+58.3',lap:1,best:'7:11.9',st:'DMG'},
+ {pos:10,tc:'#6b7684',abbr:'SCH',team:'Schwalbe Squadra',gap:'OUT',lap:1,best:'7:14.2',st:'RET'},
+];
+const SECS=['ok','ok','ok','ok','pp','','','','py','','ok','ok','','','ok','','ok','','','','ok','cur'];
+
+function tower(flIdx){
+  document.getElementById('tower').innerHTML=CARS.map((c,i)=>`
+   <div class="trow ${c.followed?'followed':''} ${c.pos==1?'p1':''} ${i===flIdx?'fl-row':''}" style="--tc:${c.tc}">
+     <div class="pos">${c.pos}</div>
+     <div class="who"><span class="abbr">${c.abbr}</span><span class="team">${c.team}</span></div>
+     <div class="gap mono">${c.gap}</div>
+     <div class="l mono">L${c.lap}</div>
+     <div class="l mono">${c.best}</div>
+     <div class="st ${c.st.toLowerCase()}">${c.st||'&nbsp;'}</div>
+   </div>`).join('');
+}
+function sectors(){document.getElementById('sectors').innerHTML=SECS.map(s=>`<div class="s ${s}"></div>`).join('')}
+tower();sectors();
+
+// ticker + events
+const TICK=[
+ ['','GREEN FLAG — GT3 racers unleashed'],
+ ['fl','FASTEST LAP <b>7:04.213</b> — <b>SPE</b> Speer Athletic'],
+ ['','PURPLE SECTOR S5 Schwedenkreuz — <b>SPE</b>'],
+ ['inc','CONTACT — <b>KES</b> spins at Adenauer Forst, rejoining'],
+ ['y','YELLOW — Kallenhard sector'],
+];
+let ti=0;
+function event_(){ ti++; const [c,m]=TICK[ti%TICK.length]; const el=document.getElementById('ticker'); el.innerHTML=m; el.className=''; }
+document.getElementById('ticker').innerHTML=TICK[1][1];
+
+// flags
+function setFlag(f){
+  const e=document.getElementById('flag');
+  e.className='flag '+f;
+  e.textContent=f==='cheq'?'FINISH':f.toUpperCase();
+}
+function flashFL(){
+  tower(1);
+  setTimeout(()=>tower(),2600);
+}
+
+// live clocks + pedals
+let sess=462.6,lap=83.46,thr=78,brk=34,gear=4;
+setInterval(()=>{
+  sess+=0.1;lap+=0.1;
+  if(lap>124){lap=72;brk=88;thr=2;}
+  document.getElementById('sessClock').textContent=Math.floor(sess/60)+':'+(sess%60).toFixed(1).padStart(4,'0');
+  document.getElementById('lapClock').textContent=Math.floor(lap/60)+':'+(lap%60).toFixed(1).padStart(4,'0');
+  // simple pedal simulation: braking zone then power
+  brk=Math.max(0,brk-7); thr=Math.min(100,thr+9);
+  if(brk>0)thr=Math.max(0,100-brk*2.4);
+  gear=Math.max(2,Math.min(6,4+Math.round((thr-40)/25)));
+  document.getElementById('bThr').style.width=thr+'%';
+  document.getElementById('bBrk').style.width=brk+'%';
+  document.getElementById('bStr').style.width=(55+Math.sin(sess*.9)*35)+'%';
+  document.getElementById('gear').textContent=gear;
+},100);
+
+function w(px){document.getElementById('panel').style.setProperty('--w',px+'px');}
+</script>
+</body>
+</html>

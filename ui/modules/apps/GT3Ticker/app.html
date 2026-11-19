@@ -1,0 +1,62 @@
+<div class="gt3ticker">
+<style>
+@font-face{font-family:'GT3 Archivo';font-weight:500;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Medium.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:700;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Bold.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:900;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Black.ttf') format('truetype')}
+
+.gt3ticker{position:relative;width:100%;height:100%;overflow:hidden;pointer-events:none;contain:layout style;
+  --panel:rgba(12,15,20,.58);--line:rgba(255,255,255,.14);--white:#f4f6f8;--dim:#a7b1ba;--faint:#8b96a0;
+  --orange:#ff4d14;--green:#22e06a;--red:#ff3b30;--yellow:#ffd400;--purple:#c05cff;
+  --font:'GT3 Archivo','Archivo SemiExpanded','Bahnschrift SemiCondensed','Arial Narrow',Arial,sans-serif;
+  font-family:var(--font);color:var(--white);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 3px rgba(0,0,0,.92)}
+.gt3ticker *{box-sizing:border-box;margin:0;padding:0}
+.gt3ticker .hud{position:absolute;left:0;top:0;transform-origin:0 0}
+.gt3ticker .ticker{position:relative;width:100%;height:100%;display:flex;align-items:stretch;
+  background:linear-gradient(180deg,rgba(12,15,20,.60),rgba(6,8,11,.66));
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--line);
+  box-shadow:0 10px 28px rgba(0,0,0,.40),inset 0 1px 0 rgba(255,255,255,.12);
+  overflow:hidden;animation:gt3-fade .7s .3s ease both;
+  clip-path:polygon(0 0,100% 0,100% 100%,10px 100%,0 calc(100% - 10px))}
+@keyframes gt3-fade{from{opacity:0}to{opacity:1}}
+.gt3ticker .holdbar{position:absolute;left:0;bottom:0;height:2px;background:var(--orange);animation:gt3-hold 7s linear both;pointer-events:none}
+.gt3ticker .holdbar.green{background:var(--green)}
+.gt3ticker .holdbar.yellow{background:var(--yellow)}
+.gt3ticker .holdbar.red{background:var(--red)}
+.gt3ticker .holdbar.battle{background:var(--purple)}
+.gt3ticker .holdbar.cheq{background:var(--white)}
+.gt3ticker .holdbar.info{background:#59636d}
+@keyframes gt3-hold{from{width:0}to{width:100%}}
+.gt3ticker .tag{display:flex;align-items:center;padding:0 10px;background:var(--orange);color:#08090b;
+  font-weight:900;font-size:8.5px;letter-spacing:1.5px;white-space:nowrap;transition:background .2s}
+.gt3ticker .ticker.green .tag{background:var(--green)}
+.gt3ticker .ticker.yellow .tag{background:var(--yellow)}
+.gt3ticker .ticker.red .tag{background:var(--red);color:#fff}
+.gt3ticker .ticker.final .tag{background:var(--orange)}
+.gt3ticker .ticker.battle .tag{background:var(--purple);color:#fff}
+.gt3ticker .ticker.cheq .tag{background:repeating-conic-gradient(#f4f6f8 0% 25%,#08090b 0% 50%) 0/6px 6px;color:#fff;text-shadow:0 1px 2px #000}
+.gt3ticker .ticker.info .tag{background:#3b444d;color:var(--white)}
+.gt3ticker .msg{flex:1;display:flex;align-items:center;padding:0 12px;overflow:hidden;font-size:12px;font-weight:500;letter-spacing:.55px;color:var(--white)}
+.gt3ticker .msg span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:gt3-msgIn .42s cubic-bezier(.2,.9,.2,1)}
+@keyframes gt3-msgIn{from{transform:translateY(13px);opacity:0}to{transform:none;opacity:1}}
+.gt3ticker .lapbox{display:flex;align-items:center;padding:0 10px;border-left:1px solid var(--line);
+  font-size:8.5px;font-weight:700;letter-spacing:1.4px;color:var(--faint);white-space:nowrap}
+.gt3ticker .lapbox b{color:var(--dim);font-weight:900;font-size:10px;margin-left:4px;letter-spacing:.3px}
+.gt3ticker .clock{display:flex;align-items:center;padding:0 10px;border-left:1px solid var(--line);
+  font-size:9.5px;font-weight:700;letter-spacing:1px;color:var(--dim)}
+.gt3ticker .status{position:absolute;left:0;top:0;width:100%;height:100%;display:flex;align-items:center;justify-content:center;
+  background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--faint);
+  font-size:9.5px;font-weight:700;letter-spacing:2px;color:var(--faint)}
+</style>
+<div class="hud" ng-style="hud.frame">
+  <div class="ticker" ng-class="hud.cls" ng-if="hud.feed && hud.msg">
+    <span class="tag">{{hud.tag}}</span>
+    <span class="msg"><span ng-repeat="m in [hud.msg] track by hud.msgKey">{{m}}</span></span>
+    <span class="lapbox" ng-if="hud.lap != null">LAP<b>{{hud.lap}}{{hud.laps ? '/' + hud.laps : ''}}</b></span>
+    <span class="clock" ng-if="hud.clock">{{hud.clock}}</span>
+    <i class="holdbar" ng-repeat="k in [hud.msgKey] track by k" ng-show="hud.holding" ng-class="hud.cls"></i>
+  </div>
+  <div class="status" ng-if="!hud.feed || !hud.msg">AWAITING RACE FEED &middot; TICKER</div>
+</div>
+</div>

@@ -1,0 +1,50 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>GT3 HUD v4 - app suite harness</title>
+<script src="angular.min.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+  #stage {
+    position: relative; width: 1920px; height: 1080px;
+    background: url('bg1.jpg') center / cover no-repeat;
+  }
+  .slot { position: absolute; }
+  #bar {
+    position: fixed; left: 0; top: 0; right: 0; height: 22px; z-index: 999;
+    background: #0b0e12; color: #7d8b98; font: 11px Consolas, monospace;
+    display: flex; align-items: center; gap: 12px; padding: 0 10px; box-sizing: border-box;
+  }
+  #bar b { color: #ff4d14; letter-spacing: 1px; }
+</style>
+</head>
+<body>
+<div id="bar"><b>HARNESS</b><span>GT3 HUD v4 &middot; 1920x1080 design space &middot; simulated 14-car feed @ 10 Hz</span><span id="status"></span></div>
+<div id="stage" ng-app="beamng.apps">
+  <!-- placement mirrors settings/ui_apps/layouts/mission/aiRace.uilayout.json -->
+  <div class="slot" style="left:20px;top:20px;width:460px;height:358px"><gt3-leaderboard></gt3-leaderboard></div>
+  <div class="slot" style="left:1440px;top:20px;width:460px;height:152px"><gt3-timing></gt3-timing></div>
+  <div class="slot" style="left:20px;top:816px;width:260px;height:244px"><gt3-track-map></gt3-track-map></div>
+  <div class="slot" style="left:1472px;top:946px;width:428px;height:114px"><gt3-cluster></gt3-cluster></div>
+  <div class="slot" style="left:1472px;top:756px;width:428px;height:182px"><gt3-relative></gt3-relative></div>
+  <div class="slot" style="left:1472px;top:694px;width:428px;height:52px"><gt3-draft></gt3-draft></div>
+  <div class="slot" style="left:630px;top:1026px;width:660px;height:34px"><gt3-ticker></gt3-ticker></div>
+</div>
+
+<script>
+  // BeamNG bridge stubs ------------------------------------------------------
+  window.bngApi = { engineLua: function () {} };
+  window.StreamsManager = { add: function () {}, remove: function () {} };
+</script>
+<script>angular.module('beamng.apps', []);</script>
+<script src="/ui/modules/apps/GT3Timing/app.js"></script>
+<script src="/ui/modules/apps/GT3Leaderboard/app.js"></script>
+<script src="/ui/modules/apps/GT3TrackMap/app.js"></script>
+<script src="/ui/modules/apps/GT3Cluster/app.js"></script>
+<script src="/ui/modules/apps/GT3Relative/app.js"></script>
+<script src="/ui/modules/apps/GT3Draft/app.js"></script>
+<script src="/ui/modules/apps/GT3Ticker/app.js"></script>
+<script src="demo.js"></script>
+</body>
+</html>

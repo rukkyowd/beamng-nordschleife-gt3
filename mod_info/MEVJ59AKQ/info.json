@@ -1,0 +1,205 @@
+{
+    "attachments": [
+        {
+            "data_filename": "1152029.png",
+            "original_filename": "screenshot_2024-06-16_13-58-05.png",
+            "thumb_filename": "thumbs\/1152029.jpg"
+        },
+        {
+            "data_filename": "1152030.png",
+            "original_filename": "screenshot_2024-06-07_17-07-06.png",
+            "thumb_filename": "thumbs\/1152030.jpg"
+        },
+        {
+            "data_filename": "1152031.png",
+            "original_filename": "screenshot_2024-06-07_17-02-02.png",
+            "thumb_filename": "thumbs\/1152031.jpg"
+        }
+    ],
+    "resource_id": 31552,
+    "current_version_id": 56826,
+    "download_count": 0,
+    "resource_version_id": 56877,
+    "version_string": "3.0",
+    "last_update": 1725869078,
+    "rating_avg": 0,
+    "rating_count": 0,
+    "rating_sum": 0,
+    "resource_category_id": 8,
+    "resource_date": 1725869078,
+    "review_count": 0,
+    "tag_line": "Telemetry-trained GT3 AI for the Nordschleife.",
+    "update_count": 1,
+    "path": "MEVJ59AKQ\/56826\/",
+    "filename": "scintillagt3races.zip",
+    "title": "Scintilla GT3 Nurburgring Nordschleife Race",
+    "user_id": 480820,
+    "username": "GamerRukky",
+    "tagid": "MEVJ59AKQ",
+    "message": "Scintilla GT3 Nordschleife now uses a deterministic Lua racing-intelligence rebuild for the original one-lap race. Equal Scintilla GT3 opponents plan real geometric corridors, live per-corridor speed, track-limit recovery, predictive traffic, and immutable side-by-side ownership.\n\n[B]Deterministic GT3 AI in this build[/B]\n- Eight geometric offset corridors cover the normal line, attack, defense, side-by-side survival, abort, exit-open, and recovery states.\n- Live target speed is calculated from corridor identity, corner phase, available width, traffic, and survival clearance.\n- Three-wide traffic is captured and resolved in one snapshot/resolve/consume pass.\n- The corner-phase sequencer is the sole brake/lift authority; flat-out, apex-coast, and release states command zero brake.\n- The native fixed-speed controller is disabled at every actuator entry point.\n- Validation telemetry records commanded versus actual offset and speed, side locks, curb-hold distance, and phase sanction state.\n\n[B]Important[/B]\nThis rebuild has no policy network, critic, UDP bridge, training pipeline, or Python runtime dependency.\n\n[B]Required[/B]\nYou still need the ks_nord Nordschleife map version attached/linked below. The scenario expects that route and its race path.\n[ATTACH]1152029[/ATTACH] [ATTACH]1152030[/ATTACH] [ATTACH]1152031[/ATTACH] [ATTACH]1152037[/ATTACH] [ATTACH]1163389[/ATTACH] [ATTACH]1163390[/ATTACH] [ATTACH]1163391[/ATTACH]\n\n[B]Credits[/B]\n[B]Gamergull[/B] - Adding extra features to the [URL='https://www.beamng.com/resources/gulls-asphalt-race-scenarios.20813/']G.A.R.S.[/URL] mod\n[B]Rukky[/B] - Race files, scenarios, AI performance work, deterministic racecraft iteration, and testing.\n[B]Exchy[/B] - Scintilla GT3 racing parts used in this scenario\n[B]Kirbyguy[/B] - [URL='https://www.beamng.com/threads/n%C3%BCrburgring-nordschleife-gp-strecke.95307/']Nordschleife Map[/URL]\n\n[B]Additional Mods Needed[/B]\n[URL='https://www.beamng.com/resources/scintilla-gt3-racing-parts.23027/']Scintilla GT3 Parts[/URL]\n[URL='https://www.mediafire.com/file/n2iqjnbmdy8gxfk/ks_nord_v20231124_v2.zip/file']Nurburgring Nordschleife Map[/URL]\n[URL='https://www.beamng.com/resources/cd-corse-spa-motors-for-the-scintilla.31448/']Liveries[/URL]",
+    "category_title": "",
+    "prefix_title": "Beta",
+    "via": "packed by repo on Tue, 10 Sep 2024 11:00:32 GMT",
+    "hashes": [
+        [
+            "levels\/ks_nord\/readme.txt",
+            "693f24fb4cdcc92d"
+        ],
+        [
+            "levels\/ks_nord\/scenarios\/nordschleife_custom.race.json",
+            "62ca914c679cebaf"
+        ],
+        [
+            "levels\/ks_nord\/scenarios\/nordschleife2_custom.race.json",
+            "d0d148ceae701d7e"
+        ],
+        [
+            "levels\/ks_nord\/scenarios\/nordschleife\/scintilla.vehGroup.json",
+            "18095ffec97bd48a"
+        ],
+        [
+            "levels\/ks_nord\/scenarios\/nordschleife\/scintillarace.json",
+            "ac60652f8d174aca"
+        ],
+        [
+            "levels\/ks_nord\/scenarios\/nordschleife\/scintillarace.jpg",
+            "9af93eb3ee57ec20"
+        ],
+        [
+            "levels\/ks_nord\/scenarios\/nordschleife\/fg_race_all_variables.json",
+            "0a8a821929657994"
+        ],
+        [
+            "flowEditor\/RaceScenario\/race.flow.json",
+            "40004057f223b9f2"
+        ],
+        [
+            "flowEditor\/RaceScenario\/race.flow - Copy.json",
+            "96d84425c8be2a74"
+        ],
+        [
+            "flowEditor\/RaceScenario\/customNodes\/aggressionModifierNode.lua",
+            "dd4589749419ee5b"
+        ],
+        [
+            "flowEditor\/RaceScenario\/customNodes\/getCompletePathNode.lua",
+            "402dffcb07508444"
+        ],
+        [
+            "flowEditor\/RaceScenario\/customNodes\/getRankStringNode.lua",
+            "a8d24fafea33ffca"
+        ],
+        [
+            "flowEditor\/RaceScenario\/customNodes\/racerIdValidatorNode.lua",
+            "69007171d97448e8"
+        ],
+        [
+            "flowEditor\/RaceScenario\/customNodes\/vehicleOnRoadNode.lua",
+            "7b110336cd818089"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_SAFE.pc",
+            "f75d9aade0373532"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_NORDSCHLEIFE.png",
+            "759aedd2f9671d88"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_NURBURGRING-GP.png",
+            "759aedd2f9671d88"
+        ],
+        [
+            "vehicles\/scintilla\/info_EX_GT3_AGGRESIVE.json",
+            "6dab5b4522c556d3"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_NURBURGRING-GP2.pc",
+            "ef0d2b67c9131db8"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_AGGRESIVE5.jpg",
+            "15e63bdbbadeebe2"
+        ],
+        [
+            "vehicles\/scintilla\/info_EX_GT3_NURBURGRING-GP.json",
+            "09768384bb954945"
+        ],
+        [
+            "vehicles\/scintilla\/info_EX_GT3_NORDSCHLEIFE.json",
+            "11f117aa527ebae4"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_AGGRESIVE.pc",
+            "f54546b2dca6e455"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_AGGRESIVE3.pc",
+            "3444203f6b10fd4c"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_AGGRESIVE.png",
+            "de3134c590ca7fb0"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_NURBURGRING-GP3.pc",
+            "7269578761919645"
+        ],
+        [
+            "vehicles\/scintilla\/info_EX_GT3_SAFE.json",
+            "1aa07643eee5753e"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_NORDSCHLEIFE.pc",
+            "557971f70ed7fd2f"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_NURBURGRING-GP4.jpg",
+            "0171a0f28094698d"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_NURBURGRING-GP5.pc",
+            "ef27a51dde3c63c4"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_NURBURGRING-GP2.jpg",
+            "de5d0c61474e0c7f"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_NURBURGRING-GP.pc",
+            "6bb89f2cbe699bc6"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_NURBURGRING-GP3.jpg",
+            "b62b4ad408acd7f9"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_AGGRESIVE4.jpg",
+            "73a75e60e887d852"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_AGGRESIVE5.pc",
+            "07609db27f46d6a0"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_NURBURGRING-GP4.pc",
+            "3c7d5ff17f8f41c2"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_SAFE.png",
+            "63333aa5b691030f"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_AGGRESIVE4.pc",
+            "f1ba16e69ef8bb3c"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_AGGRESIVE2.pc",
+            "fe462aec039ef1ce"
+        ],
+        [
+            "vehicles\/scintilla\/EX_GT3_NURBURGRING-GP5.jpg",
+            "5662908d51dc393f"
+        ]
+    ]
+}

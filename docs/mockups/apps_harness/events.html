@@ -1,0 +1,29 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>GT3 Race Events - overlay harness</title>
+<script src="angular.min.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+  #stage { position: relative; width: 1920px; height: 1080px; background: url('bg1.jpg') center / cover no-repeat; }
+</style>
+</head>
+<body>
+<div id="stage" ng-app="beamng.apps">
+  <div style="position:absolute;inset:0"><gt3-race-events></gt3-race-events></div>
+</div>
+<script>
+  window.bngApi = { engineLua: function () {} };
+  window.StreamsManager = { add: function () {}, remove: function () {} };
+  // ?hold=1 freezes the wipe sweep mid-animation for screenshots
+  if (location.search.indexOf('hold') >= 0) {
+    document.write('<style>.gt3events .wipe-band{animation-delay:-0.9s !important;animation-play-state:paused !important}' +
+      '.gt3events .finish-card{animation-play-state:paused !important;animation-delay:-0.4s !important}</style>');
+  }
+</script>
+<script>angular.module('beamng.apps', []);</script>
+<script src="/ui/modules/apps/GT3RaceEvents/app.js"></script>
+<script src="events-demo.js"></script>
+</body>
+</html>

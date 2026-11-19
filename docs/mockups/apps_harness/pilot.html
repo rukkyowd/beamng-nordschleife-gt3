@@ -1,0 +1,69 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>GT3 AI Pilot drawer - harness</title>
+<script src="angular.min.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+  #stage { position: relative; width: 1920px; height: 1080px; background: url('bg1.jpg') center / cover no-repeat; }
+</style>
+</head>
+<body>
+<div id="stage" ng-app="beamng.apps">
+  <div style="position:absolute;left:795px;bottom:60px;width:330px;height:430px"><gt3-pilot></gt3-pilot></div>
+</div>
+<script>
+  window.bngApi = { engineLua: function () {} };
+  window.StreamsManager = { add: function () {}, remove: function () {} };
+</script>
+<script>angular.module('beamng.apps', []);</script>
+<script src="/ui/modules/apps/GT3Pilot/app.js"></script>
+<script>
+  (function () {
+    var payload = {
+      version: 4,
+      session: { track: 'NORDSCHLEIFE', series: 'GT3', name: 'RACE 01', lap: 2, laps: 4,
+        sessionTime: 1512, state: 'racing', cars: 14, nodeCount: 1039 },
+      playerId: 104,
+      standings: [
+        { id: 101, pos: 1, no: 9, name: 'M. J\u00c4GER', gap: 0 },
+        { id: 105, pos: 5, no: 22, name: 'K. BURTON', gap: 5.2 }
+      ],
+      flags: { session: 'green' },
+      focusedVehicleId: 105,
+      vehicles: [
+        { id: 101, no: 9, name: 'M. J\u00c4GER', pos: 1, lap: 2, gap: 0, lastLap: 471.203, bestLap: 469.884, speed: 82, status: 'DRAFTING', phase: 'FLAT OUT' },
+        { id: 106, no: 24, name: 'A. MILLER', pos: 6, lap: 2, gap: 6.9, lastLap: 478.221, bestLap: 476.004, speed: 76, status: 'DEFENDING', phase: 'COASTING' },
+        { id: 105, no: 22, name: 'K. BURTON', pos: 5, lap: 2, gap: 5.2, lastLap: 476.884, bestLap: 474.552, speed: 78, status: 'ATTACKING', phase: 'BRAKING', plan: { zone: 'trail_brake', racecraft: 'dive_inside', entrySpeed: 58, lateralG: 1.62, frictionUtilization: 91, brakeEnvelope: 63, slipAngle: 0.07, recovery: 'none' }, actuator: { throttle: 0.42, brake: 0.68, steering: -0.18 } }
+      ]
+    };
+    function broadcast() {
+      var injector = angular.element(document.querySelector('[ng-app]')).injector();
+      if (!injector) { document.title = 'BC-NO-INJECTOR'; return false; }
+      var root = injector.get('$rootScope');
+      root.$apply(function () { root.$broadcast('GT3RaceState', payload); });
+      document.title = 'BC-OK';
+      return true;
+    }
+    window.addEventListener('load', function () {
+      setTimeout(function () {
+        // template loads asynchronously: keep feeding until the drawer links up
+        var tries = 0;
+        var iv = setInterval(function () {
+          tries++;
+          broadcast();                       // keep the feed alive (apps hide when stale)
+          var chip = document.querySelector('.pilot-chip');
+          if (chip && !chip.classList.contains('open')) {
+            chip.click();                    // open the drawer like a user would
+            document.title = 'PILOT-OPEN';
+          } else if (!chip && tries > 20) {
+            document.title = 'PILOT-NO-CHIP';
+          }
+        }, 300);
+      }, 200);
+    });
+  })();
+</script>
+</body>
+</html>

@@ -1,0 +1,417 @@
+{
+"scintilla_body_gt3":{
+    "information":{
+        "authors":"Turbo49",
+        "name":"GT3 Body",
+        "value":6500,
+    },
+    "slotType" :"scintilla_body",
+    "slots":[
+        ["type", "default", "description"],
+        //glass
+        ["scintilla_windshield","scintilla_windshield_gt3", "Windshield"],
+        ["scintilla_rearglass_hardtop","scintilla_rearglass_hardtop_lightweight", "Rear Glass"],
+        ["scintilla_quarterglass_RR","scintilla_fuelcap_R_gt3", "Rear Right Quarter Glass"],
+        ["scintilla_quarterglass_RL","scintilla_fuelcap_L_gt3", "Rear Left Quarter Glass"],
+        //bodywork
+        ["scintilla_door_R_hardtop","scintilla_door_R_gt3", "Right Door"],
+        ["scintilla_door_L_hardtop","scintilla_door_L_gt3", "Left Door"],
+        ["scintilla_rollcage_gt3","scintilla_rollcage_gt3", "Roll Cage"],
+        //["scintilla_roof_accessory_hardtop","","Roof Accessory"],
+        ["scintilla_numberplates","","Number Plates"],
+        ["scintilla_aux_lights_gt3","scintilla_aux_lights_gt3","Auxiliary Lights"],
+    ],
+    "flexbodies":[
+        ["mesh", "[group]:", "nonFlexMaterials"],
+         //body
+         ["scintilla_roof_gt3", ["scintilla_body", "scintilla_chassis"]],
+         ["scintilla_interior_roof_gt3", ["scintilla_body", "scintilla_chassis"]],
+         ["scintilla_interior_roof_gt3_panel", ["scintilla_body", "scintilla_chassis"]],
+    ],
+    "variables": [
+        ["name", "type", "unit", "category", "default", "min", "max", "title", "description"],
+        ["$racingnumber", "range", " ", "Racing", 326, 1, 999, "Number", "Car Number", {"stepDis":1}],
+        ["$muffling", "range", "coef", "Chassis", 0.1, 0, 0.12, "Cabin Muffling Strength", "How much sound is muffled in the driver camera", {"stepDis":0.01}],
+    ],
+    "sounds": {
+        "cabinFilterCoef": "$muffling"
+        "windNode":"bbf2"
+    }
+    "nodes":[
+         ["id", "posX", "posY", "posZ"],
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_METAL"},
+
+         //--BODY--
+         {"selfCollision":true},
+         {"collision":true},
+
+         //roof
+         {"nodeWeight":1.7},
+         //weight added in glass
+         {"group":["scintilla_body","scintilla_roof","gps","scintilla_windshield"]}
+         ["rf1rr",-0.51,-0.409,1.096],
+         ["rf1",0.0,-0.473,1.143],
+         ["rf1ll",0.51,-0.409,1.096],
+
+         {"group":["scintilla_body","scintilla_roof"]}
+         ["rf2r",-0.2,-0.152,1.188],
+         ["rf2l",0.2,-0.152,1.188],
+
+         ["rf3rr",-0.454,0.34,1.07],
+         ["rf3r",-0.198,0.319,1.155],//coupler
+         ["rf3l", 0.198,0.319,1.155],//coupler
+         ["rf3ll",0.454,0.34,1.07],
+
+         ["rf4rr",-0.42,0.526,1.085],
+         ["rf4",0.0,0.551,1.12],
+         ["rf4ll",0.42,0.526,1.085],
+
+         //roof rigidifier
+         {"nodeWeight":2.0},
+         ["rf5",0.0,-0.022,0.96, {"group":"", "selfCollision":false, "collision":false}],
+
+         //pillars
+         {"nodeWeight":1.3},
+         //a pillar
+         ["p1r",-0.611,-0.648,0.955, {"group":["scintilla_body","gps","scintilla_windshield"]}], //weight added by glass
+         ["p1l",0.611,-0.648,0.955, {"group":["scintilla_body","gps","scintilla_windshield"]}], //weight added by glass
+         ["p2r",-0.508,-0.748,0.955],
+         ["p2l",0.508,-0.748,0.955],
+         ["p2rr",-0.516,-0.595,0.869, {"group":"", "selfCollision":false, "collision":false}],
+         ["p2ll",0.516,-0.595,0.869, {"group":"", "selfCollision":false, "collision":false}],
+         {"group":""},
+        ],
+
+    "beams":[
+          ["id1:", "id2:"],
+
+          //--MISC--
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1, "beamShortBound":1},
+
+          //breakable beams
+          {"beamSpring":1001000,"beamDamp":132},
+          {"beamDeform":6500,"beamStrength":19500},
+          {"disableMeshBreaking":true,"disableTriangleBreaking":true},
+          {"deformLimitExpansion":""},
+          ["f6ll", "rf4ll"],
+          ["f6rr", "rf4rr"],
+          {"disableMeshBreaking":false,"disableTriangleBreaking":false},
+
+          //enticer
+          {"beamSpring":5001000,"beamDamp":200},
+          {"beamDeform":18500,"beamStrength":"FLT_MAX"},
+          ["rf4rr", "f1rr"],
+          ["rf4ll", "f1ll"],
+          ["f9ll", "f1ll"],
+          ["f9rr", "f1rr"],
+          ["f5ll", "f3ll"],
+          ["f5rr", "f3rr"],
+
+          ["fx2l", "bbf2l"],
+          ["fx2r", "bbf2r"],
+          {"beamSpring":3001000,"beamDamp":50},
+          ["f6ll", "f3ll"],
+          ["f6lll", "f3ll"],
+          ["f6rr", "f3rr"],
+          ["f6rrr", "f3rr"],
+          ["f6r", "f3rr"],
+          ["f6l", "f3ll"],
+
+          //--BODY--
+
+          //roof main shape
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1, "beamShortBound":1},
+          {"beamSpring":1201000,"beamDamp":125},
+          {"beamDeform":30000,"beamStrength":"FLT_MAX"},
+          {"deformLimitExpansion":1.2},
+          //widthwise
+          {"deformGroup":"windshield_break", "deformationTriggerRatio":0.01},
+          ["rf1ll", "rf1"],
+          ["rf1", "rf1rr"],
+          {"deformGroup":""},
+          ["rf2l", "rf2r"],
+          ["rf3ll", "rf3l"],
+          ["rf3l", "rf3r"],
+          ["rf3r", "rf3rr"],
+          ["rf4ll", "rf4"],
+          ["rf4", "rf4rr"],
+          //lengthwise
+          ["rf1rr", "rf2r"],
+          ["rf1ll", "rf2l"],
+          ["rf1", "rf2r"],
+          ["rf1", "rf2l"],
+          ["rf2l", "rf3l"],
+          ["rf2r", "rf3r"],
+          ["rf3r", "rf4"],
+          ["rf3l", "rf4"],
+          ["rf4ll", "rf3ll", {"deformGroup":"quarterglass_L_break","deformationTriggerRatio":0.01}],
+          ["rf3rr", "rf4rr", {"deformGroup":"quarterglass_R_break","deformationTriggerRatio":0.01}],
+
+          //surficial crossing
+          {"deformLimitExpansion":""},
+          {"beamDeform":19500,"beamStrength":"FLT_MAX"},
+          ["rf2r", "rf3l"],
+          ["rf2l", "rf3r"],
+          ["rf3r", "rf4rr"],
+          ["rf3rr", "rf4"],
+          ["rf3l", "rf4ll"],
+          ["rf3ll", "rf4"],
+          ["rf3l", "rf4rr"],
+          ["rf3r", "rf4ll"],
+          ["rf2r", "rf1ll"],
+          ["rf2l", "rf1rr"],
+
+          //rigids
+          {"beamDeform":12500,"beamStrength":"FLT_MAX"},
+          //widthwise
+          ["rf1ll", "rf1rr", {"deformGroup":"windshield_break", "deformationTriggerRatio":0.01},],
+          ["rf4ll", "rf4rr"],
+          ["rf3ll", "rf3r"],
+          ["rf3l", "rf3rr"],
+          //extra
+          ["rf1ll", "rf3l"],
+          ["rf1rr", "rf3r"],
+          ["rf3rr", "rf2r"],
+          ["rf3ll", "rf2l"],
+
+          //rigidifier
+          {"beamDeform":11500,"beamStrength":"FLT_MAX"},
+          ["rf1", "rf3r"],
+          ["rf1", "rf3l"],
+          ["rf5", "rf1"],
+          ["rf5", "rf1ll"],
+          ["rf5", "rf1rr"],
+          ["rf5", "rf2l"],
+          ["rf5", "rf2r"],
+          ["rf5", "rf3l"],
+          ["rf5", "rf3r"],
+          ["rf5", "rf3ll"],
+          ["rf5", "rf3rr"],
+          ["rf5", "rf4rr"],
+          ["rf5", "rf4ll"],
+          ["rf5", "rf4"],
+
+          //a pillar main shape
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1, "beamShortBound":1},
+          {"beamSpring":2301000,"beamDamp":100},
+          {"beamDeform":35000,"beamStrength":"FLT_MAX"},
+          {"deformGroup":"windshield_break", "deformationTriggerRatio":0.01},
+          {"deformLimitExpansion":1.2},
+          ["rf1rr", "p2r"],
+          ["p2r", "f6rr"],
+          ["rf1rr", "p1r"],
+          ["p1r", "f6rr"],
+          ["p1r", "p2r"],
+          ["rf1ll", "p2l"],
+          ["p2l", "f6ll"],
+          ["rf1ll", "p1l"],
+          ["p1l", "f6ll"],
+          ["p1l", "p2l"],
+
+          //new triangle node
+          {"deformLimitExpansion":""},
+          {"beamDeform":25000,"beamStrength":"FLT_MAX"},
+          ["p2rr", "p2r"],
+          ["p2rr", "p1r"],
+          ["p2ll", "p2l"],
+          ["p2ll", "p1l"],
+          ["p2rr", "rf1rr"],
+          ["p2rr", "f6rr"],
+          ["p2ll", "rf1ll"],
+          ["p2ll", "f6ll"],
+
+          //strength
+          {"beamSpring":2001000,"beamDamp":100},
+          {"beamDeform":4000,"beamStrength":"FLT_MAX"},
+          ["p2rr", "rf2r"],
+          ["p2rr", "f1rr"],
+          ["p2ll", "rf2l"],
+          ["p2ll", "f1ll"],
+          ["p2rr", "rf1"],
+          ["p2rr", "f6r"],
+          ["p2ll", "rf1"],
+          ["p2ll", "f6l"],
+
+          //corners
+          {"beamSpring":1501000,"beamDamp":100},
+          {"beamDeform":4500,"beamStrength":"FLT_MAX"},
+          ["p1r", "rf1"],
+          ["p1r", "f6r"],
+          ["p2r", "rf2r"],
+          ["p2r", "f5rr"],
+          ["p1l", "rf1"],
+          ["p1l", "f6l"],
+          ["p2l", "rf2l"],
+          ["p2l", "f5ll"],
+
+          //rigids
+          {"beamDeform":15000,"beamStrength":"FLT_MAX"},
+          ["rf1rr","f6rr"],
+          ["rf1ll","f6ll"],
+          ["rf1ll", "f1ll"],
+          ["rf1rr", "f1rr"],
+
+          //extra
+          {"beamDeform":4000,"beamStrength":"FLT_MAX"},
+          ["p2ll", "rf1rr"],
+          ["p2rr", "rf1ll"],
+          ["rf1", "p2l"],
+          ["rf1", "p2r"],
+          ["rf1", "f6ll"],
+          ["rf1", "f6rr"],
+          {"deformGroup":""},
+
+          //b pillar main shape
+          {"deformLimitExpansion":1.2},
+          {"beamSpring":1201000,"beamDamp":105},
+          {"beamDeform":35000,"beamStrength":"FLT_MAX"},
+          ["rf3ll", "f10ll", {"deformGroup":"quarterglass_L_break","deformationTriggerRatio":0.01}],
+          ["rf3rr", "f10rr", {"deformGroup":"quarterglass_R_break","deformationTriggerRatio":0.01}],
+          {"deformGroup":"rearglass_break","deformationTriggerRatio":0.01}
+          ["rf4ll", "f10l"],
+          ["rf4rr", "f10r"],
+          {"deformGroup":""}
+
+          //surficial crossing
+          {"deformLimitExpansion":""},
+          {"beamDeform":12500,"beamStrength":"FLT_MAX"},
+          {"deformGroup":"quarterglass_L_break","deformationTriggerRatio":0.01}
+          ["rf3ll", "f10l"],
+          ["f10ll", "rf4ll"],
+          {"deformGroup":"quarterglass_R_break","deformationTriggerRatio":0.01}
+          ["rf4rr", "f10rr"],
+          ["rf3rr", "f10r"],
+          {"deformGroup":""}
+
+          //rigids
+          {"deformLimitExpansion":""},
+          {"beamDeform":15000,"beamStrength":"FLT_MAX"},
+          //corner
+          {"deformGroup":"rearglass_break","deformationTriggerRatio":0.01}
+          ["rf4ll", "f10"],
+          ["rf4", "f10l"],
+          ["rf4", "f10r"],
+          ["rf4rr", "f10"],
+          {"deformGroup":"quarterglass_R_break","deformationTriggerRatio":0.01}
+          ["f10rr", "rf3r"],
+          ["rf3r", "f10r"],
+          {"deformGroup":"quarterglass_L_break","deformationTriggerRatio":0.01}
+          ["f10ll", "rf3l"],
+          ["rf3l", "f10l"],
+          {"deformGroup":""}
+          //vertical
+          {"beamDeform":3000,"beamStrength":"FLT_MAX"},
+          {"deformGroup":"quarterglass_L_break","deformationTriggerRatio":0.01}
+          ["rf3ll", "f8ll"],
+          ["rf4ll", "f9ll"],
+          {"deformGroup":"quarterglass_R_break","deformationTriggerRatio":0.01}
+          ["rf3rr", "f8rr"],
+          ["rf4rr", "f9rr"],
+          {"deformGroup":""}
+
+          //bleed through
+          {"deformLimitExpansion":1.2},
+    ],
+
+    "triangles":[
+        ["id1:", "id2:", "id3:"],
+        {"groundModel":"metal"},
+
+        {"dragCoef":7.0086, "liftCoef":6.2917},
+        //roof
+        {"group":"scintilla_roof"},
+        ["rf2r", "rf1rr", "rf1"],
+        ["rf1", "rf1ll", "rf2l"],
+        ["rf2l", "rf2r", "rf1"],
+        ["rf2r", "rf2l", "rf3l"],
+        ["rf3l", "rf3r", "rf2r"],
+        ["rf3r", "rf3l", "rf4"],
+        ["rf4", "rf3l", "rf4ll"],
+        ["rf4", "rf4rr", "rf3r"],
+        ["rf4rr", "rf3rr", "rf3r"],
+        ["rf3l", "rf3ll", "rf4ll"],
+
+        //rear
+        {"dragCoef":0, "liftCoef":0},
+        {"group":"scintilla_rearwall"},
+        ["rf4ll", "f10l", "f10"],
+        ["f10", "rf4", "rf4ll"],
+        ["rf4", "f10", "rf4rr"],
+        ["rf4rr", "f10", "f10r"],
+
+        //windshield
+        {"dragCoef":9.3449, "liftCoef":8.3889},
+        {"group":"scintilla_windshield"},
+        ["p2l", "f6ll", "p1l" {"liftCoef":8.3889}],
+        ["p2l", "p1l", "rf1ll"{"liftCoef":8.3889}],
+        ["p1r", "f6rr", "p2r" {"liftCoef":8.3889}],
+        ["rf1rr", "p1r", "p2r" {"liftCoef":8.3889}],
+        ["p2r", "f6rr", "f6r" {"liftCoef":8.3889}],
+        ["rf1rr", "p2r", "rf1" {"liftCoef":8.3889}],
+        ["rf1", "p2l", "rf1ll" {"liftCoef":8.3889}],
+        ["p2l", "f6l", "f6ll" {"liftCoef":8.3889}],
+        {"optional":true},
+        ["p2r", "wi1", "rf1" {"liftCoef":8.3889}],
+        ["rf1", "wi1", "p2l" {"liftCoef":8.3889}],
+        ["wi1", "p2r", "f6r" {"liftCoef":8.3889}],
+        ["wi1", "f6l", "p2l" {"liftCoef":8.3889}],
+        ["wi1", "f6r", "f6l" {"liftCoef":8.3889}],
+        {"optional":false},
+
+        //door openings
+        {"dragCoef":12.8492, "liftCoef":11.5348},
+        {"group":"scintilla_rightside"},
+        ["rf1rr", "rf2r",  "p2rr"],
+        ["p2rr",  "p1r",   "rf1rr"],
+        ["f6rr",  "p1r",   "p2rr"],
+        ["f10rr", "rf3r", "rf3rr"],
+        ["p2rr",  "rf2r",  "f10rr"],
+        ["rf3r", "f10rr", "rf2r"],
+        ["f7rr",  "p2rr",  "f8rr"],
+        ["f10rr", "f8rr",  "p2rr"],
+        ["f5rr",  "p2rr",  "f7rr"],
+        ["f6rr",  "p2rr",  "f5rr"],
+
+        {"group":"scintilla_leftside"},
+        ["rf2l",  "rf1ll", "p2ll"],
+        ["p1l",   "p2ll",  "rf1ll"],
+        ["p1l",   "f6ll",  "p2ll"],
+        ["rf3l", "f10ll", "rf3ll"],
+        ["rf2l",  "p2ll",  "f10ll"],
+        ["f10ll", "rf3l", "rf2l"],
+        ["p2ll",  "f7ll",  "f8ll"],
+        ["f8ll",  "f10ll", "p2ll"],
+        ["p2ll",  "f5ll",  "f7ll"],
+        ["p2ll",  "f6ll",  "f5ll"],
+
+        //right side
+        {"dragCoef":12.8492, "liftCoef":11.5348},
+        {"group":"scintilla_rightside"},
+        ["rf4rr", "f10r", "rf3rr"],
+        ["f10rr", "rf3rr", "f10r"],
+
+        //left side
+        {"group":"scintilla_leftside"},
+        ["rf3ll", "f10ll", "f10l"],
+        ["rf3ll", "f10l", "rf4ll"],
+        {"group":""},
+        ],
+},
+"scintilla_aux_lights_gt3": {
+    "information":{
+        "authors":"Turbo49",
+        "name":"Window Auxiliary Lights",
+        "value":180,
+    },
+    "slotType" : "scintilla_aux_lights_gt3",
+    "flexbodies": [
+         ["mesh", "[group]:", "nonFlexMaterials"],
+         ["scintilla_door_light_L_gt3", ["scintilla_door_L"]],
+         ["scintilla_door_light_R_gt3", ["scintilla_door_R"]]
+    ],
+    "glowMap":{
+        "scintilla_aux_lights_gt3":{"simpleFunction":{"fog":1}, "off":"scintilla_aux_lights_gt3_off", "on":"scintilla_aux_lights_gt3_on", "on_intense":"scintilla_aux_lights_gt3_on"},
+    },
+},
+}

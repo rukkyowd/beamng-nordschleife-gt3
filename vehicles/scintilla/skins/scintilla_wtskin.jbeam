@@ -1,0 +1,11 @@
+{
+"scintilla_skin_wtskin": {
+    "information":{
+        "authors":"Exchy",
+        "name":"Winnabet",
+        "value":1350
+    },
+    "slotType" : "paint_design",
+    "globalSkin" : "wtskin"
+  },
+}

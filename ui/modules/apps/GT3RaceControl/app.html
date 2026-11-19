@@ -1,0 +1,411 @@
+<div class="gt3hud">
+<style>
+@font-face{font-family:'GT3 Archivo';font-weight:500;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Medium.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:700;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Bold.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:900;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Black.ttf') format('truetype')}
+
+.gt3hud{position:relative;width:100%;height:100%;overflow:hidden;pointer-events:none;
+  --ink:#060709;--panel:rgba(7,8,10,.94);--line:rgba(255,255,255,.10);--line2:rgba(255,255,255,.05);
+  --white:#f4f6f8;--dim:#a7b1ba;--faint:#6f7982;--orange:#ff4d14;--orange2:#ff8a3d;--green:#22e06a;
+  --purple:#c05cff;--red:#ff3b30;--yellow:#ffd400;--blue:#4da6ff;
+  --cond:'GT3 Archivo','Archivo SemiExpanded','Bahnschrift SemiCondensed','Arial Narrow',Arial,sans-serif;
+  --body:var(--cond);
+  font-family:var(--body);color:var(--white);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+.gt3hud *{box-sizing:border-box;margin:0;padding:0}
+.gt3hud .hud{position:absolute;left:0;top:0;transform-origin:0 0}
+.gt3hud .tower-panel{animation:gt3-left .7s .02s cubic-bezier(.2,.85,.25,1) both}
+.gt3hud .timing-wrap{animation:gt3-right .7s .12s cubic-bezier(.2,.85,.25,1) both}
+.gt3hud .map-panel{animation:gt3-up .65s .26s cubic-bezier(.2,.85,.25,1) both}
+.gt3hud .cluster-stack{animation:gt3-up .65s .1s cubic-bezier(.2,.85,.25,1) both}
+.gt3hud .ticker{animation:gt3-fade .7s .3s ease both}
+@keyframes gt3-left{from{opacity:0;transform:translateX(-46px)}to{opacity:1;transform:none}}
+@keyframes gt3-right{from{opacity:0;transform:translateX(46px)}to{opacity:1;transform:none}}
+@keyframes gt3-up{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
+@keyframes gt3-fade{from{opacity:0}to{opacity:1}}
+.gt3hud .panel{background:linear-gradient(180deg,rgba(11,12,15,.95),rgba(5,6,8,.96));border:1px solid var(--line);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%)}
+.gt3hud .tower-panel{position:absolute;top:20px;left:20px;width:300px;border-top:3px solid var(--orange)}
+.gt3hud .tower-head{display:flex;align-items:center;height:58px;padding:0 10px;
+  background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,0) 80%);border-bottom:1px solid var(--line)}
+.gt3hud .flag-icon{width:22px;height:28px;border:1px solid rgba(255,255,255,.30);background:#0b0c0f;display:flex;align-items:center;justify-content:center;flex:none;margin-right:10px}
+.gt3hud .flag-lamp{width:14px;height:16px;background:var(--green);box-shadow:0 0 10px rgba(46,230,107,.65)}
+.gt3hud .flag-icon.yellow .flag-lamp{background:var(--yellow);box-shadow:0 0 10px rgba(255,212,0,.75);animation:gt3-blink .8s steps(2,end) infinite}
+.gt3hud .flag-icon.red .flag-lamp{background:var(--red);box-shadow:0 0 10px rgba(255,59,48,.7);animation:gt3-blink .5s steps(2,end) infinite}
+.gt3hud .flag-icon.cheq .flag-lamp{background:repeating-conic-gradient(#f4f6f8 0% 25%,#08090b 0% 50%) 0/7px 7px;box-shadow:none;outline:1px solid #fff}
+@keyframes gt3-blink{50%{opacity:.28}}
+.gt3hud .lap-box{display:flex;flex-direction:column;justify-content:center;min-width:64px}
+.gt3hud .lap-lab{font-family:var(--cond);font-size:9px;font-weight:600;letter-spacing:2.6px;color:var(--faint);line-height:1}
+.gt3hud .lap-line{display:flex;align-items:baseline;margin-top:2px;overflow:hidden}
+.gt3hud .lap-num{font-family:var(--cond);font-weight:800;font-size:34px;line-height:.85;letter-spacing:-.5px;display:inline-block;font-variant-numeric:tabular-nums}
+.gt3hud .lap-num.roll{animation:gt3-lapRoll .45s cubic-bezier(.2,.9,.2,1)}
+@keyframes gt3-lapRoll{0%{transform:translateY(70%);opacity:0}55%{opacity:1}100%{transform:none;opacity:1}}
+.gt3hud .lap-tot{font-family:var(--cond);font-size:13px;font-weight:600;color:var(--faint);margin-left:4px}
+.gt3hud .session{margin-left:auto;text-align:right;line-height:1.12}
+.gt3hud .s-name{display:block;font-family:var(--cond);font-weight:700;font-size:13px;letter-spacing:1.2px}
+.gt3hud .s-sub{display:block;font-family:var(--cond);font-size:9px;letter-spacing:1.6px;color:var(--faint);margin-top:1px}
+.gt3hud .lap-progress{position:relative;height:3px;background:rgba(255,255,255,.075)}
+.gt3hud .lap-progress i{display:block;height:100%;background:var(--orange);transition:width .25s linear}
+.gt3hud .lap-progress:before,.gt3hud .lap-progress:after{content:"";position:absolute;top:0;bottom:0;width:1px;background:rgba(255,255,255,.28)}
+.gt3hud .lap-progress:before{left:33.33%}
+.gt3hud .lap-progress:after{left:66.66%}
+.gt3hud .tower-body{position:relative;height:224px;overflow:hidden}
+.gt3hud .trow{position:absolute;left:0;right:0;height:28px;display:flex;align-items:center;padding:0 9px 0 0;
+  border-bottom:1px solid var(--line2);transition:top .55s cubic-bezier(.2,.9,.2,1),opacity .3s,background-color .25s}
+.gt3hud .trow.alt{background:rgba(255,255,255,.023)}
+.gt3hud .trow.is-me{background:var(--orange);border-bottom-color:rgba(0,0,0,.22)}
+.gt3hud .r-pos{width:29px;text-align:center;font-family:var(--cond);font-weight:700;font-size:13px;color:var(--dim);font-variant-numeric:tabular-nums;flex:none}
+.gt3hud .trow.leader .r-pos{color:var(--yellow)}
+.gt3hud .r-num{width:28px;height:19px;display:flex;align-items:center;justify-content:center;background:#e9edf0;color:#08090b;
+  font-family:var(--cond);font-weight:800;font-size:12px;letter-spacing:.5px;flex:none;margin-right:8px}
+.gt3hud .r-name{flex:1;display:flex;align-items:center;min-width:0;font-family:var(--cond);font-weight:600;font-size:14px;letter-spacing:.55px;white-space:nowrap;overflow:hidden}
+.gt3hud .r-nm{overflow:hidden;text-overflow:ellipsis}
+.gt3hud .r-name .cc{font-size:9px;font-weight:600;letter-spacing:1px;color:var(--faint);margin-left:5px}
+.gt3hud .fl-mark{width:5px;height:5px;border-radius:50%;background:var(--purple);flex:none;margin-left:6px}
+.gt3hud .you-tag{background:#08090b;color:var(--orange);font-family:var(--cond);font-size:8px;font-weight:800;letter-spacing:1.6px;padding:1px 4px;line-height:1.2;margin-left:6px}
+.gt3hud .r-gap{min-width:58px;text-align:right;font-family:var(--cond);font-weight:700;font-size:12.5px;color:var(--dim);font-variant-numeric:tabular-nums;flex:none;margin-left:8px}
+.gt3hud .r-gap.leader{font-size:9.5px;letter-spacing:1.7px;color:var(--faint)}
+.gt3hud .trow.is-me .r-pos,.gt3hud .trow.is-me .r-name,.gt3hud .trow.is-me .r-name .cc{color:#08090b}
+.gt3hud .trow.is-me .fl-mark{background:#08090b}
+.gt3hud .trow.is-me .r-num{background:#08090b;color:#f4f6f8}
+.gt3hud .trow.is-me .r-gap{color:#fff}
+.gt3hud .trow.rowflash:after{content:"";position:absolute;left:0;right:0;top:0;bottom:0;background:rgba(255,255,255,.45);animation:gt3-rowflash .7s ease-out both}
+@keyframes gt3-rowflash{0%{opacity:.9}100%{opacity:0}}
+.gt3hud .tower-foot{display:flex;justify-content:space-between;align-items:center;height:25px;padding:0 10px;border-top:1px solid var(--line);background:rgba(255,255,255,.02);font-family:var(--cond);font-size:9.5px;letter-spacing:1.9px;color:var(--faint)}
+.gt3hud .tower-foot .series{background:var(--orange);color:#08090b;padding:1px 6px;font-weight:800;letter-spacing:1.1px;font-size:8.5px}
+.gt3hud .timing-wrap{position:absolute;top:20px;right:20px;width:460px}
+.gt3hud .live-strip{display:flex;align-items:center;height:20px;padding:0 10px;background:rgba(4,5,6,.95);border:1px solid var(--line);border-bottom:0;font-family:var(--cond);font-size:9px;font-weight:600;letter-spacing:2.2px;color:var(--faint)}
+.gt3hud .live-dot{width:5px;height:5px;border-radius:50%;background:var(--red);margin-right:6px;animation:gt3-pulse 1.5s ease-in-out infinite}
+@keyframes gt3-pulse{50%{opacity:.25}}
+.gt3hud .live-strip .feed{margin-left:10px;color:var(--dim);letter-spacing:1.4px}
+.gt3hud .live-strip .clock{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--dim);letter-spacing:1px}
+.gt3hud .timing{display:flex;height:84px;background:var(--panel);border:1px solid var(--line)}
+.gt3hud .pos{position:relative;width:142px;padding:9px 13px 6px;border-top:3px solid var(--orange);flex:none}
+.gt3hud .t-lab{font-family:var(--cond);font-size:9px;font-weight:600;letter-spacing:2.3px;color:var(--faint)}
+.gt3hud .pos-line{display:flex;align-items:baseline;margin-top:2px}
+.gt3hud .pos-num{font-family:var(--cond);font-weight:800;font-size:49px;line-height:.86;letter-spacing:-1px;font-variant-numeric:tabular-nums}
+.gt3hud .pos-of{font-family:var(--cond);font-size:13px;font-weight:600;color:var(--faint);margin-left:4px}
+.gt3hud .delta{position:absolute;right:11px;top:27px;font-family:var(--cond);font-weight:700;font-size:11px;letter-spacing:.5px;color:var(--faint);font-variant-numeric:tabular-nums;animation:gt3-deltaflash .8s ease-out}
+.gt3hud .delta.up{color:var(--green)}
+.gt3hud .delta.dn{color:var(--orange2)}
+@keyframes gt3-deltaflash{0%{transform:scale(1.5);color:#fff}100%{transform:none}}
+.gt3hud .gap{flex:1;min-width:0;padding:9px 13px 6px;border-left:1px solid var(--line);border-top:3px solid transparent}
+.gt3hud .gap.ahead{border-top-color:var(--green)}
+.gt3hud .gap.behind{border-top-color:var(--red)}
+.gt3hud .g-line{display:flex;align-items:baseline;justify-content:space-between;margin-top:5px}
+.gt3hud .g-name{font-family:var(--cond);font-weight:700;font-size:14px;letter-spacing:.55px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gt3hud .g-num{font-family:var(--cond);font-size:10px;font-weight:600;color:var(--faint);letter-spacing:.5px;flex:none;margin-left:6px}
+.gt3hud .g-time{font-family:var(--cond);font-weight:700;font-size:22px;line-height:1.05;margin-top:2px;font-variant-numeric:tabular-nums}
+.gt3hud .g-time small{font-size:10px;font-weight:600;color:var(--faint);margin-left:2px}
+.gt3hud .gap.ahead .g-time{color:var(--green)}
+.gt3hud .gap.behind .g-time{color:var(--orange2)}
+.gt3hud .fl-strip{display:flex;align-items:center;height:26px;padding:0 10px;background:rgba(4,5,6,.95);border:1px solid var(--line);border-top:0;position:relative}
+.gt3hud .fl-strip:before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--purple)}
+.gt3hud .fl-tag{font-family:var(--cond);font-size:9.5px;font-weight:800;letter-spacing:1.8px;color:var(--purple);margin-right:9px}
+.gt3hud .fl-time{font-family:var(--cond);font-weight:700;font-size:14px;font-variant-numeric:tabular-nums;margin-right:9px}
+.gt3hud .fl-driver{font-family:var(--cond);font-size:10.5px;font-weight:500;letter-spacing:.5px;color:var(--dim)}
+.gt3hud .fl-lap{margin-left:auto;font-family:var(--cond);font-size:9px;letter-spacing:1.6px;color:var(--faint)}
+.gt3hud .fl-strip.hot .fl-time{animation:gt3-flpulse 1.1s ease-out 2}
+@keyframes gt3-flpulse{0%{color:var(--purple)}100%{color:var(--white)}}
+.gt3hud .map-panel{position:absolute;left:20px;bottom:20px;width:260px;height:244px;padding:9px 11px 7px}
+.gt3hud .map-head{display:flex;justify-content:space-between;align-items:baseline;font-family:var(--cond);font-size:9.5px;font-weight:600;letter-spacing:1.9px;color:var(--faint)}
+.gt3hud .map-head b{color:var(--dim);font-weight:700}
+.gt3hud .map-svg{display:block;width:100%;height:194px}
+.gt3hud .map-line{fill:none;stroke:rgba(255,255,255,.66);stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round}
+.gt3hud .map-tick{fill:rgba(255,255,255,.55)}
+.gt3hud .map-dot{stroke:#08090b;stroke-width:1.2}
+.gt3hud .map-dot.other{fill:rgba(255,255,255,.4);stroke-width:.8}
+.gt3hud .map-dot.ahead{fill:var(--green)}
+.gt3hud .map-dot.behind{fill:var(--blue)}
+.gt3hud .map-dot.me{fill:var(--orange);stroke-width:1.4}
+.gt3hud .map-pulse{fill:none;stroke:var(--orange);stroke-width:1.1;opacity:.55;transform-box:fill-box;transform-origin:center;animation:gt3-mapPulse 1.9s ease-out infinite}
+@keyframes gt3-mapPulse{0%{transform:scale(.6);opacity:.7}75%,100%{transform:scale(1.55);opacity:0}}
+.gt3hud .map-legend{display:flex;margin-top:1px;font-family:var(--cond);font-size:8.5px;font-weight:600;letter-spacing:.9px;color:var(--faint)}
+.gt3hud .map-legend span{margin-right:11px}
+.gt3hud .map-legend i{display:inline-block;width:5px;height:5px;border-radius:50%;margin-right:3px}
+.gt3hud .cluster-stack{position:absolute;right:20px;bottom:20px;width:428px}
+.gt3hud .draft{position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--line);padding:6px 11px 9px;margin-bottom:7px;clip-path:polygon(10px 0,100% 0,100% 100%,0 100%,0 10px)}
+.gt3hud .draft-top{display:flex;align-items:baseline;font-family:var(--cond)}
+.gt3hud .d-lab{font-size:9.5px;font-weight:700;letter-spacing:2.1px;color:var(--faint)}
+.gt3hud .d-state{font-size:11px;font-weight:800;letter-spacing:1.5px;color:var(--orange);margin-left:auto;margin-right:8px}
+.gt3hud .d-gap{font-size:10px;font-weight:600;letter-spacing:.6px;color:var(--faint);font-variant-numeric:tabular-nums}
+.gt3hud .draft-bars{display:flex;margin-top:4px}
+.gt3hud .draft-bars i{flex:1;height:6px;margin-right:2px;background:rgba(255,255,255,.09);transform:skewX(-18deg);transition:background .2s}
+.gt3hud .draft-bars i.on{background:var(--orange)}
+.gt3hud .draft.full .d-state{color:var(--green)}
+.gt3hud .draft.full .draft-bars i.on{background:var(--green)}
+.gt3hud .cluster{position:relative;background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--orange);padding:8px 12px 9px;clip-path:polygon(0 0,100% 0,100% 100%,15px 100%,0 calc(100% - 15px))}
+.gt3hud .shift{display:flex;height:7px;margin-bottom:7px}
+.gt3hud .shift i{flex:1;margin-right:3px;background:rgba(255,255,255,.075);transform:skewX(-18deg)}
+.gt3hud .shift i.l1{background:var(--green)}
+.gt3hud .shift i.l2{background:var(--yellow)}
+.gt3hud .shift i.l3{background:var(--red)}
+.gt3hud .cluster-row{display:flex;align-items:flex-end}
+.gt3hud .rpm-col{min-width:78px}
+.gt3hud .rpm-num{font-family:var(--cond);font-weight:700;font-size:31px;line-height:.92;font-variant-numeric:tabular-nums;letter-spacing:-.4px}
+.gt3hud .rpm-lab,.gt3hud .gear-lab,.gt3hud .speed-lab{font-family:var(--cond);font-size:9px;font-weight:600;letter-spacing:2.2px;color:var(--faint);margin-top:3px}
+.gt3hud .rpm-bar{position:relative;width:6px;height:46px;background:rgba(255,255,255,.08);align-self:center;flex:none;margin-left:15px}
+.gt3hud .rpm-bar i{position:absolute;left:0;right:0;bottom:0;background:linear-gradient(180deg,var(--yellow),var(--orange))}
+.gt3hud .gear-col{display:flex;flex-direction:column;align-items:center;margin-left:19px}
+.gt3hud .gear{font-family:var(--cond);font-weight:800;font-size:41px;line-height:.9;background:#eef1f3;color:#08090b;min-width:56px;text-align:center;padding:2px 10px 0;clip-path:polygon(0 0,100% 0,calc(100% - 9px) 100%,0 100%)}
+.gt3hud .gear.pulse{animation:gt3-gearshift .28s ease-out}
+@keyframes gt3-gearshift{0%{background:var(--orange);transform:translateY(-2px)}100%{background:#eef1f3;transform:none}}
+.gt3hud .speed-col{margin-left:auto;text-align:right}
+.gt3hud .speed{font-family:var(--cond);font-weight:800;font-size:40px;line-height:.9;font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+.gt3hud .ticker{position:absolute;left:50%;bottom:20px;margin-left:-300px;width:600px;height:32px;display:flex;align-items:stretch;background:var(--panel);border:1px solid var(--line);overflow:hidden}
+.gt3hud .ticker .tag{display:flex;align-items:center;padding:0 9px;background:var(--orange);color:#08090b;font-family:var(--cond);font-weight:800;font-size:9px;letter-spacing:1.6px;white-space:nowrap}
+.gt3hud .ticker .msg{flex:1;display:flex;align-items:center;padding:0 11px;overflow:hidden;font-family:var(--cond);font-size:12.5px;font-weight:500;letter-spacing:.65px;color:var(--dim)}
+.gt3hud .ticker .msg span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;animation:gt3-msgIn .42s cubic-bezier(.2,.9,.2,1)}
+.gt3hud .ticker .lapbox{display:flex;align-items:center;padding:0 10px;border-left:1px solid var(--line);font-family:var(--cond);font-size:9.5px;font-weight:600;letter-spacing:1.4px;color:var(--faint);white-space:nowrap}
+@keyframes gt3-msgIn{from{transform:translateY(13px);opacity:0}to{transform:none;opacity:1}}
+.gt3hud .status{position:absolute;left:50%;top:20px;margin-left:-120px;width:240px;height:24px;display:flex;align-items:center;justify-content:center;background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--faint);font-family:var(--cond);font-size:10px;font-weight:700;letter-spacing:2.2px;color:var(--faint)}
+.gt3hud .pilot-chip{position:absolute;left:50%;bottom:60px;margin-left:-300px;height:20px;padding:0 10px;display:flex;align-items:center;background:var(--panel);border:1px solid var(--line);border-bottom:0;font-family:var(--cond);font-size:9px;font-weight:700;letter-spacing:2px;color:var(--faint);cursor:pointer;pointer-events:auto}
+.gt3hud .pilot-chip:hover,.gt3hud .pilot-chip.open{color:var(--orange)}
+.gt3hud .pilot{position:absolute;left:50%;bottom:80px;margin-left:-300px;width:330px;max-height:520px;overflow:auto;padding:10px 12px;background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--orange);pointer-events:auto;font-family:var(--cond)}
+.gt3hud .pilot .zone{font-size:20px;font-weight:800;letter-spacing:1px;margin:6px 0 1px}
+.gt3hud .pilot .tactic{font-size:11px;font-weight:600;letter-spacing:1.4px;color:var(--dim)}
+.gt3hud .pilot .metrics{display:flex;flex-wrap:wrap;margin:10px 0 4px}
+.gt3hud .pilot .metrics div{width:50%;margin-bottom:8px}
+.gt3hud .pilot small{display:block;font-size:9px;font-weight:600;letter-spacing:1.8px;color:var(--faint)}
+.gt3hud .pilot .val{font-size:22px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.gt3hud .pilot .val em{font-style:normal;font-size:10px;color:var(--faint);margin-left:3px}
+.gt3hud .pilot .brow{display:flex;justify-content:space-between;font-size:10px;letter-spacing:1.4px;color:var(--faint);margin-top:6px}
+.gt3hud .pilot .bar{height:5px;background:rgba(255,255,255,.08);margin-top:3px}
+.gt3hud .pilot .bar i{display:block;height:100%;background:var(--green)}
+.gt3hud .pilot .bar i.brake{background:var(--red)}
+.gt3hud .pilot .bar i.steer{background:var(--blue)}
+.gt3hud .pilot .detail{margin-top:9px;padding-top:7px;border-top:1px solid var(--line);font-size:11px;letter-spacing:.5px;color:var(--dim);line-height:1.4;overflow-wrap:anywhere}
+.gt3hud .pilot select{background:#15181d;border:1px solid #2b3138;color:#dfe5ea;font-family:var(--cond);font-size:11px;padding:2px 4px;width:100%}
+.gt3hud .pilot button{background:#15181d;border:1px solid #2b3138;color:#dfe5ea;font-family:var(--cond);font-size:10px;letter-spacing:1px;padding:3px 8px;cursor:pointer;margin-top:8px}
+.gt3hud .pilot button:hover{background:var(--orange);border-color:var(--orange);color:#08090b}
+.gt3hud .wipe{position:absolute;left:0;top:0;right:0;bottom:0;z-index:40;overflow:hidden;pointer-events:none}
+.gt3hud .wipe-band{
+  position:absolute;left:50%;top:24px;width:auto;min-width:440px;max-width:760px;height:44px;
+  display:flex;align-items:center;
+  background:linear-gradient(180deg,rgba(11,13,17,.95),rgba(5,6,8,.97));
+  border:1px solid rgba(255,255,255,.20);border-top:3px solid var(--orange);
+  box-shadow:0 10px 28px rgba(0,0,0,.55);
+  clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%);
+  transform:translate(-50%,-60px);
+  animation:gt3-wipeSlide 2.7s cubic-bezier(.22,.82,.25,1) both
+}
+@keyframes gt3-wipeSlide{
+  0%{opacity:0;transform:translate(-50%,-60px)}
+  12%,76%{opacity:1;transform:translate(-50%,0)}
+  100%{opacity:0;transform:translate(-50%,-50px)}
+}
+.gt3hud .wipe-inner{width:100%;height:100%;margin:0 auto;padding:0 16px;display:flex;align-items:center}
+.gt3hud .wb-tag{
+  background:var(--orange);color:#08090b;font-family:var(--cond);font-weight:800;font-size:9.5px;
+  letter-spacing:1.5px;padding:4px 10px;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%);
+  white-space:nowrap;margin-right:14px;flex:none
+}
+.gt3hud .wb-change{display:flex;align-items:baseline;font-family:var(--cond);font-weight:800;line-height:1;margin-right:14px;flex:none}
+.gt3hud .wb-old{font-size:16px;color:var(--faint)}
+.gt3hud .wb-arrow{width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:8px solid var(--orange);margin:0 8px;align-self:center}
+.gt3hud .wb-new{font-size:20px;line-height:1;font-variant-numeric:tabular-nums}
+.gt3hud .wb-copy{display:flex;flex-direction:row;align-items:baseline;line-height:1;min-width:0;gap:8px}
+.gt3hud .wb-verdict{font-family:var(--cond);font-weight:800;font-size:14px;letter-spacing:1px;white-space:nowrap}
+.gt3hud .wb-verdict.gain{color:var(--green)}
+.gt3hud .wb-verdict.loss{color:var(--red)}
+.gt3hud .wb-sub{font-family:var(--cond);font-size:10px;font-weight:600;letter-spacing:1.2px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gt3hud .wb-tail{margin-left:auto;display:flex;height:24px;flex:none;align-items:center}
+.gt3hud .wb-tail i{width:4px;height:18px;margin-left:3px;background:var(--orange);transform:skewX(-20deg);opacity:.9}
+.gt3hud .wb-tail i:nth-child(n+2){opacity:.5}
+.gt3hud .wb-tail i:nth-child(n+4){opacity:.24}
+.gt3hud .pos-band{border-top-color:var(--orange)}
+.gt3hud .fl-band{border-top-color:var(--purple)}
+.gt3hud .fl-band .wb-tag{background:var(--purple);color:#fff}
+.gt3hud .fl-big{font-family:var(--cond);font-weight:800;font-size:18px;line-height:1;font-variant-numeric:tabular-nums;margin-right:14px;flex:none}
+.gt3hud .fl-band .wb-tail i{background:var(--purple)}
+.gt3hud .final-band{border-top-color:var(--orange);background:linear-gradient(180deg,rgba(16,13,10,.95),rgba(7,6,5,.97))}
+.gt3hud .final-band:before{content:"";position:absolute;left:0;top:0;bottom:0;width:24px;background:repeating-linear-gradient(45deg,var(--orange) 0 6px,#0a0b0d 6px 12px);opacity:.8}
+.gt3hud .final-main{font-family:var(--cond);font-weight:800;font-size:15px;line-height:1;letter-spacing:1.5px;margin-right:12px;white-space:nowrap}
+.gt3hud .flag-band{--fc:var(--yellow);border-top-color:var(--fc)}
+.gt3hud .flag-band.green{--fc:var(--green)}
+.gt3hud .flag-band.red{--fc:var(--red)}
+.gt3hud .flag-band.blue{--fc:var(--blue)}
+.gt3hud .flag-band .wb-tag{background:var(--fc);color:#08090b}
+.gt3hud .flag-band .wb-tail i{background:var(--fc)}
+.gt3hud .flag-main{font-family:var(--cond);font-weight:800;font-size:14px;line-height:1;letter-spacing:1px;white-space:nowrap}
+.gt3hud .finish{position:absolute;left:0;top:0;right:0;bottom:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(3,4,6,.62);pointer-events:auto;cursor:pointer}
+.gt3hud .finish-card{width:560px;background:#090a0d;border:1px solid rgba(255,255,255,.22);clip-path:polygon(0 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%);animation:gt3-finishIn .5s cubic-bezier(.2,.9,.2,1) both}
+@keyframes gt3-finishIn{from{opacity:0;transform:translateY(38px) scale(.985)}to{opacity:1;transform:none}}
+.gt3hud .fc-check{height:18px;background:repeating-conic-gradient(#f4f6f8 0% 25%,#08090b 0% 50%) 0/14px 14px;border-bottom:1px solid #fff}
+.gt3hud .fc-body{padding:18px 24px 16px;display:flex;align-items:flex-end}
+.gt3hud .fc-pos{font-family:var(--cond);font-weight:800;font-size:96px;line-height:.78;letter-spacing:-2px;font-variant-numeric:tabular-nums;margin-right:22px}
+.gt3hud .fc-pos small{font-size:20px;color:var(--faint);font-weight:600;letter-spacing:0}
+.gt3hud .fc-meta{padding-bottom:4px}
+.gt3hud .fc-title{font-family:var(--cond);font-weight:800;font-size:32px;letter-spacing:4px;line-height:1}
+.gt3hud .fc-sub{font-family:var(--cond);font-size:10.5px;font-weight:600;letter-spacing:2.2px;color:var(--faint);margin-top:7px}
+.gt3hud .fc-driver{font-family:var(--cond);font-size:12px;font-weight:700;letter-spacing:1.5px;margin-top:5px}
+.gt3hud .fc-row{display:flex;border-top:1px solid var(--line);margin:16px 24px 18px;padding-top:10px}
+.gt3hud .fc-row div{font-family:var(--cond);font-size:9px;font-weight:600;letter-spacing:1.8px;color:var(--faint);margin-right:34px}
+.gt3hud .fc-row b{display:block;font-size:17px;font-weight:700;letter-spacing:.5px;color:var(--white);margin-top:2px;font-variant-numeric:tabular-nums}
+.gt3hud .fc-row .fc-hint{margin:0 0 0 auto;align-self:center;font-size:8.5px;letter-spacing:1.5px}
+.gt3hud .intro{position:absolute;left:0;top:0;right:0;bottom:0;z-index:80;pointer-events:none;overflow:hidden}
+.gt3hud .intro-black{display:none !important}
+.gt3hud .intro-panel{display:none !important}
+.gt3hud .intro-num{display:none !important}
+.gt3hud .intro-title{
+  position:absolute;left:50%;top:24px;transform:translate(-50%,0);z-index:2;
+  display:flex;align-items:center;gap:14px;padding:7px 22px;
+  background:linear-gradient(180deg,rgba(11,13,17,.95),rgba(5,6,8,.97));
+  border:1px solid rgba(255,255,255,.20);border-top:3px solid var(--orange);
+  box-shadow:0 10px 28px rgba(0,0,0,.55);
+  clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%);
+  animation:gt3-introBanner 3.4s cubic-bezier(.22,.82,.25,1) both
+}
+@keyframes gt3-introBanner{
+  0%{opacity:0;transform:translate(-50%,-50px)}
+  12%,76%{opacity:1;transform:translate(-50%,0)}
+  100%{opacity:0;transform:translate(-50%,-40px)}
+}
+.gt3hud .it-kicker{font-family:var(--cond);font-size:9.5px;font-weight:800;letter-spacing:2px;color:var(--orange);white-space:nowrap}
+.gt3hud .it-main{font-family:var(--cond);font-weight:800;font-size:16px;line-height:1;letter-spacing:1.2px;white-space:nowrap}
+.gt3hud .it-sub{font-family:var(--cond);font-size:10.5px;font-weight:600;letter-spacing:1.6px;color:var(--dim);white-space:nowrap}
+.gt3hud .it-rule{width:1px;height:16px;background:rgba(255,255,255,.22);margin:0 2px}
+
+</style>
+<div class="hud" ng-style="hud.frame">
+
+  <div class="panel tower-panel" ng-if="hud.feed && hud.field.length">
+    <div class="tower-head">
+      <div class="flag-icon" ng-class="hud.flag"><span class="flag-lamp"></span></div>
+      <div class="lap-box">
+        <span class="lap-lab">LAP</span>
+        <div class="lap-line"><span class="lap-num" ng-class="{roll: hud.lapRoll}">{{hud.lap != null ? hud.lap : '&mdash;'}}</span><span class="lap-tot" ng-if="hud.laps">/ {{hud.laps}}</span></div>
+      </div>
+      <div class="session"><span class="s-name">{{hud.trackName}}</span><span class="s-sub">{{hud.raceName}} &middot; {{hud.series}}</span></div>
+    </div>
+    <div class="lap-progress"><i ng-style="{width: (hud.lapFrac != null ? hud.lapFrac * 100 : 0) + '%'}"></i></div>
+    <div class="tower-body">
+      <div class="trow" ng-repeat="c in hud.field track by c.id"
+           ng-class="{alt: c.slot % 2 === 1, leader: c.index === 0, 'is-me': c.isMe, rowflash: c.flash}"
+           ng-style="{top: c.top + 'px', opacity: c.slot >= 0 ? 1 : 0}">
+        <div class="r-pos">{{c.index + 1}}</div>
+        <div class="r-num">{{c.no != null ? c.no : '&middot;'}}</div>
+        <div class="r-name"><span class="r-nm">{{c.name || ('CAR ' + c.id)}}</span><span class="cc" ng-if="c.cc">{{c.cc}}</span><span class="you-tag" ng-if="c.isMe">YOU</span><span class="fl-mark" ng-if="hud.fl && hud.fl.id === c.id"></span></div>
+        <div class="r-gap" ng-class="{leader: c.index === 0}">{{gapText(c, c.index)}}</div>
+      </div>
+    </div>
+    <div class="tower-foot"><span>{{hud.moreCars > 0 ? hud.moreCars + ' MORE CARS' : (hud.total + (hud.total === 1 ? ' CAR' : ' CARS'))}}</span><span class="series">{{hud.series}}</span></div>
+  </div>
+
+  <div class="timing-wrap" ng-if="hud.feed && hud.me">
+    <div class="live-strip"><span class="live-dot"></span>LIVE TIMING<span class="feed">{{hud.raceName}}</span><span class="clock">{{hud.clock}}</span></div>
+    <div class="timing">
+      <div class="pos">
+        <span class="t-lab">POSITION</span>
+        <div class="pos-line"><span class="pos-num">{{hud.me.index + 1}}</span><span class="pos-of">/ {{hud.total}}</span></div>
+        <span class="delta" ng-class="hud.posDeltaCls" ng-if="hud.posDelta">{{hud.posDelta}}</span>
+      </div>
+      <div class="gap ahead"><span class="t-lab">AHEAD</span>
+        <div class="g-line"><span class="g-name">{{hud.ahead ? hud.ahead.name : '&mdash;'}}</span><span class="g-num" ng-if="hud.ahead && hud.ahead.no != null">#{{hud.ahead.no}}</span></div>
+        <div class="g-time">{{hud.aheadGap}}<small ng-if="hud.ahead">s</small></div></div>
+      <div class="gap behind"><span class="t-lab">BEHIND</span>
+        <div class="g-line"><span class="g-name">{{hud.behind ? hud.behind.name : '&mdash;'}}</span><span class="g-num" ng-if="hud.behind && hud.behind.no != null">#{{hud.behind.no}}</span></div>
+        <div class="g-time">{{hud.behindGap}}<small ng-if="hud.behind">s</small></div></div>
+    </div>
+    <div class="fl-strip" ng-class="{hot: hud.flHot}" ng-if="hud.fl">
+      <span class="fl-tag">FASTEST LAP</span><span class="fl-time">{{fmtLap(hud.fl.time)}}</span><span class="fl-driver">{{hud.fl.who}}</span><span class="fl-lap" ng-if="hud.fl.lap != null">LAP {{hud.fl.lap}}</span>
+    </div>
+  </div>
+
+  <div class="panel map-panel" ng-if="hud.feed && hud.dots.length">
+    <div class="map-head"><span>{{hud.trackName}}</span><b>{{hud.lapFrac != null ? (hud.lapFrac * 100 | number:0) + '%' : '&mdash;'}}</b></div>
+    <svg class="map-svg" viewBox="0 0 200 200" aria-hidden="true">
+      <path class="map-line gt3-trackpath" d="M 75.7 170.3 L 73.5 171.1 L 71.5 170.9 L 69.6 169.3 L 68.1 167.4 L 66.4 166.0 L 65.0 167.9 L 63.8 169.9 L 61.9 171.4 L 59.7 172.4 L 57.4 172.2 L 55.2 171.1 L 53.0 170.1 L 50.7 169.7 L 48.3 169.6 L 46.0 169.9 L 44.4 168.2 L 43.1 166.2 L 41.5 164.5 L 40.0 162.9 L 37.6 162.5 L 35.5 161.6 L 35.0 159.3 L 33.3 157.6 L 31.3 156.2 L 29.4 154.8 L 27.5 153.3 L 25.7 151.8 L 24.2 149.9 L 22.7 148.0 L 21.2 146.1 L 19.8 144.2 L 19.4 141.8 L 19.5 139.5 L 20.6 137.3 L 21.3 135.1 L 21.8 132.7 L 22.1 130.3 L 22.0 127.9 L 21.8 125.5 L 21.5 123.1 L 20.8 120.8 L 19.9 118.6 L 18.9 116.4 L 18.1 114.2 L 17.2 111.9 L 16.4 109.6 L 15.0 107.6 L 13.2 106.1 L 11.1 105.0 L 8.9 103.9 L 8.0 101.9 L 9.7 100.4 L 11.9 99.5 L 14.2 98.7 L 16.4 97.6 L 18.2 96.1 L 20.2 94.8 L 21.9 93.1 L 23.6 91.5 L 25.5 89.9 L 27.3 88.4 L 28.7 86.5 L 29.8 84.3 L 30.7 82.1 L 30.8 79.7 L 31.3 77.4 L 33.2 76.0 L 33.1 73.8 L 33.4 71.8 L 35.3 70.2 L 37.3 68.8 L 39.0 67.2 L 40.6 65.5 L 42.4 63.9 L 44.2 62.2 L 45.7 60.3 L 47.0 58.3 L 46.9 55.9 L 46.4 53.6 L 45.2 51.7 L 42.8 51.5 L 40.7 50.2 L 38.9 48.7 L 39.3 46.7 L 41.5 45.6 L 43.6 44.4 L 45.3 42.7 L 45.8 40.4 L 47.1 38.4 L 48.9 36.8 L 51.2 36.6 L 53.4 37.6 L 55.3 39.0 L 57.3 40.5 L 58.4 42.5 L 60.2 41.3 L 62.5 40.7 L 64.8 40.6 L 67.3 40.5 L 69.6 40.8 L 72.0 41.5 L 73.9 40.5 L 74.8 38.3 L 74.9 35.9 L 76.9 34.7 L 79.2 33.9 L 81.5 33.2 L 83.8 32.7 L 86.2 32.2 L 88.6 31.8 L 90.8 31.1 L 92.8 29.7 L 94.8 28.3 L 97.0 27.6 L 98.3 29.5 L 98.4 31.8 L 98.1 34.2 L 98.1 36.6 L 98.2 39.0 L 98.7 41.4 L 99.7 43.5 L 101.3 45.3 L 103.3 46.8 L 105.4 47.8 L 107.7 48.8 L 109.9 49.6 L 112.3 49.6 L 114.7 49.6 L 117.1 49.9 L 119.5 50.2 L 121.8 50.6 L 124.2 51.1 L 126.4 51.9 L 128.6 52.8 L 130.5 54.3 L 132.4 55.8 L 134.5 56.9 L 136.8 57.7 L 139.1 57.4 L 141.3 56.3 L 143.3 55.1 L 145.3 53.7 L 147.1 52.1 L 149.4 51.3 L 151.7 51.0 L 154.1 50.7 L 156.5 50.2 L 157.7 51.9 L 156.3 53.7 L 154.4 55.1 L 152.5 56.6 L 150.5 58.0 L 149.8 59.8 L 151.6 59.0 L 153.1 57.3 L 155.3 56.2 L 157.6 55.5 L 159.9 54.9 L 162.3 54.6 L 164.3 53.4 L 166.2 51.9 L 167.5 49.9 L 167.5 47.6 L 168.3 45.4 L 169.7 43.5 L 171.9 43.2 L 174.1 44.3 L 176.4 44.9 L 178.7 45.7 L 180.3 47.4 L 182.0 49.1 L 184.3 49.6 L 186.1 51.0 L 187.7 53.0 L 188.4 55.1 L 187.5 57.3 L 186.6 59.6 L 186.9 61.8 L 188.8 63.2 L 191.1 63.8 L 191.8 66.0 L 192.0 68.4 L 191.4 70.6 L 189.1 71.0 L 186.7 70.8 L 184.3 70.5 L 182.8 72.1 L 181.6 74.1 L 180.1 76.0 L 179.1 78.2 L 178.9 80.5 L 179.0 82.9 L 178.9 85.3 L 178.6 87.6 L 176.8 89.3 L 174.4 89.9 L 172.4 91.0 L 170.7 92.7 L 169.1 94.5 L 168.1 96.7 L 166.8 98.7 L 165.0 100.3 L 162.9 101.4 L 160.9 102.7 L 158.5 103.2 L 156.2 103.8 L 153.9 104.6 L 151.6 105.3 L 149.2 105.3 L 147.2 104.1 L 145.3 102.6 L 143.1 103.0 L 141.0 104.3 L 139.1 105.7 L 139.6 107.8 L 141.4 109.4 L 143.5 110.4 L 145.9 111.3 L 147.9 112.3 L 149.1 114.4 L 149.6 116.8 L 149.2 119.1 L 147.6 120.8 L 145.4 122.0 L 143.3 123.1 L 141.2 124.2 L 139.1 125.4 L 137.0 126.6 L 134.9 127.8 L 132.9 128.9 L 130.8 130.1 L 128.7 131.3 L 126.4 132.6 L 124.2 133.8 L 122.3 134.9 L 120.2 136.1 L 118.2 137.3 L 116.1 138.5 L 114.0 139.7 L 111.9 141.0 L 109.9 142.2 L 107.8 143.4 L 105.7 144.6 L 103.6 145.9 L 101.6 147.1 L 99.5 148.3 L 97.4 149.5 L 95.3 150.8 L 93.3 152.0 L 91.3 153.3 L 89.5 154.9 L 87.9 156.7 L 86.4 158.6 L 84.8 160.4 L 83.3 162.2 L 82.1 164.3 L 80.6 166.2 L 78.8 167.8 L 77.6 169.8 Z"/>
+      <circle class="map-tick" ng-repeat="t in hud.ticks" ng-attr-cx="{{t.x}}" ng-attr-cy="{{t.y}}" ng-attr-r="{{t.r}}"/>
+      <circle class="map-dot {{d.cls}}" ng-repeat="d in hud.dots track by d.id" ng-attr-cx="{{d.x}}" ng-attr-cy="{{d.y}}" ng-attr-r="{{d.cls === 'me' ? 4.6 : d.cls === 'other' ? 2.2 : 3.4}}"/>
+      <circle class="map-pulse" ng-if="hud.meDot" ng-attr-cx="{{hud.meDot.x}}" ng-attr-cy="{{hud.meDot.y}}" r="8"/>
+    </svg>
+    <div class="map-legend"><span><i style="background:var(--orange)"></i>YOU</span><span><i style="background:var(--green)"></i>AHEAD</span><span><i style="background:var(--blue)"></i>BEHIND</span></div>
+  </div>
+  <!-- keep the path measurable even before the map panel exists -->
+  <svg width="0" height="0" style="position:absolute" ng-if="!(hud.feed && hud.dots.length)"><path class="gt3-trackpath" d="M 75.7 170.3 L 73.5 171.1 L 71.5 170.9 L 69.6 169.3 L 68.1 167.4 L 66.4 166.0 L 65.0 167.9 L 63.8 169.9 L 61.9 171.4 L 59.7 172.4 L 57.4 172.2 L 55.2 171.1 L 53.0 170.1 L 50.7 169.7 L 48.3 169.6 L 46.0 169.9 L 44.4 168.2 L 43.1 166.2 L 41.5 164.5 L 40.0 162.9 L 37.6 162.5 L 35.5 161.6 L 35.0 159.3 L 33.3 157.6 L 31.3 156.2 L 29.4 154.8 L 27.5 153.3 L 25.7 151.8 L 24.2 149.9 L 22.7 148.0 L 21.2 146.1 L 19.8 144.2 L 19.4 141.8 L 19.5 139.5 L 20.6 137.3 L 21.3 135.1 L 21.8 132.7 L 22.1 130.3 L 22.0 127.9 L 21.8 125.5 L 21.5 123.1 L 20.8 120.8 L 19.9 118.6 L 18.9 116.4 L 18.1 114.2 L 17.2 111.9 L 16.4 109.6 L 15.0 107.6 L 13.2 106.1 L 11.1 105.0 L 8.9 103.9 L 8.0 101.9 L 9.7 100.4 L 11.9 99.5 L 14.2 98.7 L 16.4 97.6 L 18.2 96.1 L 20.2 94.8 L 21.9 93.1 L 23.6 91.5 L 25.5 89.9 L 27.3 88.4 L 28.7 86.5 L 29.8 84.3 L 30.7 82.1 L 30.8 79.7 L 31.3 77.4 L 33.2 76.0 L 33.1 73.8 L 33.4 71.8 L 35.3 70.2 L 37.3 68.8 L 39.0 67.2 L 40.6 65.5 L 42.4 63.9 L 44.2 62.2 L 45.7 60.3 L 47.0 58.3 L 46.9 55.9 L 46.4 53.6 L 45.2 51.7 L 42.8 51.5 L 40.7 50.2 L 38.9 48.7 L 39.3 46.7 L 41.5 45.6 L 43.6 44.4 L 45.3 42.7 L 45.8 40.4 L 47.1 38.4 L 48.9 36.8 L 51.2 36.6 L 53.4 37.6 L 55.3 39.0 L 57.3 40.5 L 58.4 42.5 L 60.2 41.3 L 62.5 40.7 L 64.8 40.6 L 67.3 40.5 L 69.6 40.8 L 72.0 41.5 L 73.9 40.5 L 74.8 38.3 L 74.9 35.9 L 76.9 34.7 L 79.2 33.9 L 81.5 33.2 L 83.8 32.7 L 86.2 32.2 L 88.6 31.8 L 90.8 31.1 L 92.8 29.7 L 94.8 28.3 L 97.0 27.6 L 98.3 29.5 L 98.4 31.8 L 98.1 34.2 L 98.1 36.6 L 98.2 39.0 L 98.7 41.4 L 99.7 43.5 L 101.3 45.3 L 103.3 46.8 L 105.4 47.8 L 107.7 48.8 L 109.9 49.6 L 112.3 49.6 L 114.7 49.6 L 117.1 49.9 L 119.5 50.2 L 121.8 50.6 L 124.2 51.1 L 126.4 51.9 L 128.6 52.8 L 130.5 54.3 L 132.4 55.8 L 134.5 56.9 L 136.8 57.7 L 139.1 57.4 L 141.3 56.3 L 143.3 55.1 L 145.3 53.7 L 147.1 52.1 L 149.4 51.3 L 151.7 51.0 L 154.1 50.7 L 156.5 50.2 L 157.7 51.9 L 156.3 53.7 L 154.4 55.1 L 152.5 56.6 L 150.5 58.0 L 149.8 59.8 L 151.6 59.0 L 153.1 57.3 L 155.3 56.2 L 157.6 55.5 L 159.9 54.9 L 162.3 54.6 L 164.3 53.4 L 166.2 51.9 L 167.5 49.9 L 167.5 47.6 L 168.3 45.4 L 169.7 43.5 L 171.9 43.2 L 174.1 44.3 L 176.4 44.9 L 178.7 45.7 L 180.3 47.4 L 182.0 49.1 L 184.3 49.6 L 186.1 51.0 L 187.7 53.0 L 188.4 55.1 L 187.5 57.3 L 186.6 59.6 L 186.9 61.8 L 188.8 63.2 L 191.1 63.8 L 191.8 66.0 L 192.0 68.4 L 191.4 70.6 L 189.1 71.0 L 186.7 70.8 L 184.3 70.5 L 182.8 72.1 L 181.6 74.1 L 180.1 76.0 L 179.1 78.2 L 178.9 80.5 L 179.0 82.9 L 178.9 85.3 L 178.6 87.6 L 176.8 89.3 L 174.4 89.9 L 172.4 91.0 L 170.7 92.7 L 169.1 94.5 L 168.1 96.7 L 166.8 98.7 L 165.0 100.3 L 162.9 101.4 L 160.9 102.7 L 158.5 103.2 L 156.2 103.8 L 153.9 104.6 L 151.6 105.3 L 149.2 105.3 L 147.2 104.1 L 145.3 102.6 L 143.1 103.0 L 141.0 104.3 L 139.1 105.7 L 139.6 107.8 L 141.4 109.4 L 143.5 110.4 L 145.9 111.3 L 147.9 112.3 L 149.1 114.4 L 149.6 116.8 L 149.2 119.1 L 147.6 120.8 L 145.4 122.0 L 143.3 123.1 L 141.2 124.2 L 139.1 125.4 L 137.0 126.6 L 134.9 127.8 L 132.9 128.9 L 130.8 130.1 L 128.7 131.3 L 126.4 132.6 L 124.2 133.8 L 122.3 134.9 L 120.2 136.1 L 118.2 137.3 L 116.1 138.5 L 114.0 139.7 L 111.9 141.0 L 109.9 142.2 L 107.8 143.4 L 105.7 144.6 L 103.6 145.9 L 101.6 147.1 L 99.5 148.3 L 97.4 149.5 L 95.3 150.8 L 93.3 152.0 L 91.3 153.3 L 89.5 154.9 L 87.9 156.7 L 86.4 158.6 L 84.8 160.4 L 83.3 162.2 L 82.1 164.3 L 80.6 166.2 L 78.8 167.8 L 77.6 169.8 Z"/></svg>
+
+  <div class="cluster-stack">
+    <div class="draft" ng-class="{full: hud.draft.full}" ng-if="hud.feed && hud.draft">
+      <div class="draft-top"><span class="d-lab">DRAFT</span><span class="d-state">{{hud.draft.label}}</span><span class="d-gap">{{hud.draft.gap}}</span></div>
+      <div class="draft-bars"><i ng-repeat="b in hud.draft.bars track by $index" ng-class="{on: b}"></i></div>
+    </div>
+    <div class="cluster">
+      <div class="shift"><i ng-repeat="l in hud.cluster.lights track by $index" ng-class="l ? 'l' + l : ''"></i></div>
+      <div class="cluster-row">
+        <div class="rpm-col"><div class="rpm-num">{{hud.cluster.rpm}}</div><div class="rpm-lab">RPM</div></div>
+        <div class="rpm-bar"><i ng-style="{height: hud.cluster.rpmPct + '%'}"></i></div>
+        <div class="gear-col"><div class="gear" ng-class="{pulse: hud.cluster.gearPulse}">{{hud.cluster.gear}}</div><div class="gear-lab">GEAR</div></div>
+        <div class="speed-col"><div class="speed">{{hud.cluster.speed}}</div><div class="speed-lab">KM/H</div></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="ticker" ng-if="hud.feed && hud.ticker">
+    <span class="tag">RACE CONTROL</span>
+    <span class="msg"><span ng-repeat="m in [hud.ticker] track by m">{{m}}</span></span>
+    <span class="lapbox" ng-if="hud.lap != null">LAP {{hud.lap}}{{hud.laps ? '/' + hud.laps : ''}}</span>
+  </div>
+  <div class="status" ng-if="!hud.feed">AWAITING RACE FEED</div>
+
+  <div class="pilot-chip" ng-class="{open: hud.pilotOpen}" ng-if="hud.feed && hud.vehicles.length" ng-click="togglePilot()">PILOT {{hud.pilotOpen ? '&#9662;' : '&#9652;'}}</div>
+  <div class="pilot" ng-if="hud.feed && hud.pilotOpen && hud.vehicles.length">
+    <select ng-model="hud.selected" ng-change="selectPilot(hud.selected)" ng-options="v.id as ('Opponent ' + ($index + 1) + ' \u00B7 #' + v.id) for v in hud.vehicles"></select>
+    <div ng-if="hud.pilot">
+      <div class="zone">{{zone(hud.pilot.plan)}}</div><div class="tactic">{{tactic(hud.pilot.plan)}}</div>
+      <div class="metrics">
+        <div><small>SPEED</small><span class="val">{{kmh(hud.pilot.speed)}}<em>km/h</em></span></div>
+        <div><small>PLANNED SPEED</small><span class="val">{{hud.pilot.plan ? kmh(hud.pilot.plan.entrySpeed) : '&mdash;'}}<em>km/h</em></span></div>
+        <div><small>LATERAL G</small><span class="val">{{hud.pilot.plan ? num(hud.pilot.plan.lateralG, 2) : '&mdash;'}}</span></div>
+        <div><small>GRIP USED</small><span class="val">{{hud.pilot.plan ? num(hud.pilot.plan.frictionUtilization, 0) : '&mdash;'}}<em>%</em></span></div>
+      </div>
+      <div ng-if="hud.pilot.actuator">
+        <div class="brow"><span>THROTTLE</span><span>{{pct(hud.pilot.actuator.throttle)}}%</span></div><div class="bar"><i ng-style="{width: pct(hud.pilot.actuator.throttle) + '%'}"></i></div>
+        <div class="brow"><span>BRAKE</span><span>{{pct(hud.pilot.actuator.brake)}}%</span></div><div class="bar"><i class="brake" ng-style="{width: pct(hud.pilot.actuator.brake) + '%'}"></i></div>
+        <div class="brow"><span>STEERING</span><span>{{pct(hud.pilot.actuator.steering)}}%</span></div><div class="bar"><i class="steer" ng-style="{width: steerPct(hud.pilot.actuator.steering) + '%'}"></i></div>
+      </div>
+      <div class="detail" ng-if="hud.pilot.plan">Path limit {{kmh(hud.pilot.plan.brakeEnvelope)}} km/h &middot; slip {{num(hud.pilot.plan.slipAngle * 57.2958, 1)}}&deg; &middot; recovery {{hud.pilot.plan.recovery || 'none'}}</div>
+      <div class="detail" ng-if="hud.pilot.status">{{hud.pilot.status}}</div>
+    </div>
+    <div class="detail" ng-if="hud.bridgeError">Calibration error: {{hud.bridgeError}}</div>
+    <button ng-click="pilotReload()">RELOAD GOVERNOR</button>
+  </div>
+</div>
+
+<div class="wipe" ng-repeat="w in hud.wipes track by w.seq" ng-switch="w.kind">
+  <div class="wipe-band pos-band" ng-switch-when="pos"><div class="wipe-inner">
+    <div class="wb-tag">POSITION</div>
+    <div class="wb-change"><span class="wb-old">{{w.oldPos}}</span><span class="wb-arrow"></span><span class="wb-new">{{w.newPos}}</span></div>
+    <div class="wb-copy"><span class="wb-verdict" ng-class="w.gain ? 'gain' : 'loss'">{{w.verdict}}</span><span class="wb-sub" ng-if="w.sub">{{w.sub}}</span></div>
+    <div class="wb-tail"><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+  <div class="wipe-band fl-band" ng-switch-when="fl"><div class="wipe-inner">
+    <div class="wb-tag">FASTEST LAP</div><div class="fl-big">{{w.time}}</div>
+    <div class="wb-copy"><span class="wb-verdict">{{w.who}}</span><span class="wb-sub">{{w.sub}}</span></div>
+    <div class="wb-tail"><i></i><i></i><i></i></div></div></div>
+  <div class="wipe-band final-band" ng-switch-when="final"><div class="wipe-inner">
+    <div class="wb-tag">{{w.tag}}</div><div class="final-main">FINAL LAP</div>
+    <div class="wb-copy"><span class="wb-verdict" style="color:var(--orange)">ONE TO GO</span><span class="wb-sub">PUSH TO THE LINE</span></div>
+    <div class="wb-tail"><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+  <div class="wipe-band flag-band" ng-class="w.color" ng-switch-when="flag"><div class="wipe-inner">
+    <div class="wb-tag">{{w.tag}}</div>
+    <div class="wb-copy"><span class="flag-main">{{w.main}}</span><span class="wb-sub">{{w.sub}}</span></div>
+    <div class="wb-tail"><i></i><i></i><i></i><i></i></div></div></div>
+</div>
+
+<div class="finish" ng-if="hud.finish" ng-click="dismissFinish()">
+  <div class="finish-card">
+    <div class="fc-check"></div>
+    <div class="fc-body">
+      <div class="fc-pos">{{hud.finish.pos != null ? hud.finish.pos : '&mdash;'}}<small ng-if="hud.finish.total">/{{hud.finish.total}}</small></div>
+      <div class="fc-meta"><div class="fc-title">FINISH</div><div class="fc-sub">{{hud.finish.sub}}</div><div class="fc-driver">{{hud.finish.driver}}</div></div>
+    </div>
+    <div class="fc-row"><div>BEST LAP<b>{{hud.finish.best}}</b></div><div>TOTAL TIME<b>{{hud.finish.totalTime}}</b></div><div>LAPS<b>{{hud.finish.laps}}</b></div><div class="fc-hint">CLICK TO DISMISS</div></div>
+  </div>
+</div>
+
+<div class="intro" ng-if="hud.intro">
+  <div class="intro-black"></div>
+  <div class="intro-title"><div class="it-kicker">{{hud.intro.kicker}}</div><div class="it-main">{{hud.intro.title}}</div><div class="it-sub">{{hud.intro.sub}}</div><div class="it-rule"></div></div>
+  <div class="intro-num">{{hud.intro.num}}</div>
+  <div class="intro-panel ip-white"></div><div class="intro-panel ip-orange"></div>
+</div>
+</div>

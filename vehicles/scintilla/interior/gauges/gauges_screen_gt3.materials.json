@@ -1,0 +1,57 @@
+{
+	"gauges_screen_gt3": {
+		"name": "gauges_screen_gt3",
+		"mapTo": "gauges_screen_gt3",
+		"class": "Material",
+		"persistentId": "b45ac226-745d-4011-8b1f-f9bddd61096a",
+		"Stages": [
+			{
+				"baseColorMap": "@gauges_screen_gt3",
+				"clearCoatFactor": 0.5,
+				"clearCoatRoughnessFactor": 0.2,
+				"emissiveMap": "@gauges_screen_gt3",
+				"emissiveFactor": [
+					1,
+					1,
+					1
+				],
+				"emissiveIntensityNits": 2000
+			},
+			{},
+			{},
+			{}
+		],
+		"dynamicCubemap": true,
+		"materialTag0": "beamng",
+		"materialTag1": "vehicle",
+		"translucentBlendOp": "None",
+		"version": 1.5
+	},
+	"scintilla_timer_gt3": {
+		"name": "scintilla_timer_gt3",
+		"mapTo": "scintilla_timer_gt3",
+		"class": "Material",
+		"persistentId": "abdb5952-8a3d-4396-8d8e-34c276206ea7",
+		"Stages": [
+			{
+				"baseColorMap": "@scintilla_timer_gt3",
+				"clearCoatFactor": 0.5,
+				"clearCoatRoughnessFactor": 0.2,
+				"emissiveMap": "@scintilla_timer_gt3",
+				"emissiveFactor": [
+					1,
+					1,
+					1
+				]
+			},
+			{},
+			{},
+			{}
+		],
+		"dynamicCubemap": true,
+		"materialTag0": "beamng",
+		"materialTag1": "vehicle",
+		"translucentBlendOp": "None",
+		"version": 1.5
+	}
+}

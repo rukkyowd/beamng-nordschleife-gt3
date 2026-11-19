@@ -1,0 +1,3333 @@
+================================================================================
+SCINTILLA GT3 RACES - RACECONTROL HUD / UI CODEBASE EXPORT
+================================================================================
+Generated: 2026-11-12
+Source: BeamNG.drive mod folder "scintillagt3races" (unpacked)
+Purpose: give a UI designer/implementer (Claude) full context to redo the
+RaceControl HUD. The primary design reference is:
+    docs/mockups/racecontrol_progrid_mockup.html
+
+--------------------------------------------------------------------------------
+0. THE JOB
+--------------------------------------------------------------------------------
+Redo the RaceControl UI as a broadcast-style race HUD for a GT3 Nordschleife
+race: position tower, gaps, lap/position, fastest lap, track map, race-control
+ticker, flag states, finish card, and animated broadcast wipes. The v3 mockup
+in this dump is the visual target. The current live app is a 390x390 telemetry
+widget and is NOT the target design.
+
+Important: the mockup is a standalone HTML page with demo data. It is not the
+app. Its look and behaviour need to be rebuilt inside the BeamNG AngularJS app.
+
+Constraints:
+- BeamNG UI apps are AngularJS 1.x. Each app is a folder under
+  ui/modules/apps/<Name>/ containing app.json, app.js and app.html.
+- app.json controls panel size/position. The current app is 390x390 at 80,40.
+  A full broadcast HUD needs a much larger frame (or full-screen overlay).
+- There is no internet in-game. The Google Fonts used by the mockup must be
+  bundled locally or replaced with a fallback (Barlow Condensed -> Arial Narrow).
+- Prefer DOM/CSS/SVG. The track map is an inline SVG path; its source data is
+  included as docs/mockups/assets/nordschleife_path.txt.
+- The HUD must survive missing data: show a placeholder, never throw.
+- Do not assume a 20-car field or a player-relative tower yet; see section 3.
+
+--------------------------------------------------------------------------------
+1. WHAT IS IN THIS FILE
+--------------------------------------------------------------------------------
+Part A - Live UI and wiring (the code that exists today)
+  A1  ui/modules/apps/GT3RaceControl/app.json
+  A2  ui/modules/apps/GT3RaceControl/app.js
+  A3  ui/modules/apps/GT3RaceControl/app.html
+  A4  lua/ge/extensions/gt3RaceControl.lua
+  A5  scripts/modScript.lua
+
+Part B - Race data source
+  B1  gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/script.lua
+
+Part C - Design reference (v3, primary)
+  C1  docs/mockups/racecontrol_progrid_mockup.html
+  C2  docs/mockups/assets/nordschleife_path.txt
+
+Part D - Project state
+  D1  docs/STATE.md
+
+Appendix - Earlier design explorations (context only, do not copy wholesale)
+  X1  docs/mockups/racecontrol_phase_abc_mockup.html
+  X2  docs/mockups/racecontrol_tv_mockup.html
+  X3  docs/mockups/racecontrol_gt7_mockup.html
+
+Excluded binary assets (not pasted; they live in docs/mockups/assets/):
+  bg1.jpg, bg2.jpg, bg3.jpg
+      Real gameplay backdrops used by the v3 mockup.
+  _final_preview.png, _final_pos_hold.png, _final_finish.png,
+  _wipe_fl_hold.png, _wipe_final_hold.png, _wipe_flag_hold.png,
+  _intro_static.png
+      Review renders of the mockup, not app assets.
+
+Also excluded: tools/test_gt3_hud.js and tools/test_gt3_racing.py. They encode
+the OLD v2.0 telemetry contract and will need rewriting for the new HUD.
+
+--------------------------------------------------------------------------------
+2. CURRENT LIVE STATE (READ BEFORE CHANGING ANYTHING)
+--------------------------------------------------------------------------------
+- The live mod is a time-attack mission with exactly ONE AI racer. There is no
+  grid, no multi-class field, and no lap/sector timing in the mission today.
+- The mockup's 20-car field, gaps, positions, fastest lap and ticker are DEMO
+  DATA. Do not treat them as available inputs.
+- gt3RaceControl.lua currently only refreshes the mission governor. It has no
+  publish() and never emits GT3RaceState.
+- app.js calls extensions.gt3RaceControl.publish() on load. Because publish is
+  missing, the live app sits at "NO TELEMETRY CONNECTION".
+- The intended GE -> UI bridge is:
+      GE Lua:   guihooks.trigger('GT3RaceState', payload)
+      Angular:  scope.$on('GT3RaceState', function (_, data) { ... })
+- The earlier Phase A/B/C implementation was reverted. Live files are back to
+  the v2.0 baseline. The user has NOT approved editing live code yet.
+=> The immediate deliverable is a redesigned UI prototype, not a live patch.
+
+--------------------------------------------------------------------------------
+3. DATA REALITY vs MOCKUP
+--------------------------------------------------------------------------------
+Available today (from the mission script / governor):
+  - player and racer vehicle IDs, race state, current path node
+  - speed, steering and pedal telemetry, sector tunings, elapsed time
+Needs to be added for the mockup design (Phase A/B):
+  - lap count, sector splits, lap times, best lap
+  - race positions and gaps for a field larger than one car
+  - flags/incidents and ticker messages
+  - finish classification
+If a value is missing, render an em dash or hide the module. Never fake timing.
+
+Design tokens from the v3 mockup (use these):
+  --ink #060709
+  --panel rgba(8,9,12,.92); --panel2 rgba(16,18,22,.94)
+  --line rgba(255,255,255,.115); --line2 rgba(255,255,255,.055)
+  --white #f4f6f8; --dim #a9b2bb; --faint #707a84
+  --orange #ff4d14; --orange2 #ff8a3d; --green #2ee66b
+  --purple #b05cff; --red #ff3b30; --yellow #ffd400; --blue #4da6ff
+  Fonts: Barlow Condensed (numbers/labels), Barlow (body).
+  Panels: hard chamfered corners, 1px hairlines, no rounded cards, no glow.
+  Motion: one-shot broadcast wipes (position / fastest lap / final lap /
+  yellow-green flag / finish), not constant looping animation.
+
+Mockup reviewer URLs (useful when iterating on the HTML reference):
+  ?still=1                      freeze on the main HUD
+  ?introstill=1                 freeze on the intro open
+  ?wipe=pos|fl|final|flag|finish   jump to a wipe
+  &hold=1                       freeze that wipe for a screenshot
+
+--------------------------------------------------------------------------------
+4. READING ORDER
+--------------------------------------------------------------------------------
+1. docs/STATE.md                    mod map, roadmap, approval gate
+2. app.json / app.js / app.html     what runs today
+3. gt3RaceControl.lua               bridge stub; where the publisher goes
+4. script.lua                       race state/timing source (large; skim)
+5. racecontrol_progrid_mockup.html  the design target (read fully)
+6. nordschleife_path.txt            SVG path data for the track map
+7. Appendix mockups                 history; the Phase A/B payload contract
+                                    comment lives in phase_abc_mockup.html
+
+--------------------------------------------------------------------------------
+5. GROUND RULES FOR THE REDO
+--------------------------------------------------------------------------------
+- Match the v3 mockup's visual language, not the old app's.
+- Preserve BeamNG conventions: angular.module('beamng.apps'), templateUrl,
+  scope.$on for guihooks, bngApi.engineLua for commands.
+- Scope CSS under one root class so it cannot bleed into other apps.
+- No external network requests at runtime.
+- Do not edit live mission/UI code until the user approves the design. Produce
+  a drop-in app folder plus a short integration note instead.
+- Where the mockup and data reality conflict, prefer graceful degradation and
+  document the missing field.
+
+================================================================================
+BEGIN FILE CONTENTS
+================================================================================
+
+================================================================================
+FILE A1/12: ui/modules/apps/GT3RaceControl/app.json
+================================================================================
+
+{
+  "name": "GT3 Race Control",
+  "author": "Scintilla GT3 Races",
+  "version": "2.0",
+  "description": "Vehicle-local GT3 pilot telemetry, driving zones and friction utilization.",
+  "directive": "gt3RaceControl",
+  "domElement": "<gt3-race-control></gt3-race-control>",
+  "css": {
+    "width": "390px",
+    "height": "390px",
+    "top": "80px",
+    "left": "40px"
+  },
+  "preserveAspectRatio": false
+}
+
+
+================================================================================
+FILE A2/12: ui/modules/apps/GT3RaceControl/app.js
+================================================================================
+
+/* global angular, bngApi */
+angular.module('beamng.apps').directive('gt3RaceControl', function ($interval) {
+  return {
+    templateUrl: '/ui/modules/apps/GT3RaceControl/app.html', restrict: 'EA', replace: true,
+    link: function (scope) {
+      scope.state = {vehicles: [], enabled: true};
+      scope.car = null;
+      scope.autoFollow = true;
+      scope.connected = false;
+      var lastMessage = 0;
+      scope.refresh = function () {
+        bngApi.engineLua("if not extensions.gt3RaceControl then extensions.load('gt3RaceControl') end; if extensions.gt3RaceControl then extensions.gt3RaceControl.publish() end");
+      };
+      scope.health = function () {
+        if (!scope.connected) return 'NO TELEMETRY CONNECTION';
+        if (!scope.state.enabled) return 'PILOT DISABLED';
+        if (!scope.car) return 'NO PILOT ATTACHED';
+        if (!scope.car.actuator) return 'WAITING FOR VEHICLE';
+        if (!scope.car.actuator.active) return 'NATIVE AI / PILOT INACTIVE';
+        return scope.car.phase === 'staged' ? 'GRID HOLD' : 'PILOT ACTIVE';
+      };
+      scope.select = function (id) {
+        scope.autoFollow = false;
+        scope.selected = id;
+        scope.car = scope.state.vehicles.find(function (v) { return v.id === id; }) || null;
+      };
+      scope.toggle = function () {
+        bngApi.engineLua('if extensions.gt3RaceControl then extensions.gt3RaceControl.setEnabled(' + (!scope.state.enabled) + ') end');
+      };
+      scope.zone = function (plan) {
+        var labels = {flat_out: 'FLAT OUT', lift: 'SWEEPER (AERO LIFT)', trail_brake: 'TRAIL BRAKING', threshold_brake: 'THRESHOLD BRAKE'};
+        if (plan && plan.reason === 'traffic_closing') return 'TRAFFIC LIFT';
+        return plan ? labels[plan.zone] || plan.zone : 'STAGING / AWAITING TELEMETRY';
+      };
+      scope.tactic = function (plan) {
+        var labels = {free: 'CLEAN AIR', draft: 'SLIPSTREAM DRAFT', pass_prepare: 'PASS PREPARATION', dive_inside: 'INSIDE OVERLAP', cutback: 'CUTBACK', concede: 'CONCEDING', blue_flag: 'BLUE FLAG - HOLD LINE', hazard_avoid: 'AVOIDING HAZARD', hazard_stop: 'HAZARD AHEAD', spin_hold: 'SPIN - BRAKE HOLD', rejoin_wait: 'WAITING FOR SAFE REJOIN', rejoining: 'REJOINING', corridor_blocked: 'NO SAFE CORRIDOR', traffic_unknown: 'TRAFFIC DATA STALE', side_by_side: 'SIDE-BY-SIDE', defend: 'DEFENDING', follow: 'FOLLOWING'};
+        return plan ? labels[plan.racecraft] || plan.racecraft : 'CLEAN AIR';
+      };
+      scope.$on('GT3RaceState', function (_, data) {
+        scope.$evalAsync(function () {
+          if (!data || typeof data !== 'object') return;
+          lastMessage = Date.now();
+          scope.connected = true;
+          var list = Array.isArray(data.vehicles) ? data.vehicles : Object.values(data.vehicles || {});
+          data.vehicles = list.filter(function (v) { return v && v.competing && !v.isPlayer; });
+          scope.state = data;
+          var current = data.vehicles.find(function (v) { return v.id === scope.selected; });
+          if (scope.autoFollow || !current) {
+            current = data.vehicles.find(function (v) { return v.id === data.focusedVehicleId; }) || data.vehicles[0];
+          }
+          scope.car = current || null;
+          scope.selected = current ? current.id : null;
+        });
+      });
+      var timer = $interval(function () {
+        if (Date.now() - lastMessage > 1500) {
+          scope.connected = false;
+          scope.car = null;
+        }
+        scope.refresh();
+      }, 500);
+      scope.$on('$destroy', function () { $interval.cancel(timer); });
+    }
+  };
+});
+
+
+================================================================================
+FILE A3/12: ui/modules/apps/GT3RaceControl/app.html
+================================================================================
+
+<div class="gt3-director">
+
+  <style>
+
+    .gt3-director{height:100%;overflow:auto;box-sizing:border-box;padding:14px;background:rgba(13,19,27,.94);color:#e9eff5;font:13px Arial,sans-serif;border-top:3px solid #54dbc4;border-radius:6px}
+
+    .gt3-director *{box-sizing:border-box}.gt3-director header{display:flex;justify-content:space-between;align-items:center;font-size:11px;letter-spacing:1.5px;color:#99acbc}
+
+    .gt3-director button,.gt3-director select{background:#253442;border:1px solid #405568;color:#e9eff5;border-radius:4px;padding:5px 8px;cursor:pointer}.gt3-director button:disabled{opacity:.35;cursor:default}
+
+    .gt3-director .health{margin:12px 0 10px;color:#ffc777;font-size:11px;letter-spacing:1px}.gt3-director .online{color:#54dbc4}
+
+    .gt3-director .zone{font-size:18px;font-weight:bold;margin:12px 0 5px}.gt3-director .tactic{color:#9eb1c3;font-size:11px}
+
+    .gt3-director .metrics{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:16px 0}.gt3-director small{font-size:10px;color:#91a5b8;letter-spacing:.4px}.gt3-director .value{font-size:24px;line-height:1.3;font-weight:bold}
+
+    .gt3-director .bar{height:6px;background:#293642;border-radius:3px;overflow:hidden;margin:5px 0 10px}.gt3-director .fill{height:100%;background:#54dbc4}.gt3-director .brake{background:#ff807b}.gt3-director .row{display:flex;justify-content:space-between;gap:8px}.gt3-director .empty{padding:10px 0;color:#aab8c7;line-height:1.6}.gt3-director .detail{margin-top:12px;border-top:1px solid #30404f;padding-top:10px;font-size:11px;color:#aab8c7;overflow-wrap:anywhere}
+
+  </style>
+
+  <header><strong>GT3 / RACE DIRECTOR</strong><button ng-click="refresh()" title="Refresh telemetry">Refresh</button></header>
+
+  <div class="health" ng-class="{online: connected && car.actuator.active && state.enabled}">{{health()}}</div>
+
+  <div ng-if="!car" class="empty">
+
+    <div ng-if="connected">No competing vehicle is attached to the pilot.</div>
+
+    <div ng-if="!connected">Waiting for the game telemetry connection.</div>
+
+    <p>After updating this mod, reload game Lua and restart the GT3 race. An already-running mission keeps its old graph.</p>
+
+  </div>
+
+  <div ng-if="car">
+
+    <div class="row">
+
+      <select ng-model="selected" ng-change="select(selected)" ng-options="v.id as ('Opponent ' + ($index + 1) + ' · #' + v.id) for v in state.vehicles"></select>
+
+      <label><input type="checkbox" ng-model="autoFollow"> Auto</label>
+
+    </div>
+
+    <div class="zone">{{zone(car.plan)}}</div><div class="tactic">{{tactic(car.plan)}}</div>
+
+    <div class="metrics">
+
+      <div><small>SPEED</small><div class="value">{{car.speed * 3.6 | number:0}} <small>km/h</small></div><small>{{car.speed * 2.236936 | number:0}} mph</small></div>
+
+      <div><small>APEX TARGET</small><div class="value">{{car.plan ? (car.plan.entrySpeed * 3.6 | number:0) : '—'}} <small>km/h</small></div><small ng-if="car.plan">{{car.plan.entryDistance | number:0}} m ahead</small></div>
+
+      <div><small>LATERAL G</small><div class="value">{{car.plan ? (car.plan.lateralG | number:2) : '—'}}</div></div>
+
+      <div><small>GRIP UTILIZATION</small><div class="value">{{car.plan ? (car.plan.frictionUtilization | number:0) : '—'}}<small>%</small></div></div>
+
+    </div>
+
+    <div ng-if="car.actuator.active">
+
+      <div class="row"><small>THROTTLE COMMAND</small><span>{{car.actuator.throttle * 100 | number:0}}%</span></div>
+
+      <div class="bar"><div class="fill" ng-style="{width: (car.actuator.throttle * 100) + '%'}"></div></div>
+
+      <div class="row"><small>BRAKE COMMAND</small><span>{{car.actuator.brake * 100 | number:0}}%</span></div>
+
+      <div class="bar"><div class="fill brake" ng-style="{width: (car.actuator.brake * 100) + '%'}"></div></div>
+
+      <div class="row"><small>STEERING COMMAND</small><span>{{car.actuator.steering * 100 | number:0}}%</span></div>
+
+      <div class="bar"><div class="fill" style="background:#4da6ff" ng-style="{width: ((car.actuator.steering || 0) * 50 + 50) + '%'}"></div></div>
+
+    </div>
+
+    <div class="detail" ng-if="car.plan.health.damageFraction > 0">Damage adaptation active. No pit route is configured.</div>
+
+    <div class="detail" ng-if="car.plan">Path speed limit {{car.plan.brakeEnvelope * 3.6 | number:0}} km/h - Body slip {{car.plan.slipAngle * 57.2958 | number:1}} deg<br>Recovery: {{car.plan.recovery || 'none'}}</div>
+
+    <div class="detail">{{car.status}}<span ng-if="car.actuator.reason"> · {{car.actuator.reason}}</span><br><span ng-if="car.plan">{{car.plan.lineActuation || 'Trajectory tracker'}} · {{car.plan.trafficFresh ? 'traffic fresh' : 'traffic stale'}} · {{car.telemetryAge | number:1}} s telemetry age</span></div>
+
+  </div>
+
+  <div class="row" style="margin-top:12px"><small>Vehicle-local pilot</small><button ng-disabled="!connected || !state.vehicles.length" ng-click="toggle()">{{state.enabled ? 'Disable pilot' : 'Enable pilot'}}</button></div>
+
+  <div class="detail" ng-if="state.bridgeError">Calibration error: {{state.bridgeError}}</div>
+
+</div>
+
+
+================================================================================
+FILE A4/12: lua/ge/extensions/gt3RaceControl.lua
+================================================================================
+
+-- Mission governor refresh and live verification entry point.
+-- This extension never enrolls ambient vehicles or starts an external AI driver.
+local M = {}
+local targetMission = 'gheo_nordschleife_2026/aiRace/001-Scintilla'
+
+local function refreshMission()
+  if not gameplay_missions_missionManager or not gameplay_missions_missions then
+    log('I', 'GT3-Live', 'Mission services not ready')
+    return
+  end
+  local id = gameplay_missions_missionManager.getForegroundMissionId()
+  if not id or id:lower() ~= targetMission:lower() then
+    log('I', 'GT3-Live', 'No matching active GT3 mission: ' .. tostring(id))
+    return
+  end
+  local mission = gameplay_missions_missions.getMissionById(id)
+  if not mission or not mission.script then return end
+  local telemetryWasSuppressed=mission.script.fullTelemetrySuppressed
+  if mission.script.stopFullTelemetry then mission.script:stopFullTelemetry('governor_refresh') end
+  local path = '/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/script.lua'
+  local chunk, err = loadfile(path)
+  if not chunk then log('E', 'GT3-Live', tostring(err)); return end
+  local factory = chunk()
+  package.loaded[mission.missionFolder .. "/script"] = factory
+  local updated = factory({mission=mission})
+  -- Retain route, race state and authoritative participant IDs. The new methods
+  -- take effect immediately; driving-module replacement waits for the next launch.
+  for key,value in pairs(mission.script) do updated[key]=value end
+  mission.script = updated
+  if updated.startFullTelemetry then
+    for _,vehicleId in ipairs(updated.aiVehIds or {}) do
+      if vehicleId~=updated.playerVehicleId then
+        local veh=be:getObjectByID(vehicleId)
+        if veh then veh:queueLuaCommand('extensions.unload("gt3FullTelemetry")') end
+      end
+    end
+    local human=updated.playerVehicleId and be:getObjectByID(updated.playerVehicleId)
+    if human then human:queueLuaCommand('extensions.unload("gt3FullTelemetry")') end
+  end
+  -- Begin a diagnostic segment when hot-reloading during an ongoing race.
+  -- A clean race restart creates its own run ID and loads new native AI code.
+  if updated.raceActive and not telemetryWasSuppressed and updated.startFullTelemetry and not updated.fullTelemetryIds then
+    updated:startFullTelemetry()
+  end
+  for _, id in ipairs(updated.aiVehIds or {}) do
+    if id ~= updated.playerVehicleId then
+      local veh = be:getObjectByID(id)
+      if veh then
+        veh:queueLuaCommand([[
+          if ai and ai.gt3NativeRaceVersion then
+            package.loaded['gt3/nativeRoadGuard'] = nil
+            ai._gt3RoadGuard = require('gt3/nativeRoadGuard')
+          end
+        ]])
+      end
+    end
+  end
+  log('I', 'GT3-Live', 'Governor refreshed; restart challenge to load mission-owned native AI')
+  return mission
+end
+
+M.onExtensionLoaded = refreshMission
+M.setEnabled = function(enabled) if enabled then refreshMission() end end
+return M
+
+
+================================================================================
+FILE A5/12: scripts/modScript.lua
+================================================================================
+
+-- Automatically load gt3RaceControl extension into Game Engine Lua when mod is loaded
+setExtensionUnloadMode('gt3RaceControl', 'manual')
+extensions.load('gt3RaceControl')
+if extensions.gt3RaceControl then
+  extensions.gt3RaceControl.setEnabled(true)
+end
+
+
+================================================================================
+FILE B1/12: gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/script.lua
+================================================================================
+
+-- ============================================================================
+-- Civetta Scintilla GT3 Nordschleife Racecraft Governor
+-- 100% Stock GT3 Physics with Full BeamNG Native AI Driving Engine
+-- ============================================================================
+
+local C = {}
+local COAST_CALIBRATION=(jsonReadFile and jsonReadFile("/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/coast_calibration.json")) or {}
+local SURFACE_MODEL_PATH='/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/surface_model.json'
+-- FULL EXPERIMENTAL baseline (user decision 2026-11-10, revised same day):
+-- both the surveyed racing line AND the experimental force model are active.
+-- Note: the force budget reproduced the Nordkehre spin in earlier live runs;
+-- it is re-enabled at the user's request with the near-field connection,
+-- tire preheat and startup ownership guard in place.
+local SURFACE_LINE_ENABLED=true
+local SURFACE_FORCE_ENABLED=true
+-- AI-vs-AI exhibition: the flowgraph spawns ONE ai racer (racerCount=1) plus a
+-- player vehicle that nothing drives, so it parks on the grid forever. The
+-- governor therefore drives the player's scintilla with the same native AI
+-- engine as the enrolled racers.
+local ALL_AI_MODE=false
+
+-- Real-world GT3 aerodynamic & mechanical grip sector calibrations across all 1039 pathnodes (dense plan)
+local SECTOR_TUNINGS = {
+  -- T13: the 14-17 m steering sightline let the front corner touch the merge
+  -- barrier at low slip. A ~8-10 m sightline tracks the bend before contact.
+  { from =    0, to =   14, name = "T13 Straight Launch",           agg = 1.18, tf = 1.85, kv = 0.35, fric = 1.02, appliedAgg = 1.28, appliedTf = 1.90, kvFloor = 0.30, paceGain = 1.00 },
+  { from =   15, to =   27, name = "Nordkehre T1",                  agg = 1.04, tf = 1.95, kv = 0.62, fric = 0.96, appliedAgg = 1.22, appliedTf = 1.95, kvFloor = 0.60, paceGain = 1.00 },
+  { from =   28, to =   77, name = "Hatzenbach S-Curves",           agg = 1.03, tf = 2.00, kv = 0.54, fric = 0.92, paceGain = 1.03 },
+  { from =   78, to =   92, name = "Hocheichen Bridge",             agg = 1.06, tf = 1.90, kv = 0.58, fric = 0.97, paceGain = 1.03 },
+  { from =   93, to =  117, name = "Quiddelbacher Crest",           agg = 1.05, tf = 1.80, kv = 0.62, fric = 0.95, paceGain = 1.00 },
+  { from =  118, to =  152, name = "Flugplatz Fast Sweeps",         agg = 1.15, tf = 2.05, kv = 0.60, fric = 1.03, paceGain = 1.03 },
+  { from =  153, to =  177, name = "Kottenborn",                    agg = 1.14, tf = 2.00, kv = 0.60, fric = 1.02, paceGain = 1.03 },
+  { from =  178, to =  210, name = "Schwedenkreuz Blind Sweep",     agg = 1.12, tf = 1.95, kv = 0.62, fric = 1.02, paceGain = 1.03 },
+  { from =  211, to =  232, name = "Aremberg Heavy Braking",        agg = 1.03, tf = 1.90, kv = 0.56, fric = 0.95, paceGain = 1.03 },
+  { from =  233, to =  252, name = "Poststrasse Plunge",            agg = 1.14, tf = 2.00, kv = 0.60, fric = 1.02, paceGain = 1.03 },
+  { from =  253, to =  302, name = "Fuchsroehre Compression Dip",   agg = 1.16, tf = 2.05, kv = 0.60, fric = 1.04, paceGain = 1.00 },
+  { from =  303, to =  332, name = "Adenauer Forst Chicane",        agg = 1.02, tf = 1.90, kv = 0.55, fric = 0.95, paceGain = 1.03 },
+  { from =  333, to =  362, name = "Metzgesfeld Flowing Curves",    agg = 1.10, tf = 1.95, kv = 0.58, fric = 0.99, appliedAgg = 1.42, paceGain = 1.03 },
+  { from =  363, to =  410, name = "Kallenhard Triple Right",       agg = 1.06, tf = 1.95, kv = 0.63, fric = 0.97, appliedAgg = 1.26, appliedTf = 2.00, kvFloor = 0.60, paceGain = 1.00 },
+  { from =  411, to =  432, name = "Wehrseifen Hairpin",            agg = 1.02, tf = 1.90, kv = 0.55, fric = 0.94, paceGain = 1.03 },
+  { from =  433, to =  452, name = "Breidscheid Bridge",            agg = 1.08, tf = 1.90, kv = 0.58, fric = 0.98, paceGain = 1.03 },
+  { from =  453, to =  472, name = "Ex-Muehle Uphill Climb",        agg = 1.10, tf = 1.95, kv = 0.58, fric = 1.00, paceGain = 1.03 },
+  { from =  473, to =  497, name = "Lauda-Linksknick Full Throttle",agg = 1.15, tf = 2.00, kv = 0.62, fric = 1.03, paceGain = 1.00 },
+  { from =  498, to =  522, name = "Bergwerk Blind Right",          agg = 1.04, tf = 1.90, kv = 0.56, fric = 0.96, paceGain = 1.03 },
+  { from =  523, to =  602, name = "Kesselchen 3km Uphill Power",   agg = 1.18, tf = 1.95, kv = 0.64, fric = 1.04, paceGain = 1.00 },
+  { from =  603, to =  630, name = "Mutkurve Fast Blind Sweep",     agg = 1.12, tf = 2.00, kv = 0.65, fric = 1.03, appliedAgg = 1.32, appliedTf = 2.10, kvFloor = 0.60, paceGain = 1.00 },
+  { from =  631, to =  657, name = "Klostertal S-Curves",           agg = 1.10, tf = 2.00, kv = 0.58, fric = 1.00, paceGain = 1.03 },
+  { from =  658, to =  677, name = "Steilstrecke Braking",          agg = 1.04, tf = 1.90, kv = 0.56, fric = 0.95, paceGain = 1.03 },
+  { from =  678, to =  702, name = "Caracciola-Karussell Banked",   agg = 1.02, tf = 1.85, kv = 0.55, fric = 0.96, paceGain = 1.00 },
+  { from =  703, to =  725, name = "Hohe Acht Apex",                agg = 1.06, tf = 1.95, kv = 0.58, fric = 0.97, paceGain = 1.03 },
+  { from =  726, to =  742, name = "Hedwigshoehe Crest Flow",       agg = 1.10, tf = 1.95, kv = 0.60, fric = 1.00, paceGain = 1.00 },
+  { from =  743, to =  767, name = "Wippermann Curb Chicane",       agg = 1.06, tf = 1.95, kv = 0.58, fric = 0.97, paceGain = 1.03 },
+  { from =  768, to =  787, name = "Eschbach Downhill",             agg = 1.08, tf = 1.95, kv = 0.58, fric = 0.98, paceGain = 1.00 },
+  { from =  788, to =  817, name = "Bruennchen Double Rights",      agg = 1.05, tf = 1.95, kv = 0.58, fric = 0.97, paceGain = 1.03 },
+  { from =  818, to =  840, name = "Eiskurve Off-Camber",           agg = 1.04, tf = 1.90, kv = 0.64, fric = 0.96, appliedAgg = 1.24, appliedTf = 1.95, kvFloor = 0.60, paceGain = 1.03 },
+  { from =  841, to =  860, name = "Pflanzgarten 1 Fast",          agg = 1.10, tf = 2.00, kv = 0.60, fric = 1.00, paceGain = 1.03 },
+  { from =  861, to =  877, name = "Sprunghuegel Airborne Jump",    agg = 1.02, tf = 1.80, kv = 0.64, fric = 0.93, paceGain = 1.00 },
+  { from =  878, to =  902, name = "Pflanzgarten 2 Technical",      agg = 1.08, tf = 2.00, kv = 0.64, fric = 0.98, appliedAgg = 1.30, appliedTf = 2.05, kvFloor = 0.60, paceGain = 1.03 },
+  { from =  903, to =  927, name = "Schwalbenschwanz Uphill",       agg = 1.12, tf = 2.00, kv = 0.60, fric = 1.02, appliedAgg = 1.44, paceGain = 1.03 },
+  { from =  928, to =  947, name = "Kleines Karussell Banked",      agg = 1.03, tf = 1.85, kv = 0.55, fric = 0.96, paceGain = 1.00 },
+  { from =  948, to =  972, name = "Galgenkopf Launch Sweeper",     agg = 1.14, tf = 2.05, kv = 0.60, fric = 1.02, appliedAgg = 1.46, paceGain = 1.00 },
+  { from =  973, to = 1007, name = "Doettinger Hoehe Straight",     agg = 1.18, tf = 1.85, kv = 0.66, fric = 1.02, paceGain = 1.03 },
+  { from = 1008, to = 1022, name = "Antoniusbuche",                 agg = 1.16, tf = 1.95, kv = 0.62, fric = 1.03, appliedAgg = 1.48, paceGain = 1.03 },
+  { from = 1023, to = 1032, name = "Tiergarten 290km/h Braking",    agg = 1.03, tf = 1.90, kv = 0.58, fric = 0.95, paceGain = 1.03 },
+  { from = 1033, to = 1038, name = "Hohenrain Final Chicane",       agg = 1.02, tf = 1.85, kv = 0.55, fric = 0.94 }
+}
+
+-- ============================================================================
+-- Dynamic Curvature Lookahead
+-- Adapted from Peregrinus Racing (peregrinusRacingAI_v014 / pereAiModule.lua,
+-- "calculateCurvature" + "calculateDynamicTargetLength"), licensed free to
+-- use/modify with attribution to the original author.
+-- ============================================================================
+
+-- Planar (z-flattened) 3-point curvature: |v1 x v2| / (|v1| |v2| * avgLen) = 1/R (in 1/meters).
+-- z is zeroed because Nordschleife elevation swings (Fuchsroehre, Doettinger)
+-- would otherwise read as fake "corner" curvature.
+local function calculateCurvature(pos1, pos2, pos3)
+  local v1 = pos2 - pos1
+  local v2 = pos3 - pos2
+  v1.z = 0
+  v2.z = 0
+  local l1 = v1:length()
+  local l2 = v2:length()
+  local avgLen = (l1 + l2) * 0.5
+  if avgLen < 1e-4 then return 0 end
+  local cross = v1:cross(v2)
+  return cross:length() / (l1 * l2 * avgLen + 1e-30)
+end
+
+-- Peregrinus curvature constants calibrated for 1/R in 1/m:
+-- Straightaways read near 0.0001 (R > 10,000m).
+-- Corner entries start around 0.008 (R < 125m).
+-- Tight hairpins (Nordkehre, Wehrseifen) reach 0.035 (R ~ 28m).
+local PERE_CURV_THRESHOLD = 0.008   -- 1/m; lookahead compression trigger (~R < 125m)
+local PERE_KV_SATURATE    = 0.035   -- 1/m; curvature where shrink is deepest (~R < 28m)
+local PERE_KV_SHRINK_CAP  = 0.85    -- floor multiplier: max horizon cut at saturation (15%)
+local PERE_KV_MIN         = 0.50    -- absolute kv floor: never blind the steering controller
+local PERE_KV_STEP_DOWN   = 0.015   -- max kv tightening per node crossing (smooth entry)
+local PERE_KV_STEP_UP     = 0.035   -- horizon re-grows smoothly on exit
+
+local function getSectorTuning(nodeIdx)
+  local source
+  for _, sec in ipairs(SECTOR_TUNINGS) do
+    if nodeIdx >= sec.from and nodeIdx <= sec.to then source = sec; break end
+  end
+  source = source or {name = "Unknown sector", agg = 1.08, tf = 1.95, kv = 0.60, fric = 1.0}
+  local elevated = source.name:find('Jump')
+  local flatOut = (nodeIdx >= 93 and nodeIdx <= 117) or (nodeIdx >= 973 and nodeIdx <= 1007)
+  local curbZone = source.name:find('Chicane') or source.name:find('S%-Curves')
+    or source.name:find('Karussell') or source.name:find('Wippermann')
+  return {
+    name = source.name,
+    exitPace = nodeIdx >= 15,
+    paceGain = source.paceGain or 1,
+    agg = source.appliedAgg or (flatOut and 1.65 or math.min(1.50, source.agg + (elevated and 0.04 or 0.28))),
+    tf = source.appliedTf or (source.tf + (elevated and 0 or 0.25)),
+    kvFloor = source.kvFloor or PERE_KV_MIN,
+    kv = source.kv,
+    -- Native AI still measures surface/tire grip; avoid the old 1.85-2x overrides.
+    fric = elevated and source.fric or math.min(1.08, source.fric + 0.06),
+    -- Peregrinus reduces road-edge clearance at its default 0.5 setting.
+    -- Restore the full margin in curb-heavy sectors and leave room elsewhere.
+    safety = source.safety or (curbZone and 1.5 or 1.1),
+    clearance = source.clearance or (curbZone and 0.75 or 0.50)
+  }
+end
+
+-- Load a unique module for mission participants instead of competing with
+-- Peregrinus for the global virtual path lua/vehicle/ai.lua.
+local NATIVE_BOOTSTRAP = [[
+  -- v3.4.3: clear every mission-owned gt3/* module, not a fixed list - the
+  -- planner tree (coast, grip, pace envelope, obstacle awareness) is required
+  -- BY nativeAi, and stale package.loaded entries made a version match skip
+  -- the reload entirely. Run 20261111T185156Z proved it: the crest reserve
+  -- and lift feather fixes were on disk but the vehicle VM kept the old
+  -- modules (crest targets still 294+ km/h, throttle stepped 0.87->0.02 in
+  -- one frame, both violating the deployed fixes) and the car crashed at
+  -- Flugplatz a third time.
+  if ai.gt3NativeRaceVersion ~= 650006 then
+    ai.setMode('disabled')
+    for k in pairs(package.loaded) do
+      if type(k)=='string' and k:find('^gt3/') then package.loaded[k]=nil end
+    end
+    local ok, native = pcall(require, 'gt3/nativeAi')
+    if not ok or type(native) ~= 'table' or native.gt3NativeRaceVersion ~= 650006 then
+      controller.setFreeze(1)
+      log('E', 'GT3-Native', 'Native race module failed to load: ' .. tostring(native))
+      return
+    end
+    ai.setMode('disabled')
+    ai = native
+    package.loaded.ai = native
+    log('I', 'GT3-Native', 'Loaded mission-owned native AI guard version ' .. tostring(ai.gt3NativeRaceVersion))
+  end
+]]
+
+-- These are exported Peregrinus APIs, not generic ai.setParameters fields.
+-- Keep stock AI compatible when the optional enhancement is absent.
+local function clearanceCommand(tuning)
+  return string.format([[
+    if ai then
+      ai.setParameters({gt3RaceEnabled = true, gt3RoadEdgeClearance = %.2f, gt3ExitPace = %s, gt3CornerPaceGain = %.3f, gt3SurfaceGripReserve = 0.95, gt3ExitLatVelMult = 0.09, gt3ExitLatGGate = 1.4, gt3StabilitySlipDeg = 7, gt3StabilitySeverityRad = 10, gt3CrestLoadReserve = 0.42})
+      if not ai.gt3NativeRaceVersion then
+        log('W', 'GT3-Native', 'Road guard unavailable: reload vehicle Lua after restarting the mission')
+      end
+    end
+    if ai and ai.setSafetyDistance then ai.setSafetyDistance(%.2f) end
+    if ai and ai.setLateralOffsetRange then ai.setLateralOffsetRange(0.15) end
+    if ai and ai.setLateralOffsetScale then ai.setLateralOffsetScale(0.10) end
+  ]], tuning.clearance, tostring(tuning.exitPace == true), tuning.paceGain or 1, tuning.safety)
+end
+
+function C:init(args)
+  -- Native MCP level loading can precede freeroam dependency initialization.
+  if extensions and extensions.load then extensions.load("core_multiSpawn");extensions.load("gameplay_seatOccupants") end
+  self.mission = args and args.mission
+  self:resetState()
+end
+
+function C:resetState()
+  self.raceActive = false
+  self.playerVehicleId = nil
+  self.aiVehIds = nil
+  self.lastNode = {}
+  self.stuckState = {}
+  self.watchdogTimer = 0
+  self.launchError = nil
+  self.activeAggression = {}
+  self.activeTurnForce = {}
+  self.activeFrictionMult = {}
+  self.activeKv = {}
+  self.activeSafety = {}
+  self.cachedNodes = nil
+  self.cachedAiPath = nil
+  self.stagedHoldTimer = 0
+  self.raceStartTime = 0
+  self.traceTimer = 0
+  self.fullTelemetryIds = nil
+  self.fullTelemetrySuppressed = false
+  self.surfaceModelContext=nil
+end
+
+function C:loadSurfaceModelContext()
+  local model=jsonReadFile(SURFACE_MODEL_PATH)
+  local expectedHash=model and model.sourceHashes and model.sourceHashes['line_candidate.json']
+  if self.surfaceModelContext and self.surfaceModelContext.mapVerified and expectedHash
+    and self.surfaceModelContext.sourceHash==expectedHash then return self.surfaceModelContext end
+  local context={level=getCurrentLevelIdentifier and getCurrentLevelIdentifier(),mapVerified=false,probes=0,maxHeightErrorM=0}
+  if not model or model.level~=context.level or not model.stations then
+    context.error='surface model unavailable or wrong level';self.surfaceModelContext=context;return context
+  end
+  for i=1,#model.stations,100 do
+    local row=model.stations[i];local p=vec3(row.preferred)
+    local hit=castRay(p+vec3(0,0,1),p-vec3(0,0,1),true,false)
+    if not hit or math.abs(hit.pt.z-p.z)>.05 or hit.norm:dot(vec3(row.up))<.98 then
+      context.error='live collision landmark mismatch at station '..tostring(row.s)
+      self.surfaceModelContext=context;return context
+    end
+    context.probes=context.probes+1;context.maxHeightErrorM=math.max(context.maxHeightErrorM,math.abs(hit.pt.z-p.z))
+  end
+  context.mapVerified=true;context.sourceHash=model.sourceHashes['line_candidate.json']
+  self.surfaceModelContext=context
+  log('I','GT3-Surface',string.format('Verified %d collision landmarks, maximum height error %.5fm',context.probes,context.maxHeightErrorM))
+  return context
+end
+
+function C:startFullTelemetry()
+  if self.fullTelemetryIds then return end
+  self.fullTelemetrySuppressed=false
+  self:loadNodes()
+  self.fullTelemetryIds={}
+  self.fullTelemetryRunId=os.date('!%Y%m%dT%H%M%SZ')..'_'..tostring(math.floor(os.clock()*1000))
+  local nodes={}
+  for _,n in ipairs(self.cachedNodes or {}) do nodes[#nodes+1]={n.pos.x,n.pos.y,n.pos.z} end
+  local ids={}; if self.playerVehicleId then ids[#ids+1]=self.playerVehicleId end
+  for _,id in ipairs(self.aiVehIds or {}) do if id~=self.playerVehicleId then ids[#ids+1]=id end end
+  local manifest={runId=self.fullTelemetryRunId,level='gheo_nordschleife_2026',mission='001-Scintilla',sampleHz=25,sectors=SECTOR_TUNINGS,nodes=nodes,vehicles={}}
+  for _,id in ipairs(ids) do
+    local veh=be:getObjectByID(id)
+    if veh then
+      local config={runId=self.fullTelemetryRunId,mission=manifest.mission,level=manifest.level,sampleHz=25,outputRoot=FS:getUserPath(),
+        role=(id==self.playerVehicleId and not ALL_AI_MODE) and 'player' or 'ai',nodes=nodes,sectors=SECTOR_TUNINGS,
+        vehicleConfig=veh.getField and veh:getField('partConfig',''),vehicleModel=veh.getJBeamFilename and veh:getJBeamFilename()}
+      veh:queueLuaCommand('extensions.load("gt3FullTelemetry"); if extensions.gt3FullTelemetry then extensions.gt3FullTelemetry.start('..serialize(config)..') end')
+      self.fullTelemetryIds[#self.fullTelemetryIds+1]=id
+      manifest.vehicles[#manifest.vehicles+1]={id=id,role=config.role,model=config.vehicleModel,config=config.vehicleConfig}
+    end
+  end
+  jsonWriteFile('gt3_fulltelemetry_'..self.fullTelemetryRunId..'_manifest.json',manifest,true)
+end
+
+function C:stopFullTelemetry(reason)
+  self.fullTelemetrySuppressed=true
+  for _,id in ipairs(self.fullTelemetryIds or {}) do
+    local veh=be:getObjectByID(id)
+    if veh then veh:queueLuaCommand('if extensions.gt3FullTelemetry then extensions.gt3FullTelemetry.stop('..serialize(reason or 'race_stop')..') end') end
+  end
+  self.fullTelemetryIds=nil
+end
+
+function C:updateFullTelemetry(dtSim)
+  if not self.raceActive or self.fullTelemetrySuppressed then return end
+  if not self.fullTelemetryIds then self:startFullTelemetry() end
+  self.fullTelemetryClock=(self.fullTelemetryClock or 0)+(dtSim or 0)
+  if (self.fullTelemetryContextAt or -1)+0.04>self.fullTelemetryClock then return end
+  self.fullTelemetryContextAt=self.fullTelemetryClock
+  for _,id in ipairs(self.fullTelemetryIds or {}) do
+    local veh=be:getObjectByID(id)
+    if veh then
+      local n=self.lastNode[id] or 0; local tuning=getSectorTuning(n)
+      local k=self.nodeCurvFwd and self.nodeCurvFwd[n+1]
+      local context={missionSimTime=self.fullTelemetryClock,govAgg=self.activeAggression[id],govTf=self.activeTurnForce[id],govKv=self.activeKv[id],
+        govFric=self.activeFrictionMult[id],govSafety=self.activeSafety[id],govClearance=(ALL_AI_MODE or id~=self.playerVehicleId) and tuning.clearance or nil,
+        kappaAhead=k,curvApplied=self.activeKv[id] and self.activeKv[id]<tuning.kv or false}
+      veh:queueLuaCommand('if extensions.gt3FullTelemetry then extensions.gt3FullTelemetry.setContext('..serialize(context)..') end')
+    end
+  end
+end
+
+-- Strictly acquires vehicle IDs without ever polling non-existent variables
+function C:updateVehicleIds(transData)
+  -- State transitions keep the authoritative roster in transitionStack. BeamNG
+  -- may call the mission hook with nil transData after the stack was populated.
+  if self.mission and self.mission.mgr and self.mission.mgr.states then
+    for _,st in pairs(self.mission.mgr.states.states or {}) do
+      local stack=st.transitionStack
+      if st.active and stack and stack.aiVehIds and #stack.aiVehIds>0 then
+        local roster={}
+        for _,id in ipairs(stack.aiVehIds) do roster[#roster+1]=id end
+        self.aiVehIds=roster
+      end
+    end
+  end
+  -- 1. Direct transition payload
+  if transData and transData.aiVehIds and #transData.aiVehIds > 0 then
+    local roster={}
+    for _,id in ipairs(transData.aiVehIds) do roster[#roster+1]=id end
+    self.aiVehIds = roster
+  end
+
+  -- 2. Authoritative player ID from flowgraph variables
+  if self.mission and self.mission.mgr and self.mission.mgr.variables then
+    local pId = self.mission.mgr.variables:get('playerId')
+    if pId and tonumber(pId) and tonumber(pId) > 0 then
+      self.playerVehicleId = tonumber(pId)
+    end
+  end
+
+  -- 3. AI-vs-AI mode: the player's vehicle is driven by the same native AI
+  -- engine as the enrolled racers (copy the roster; never mutate the
+  -- flowgraph's transitionStack table).
+  if ALL_AI_MODE and self.playerVehicleId then
+    local roster=self.aiVehIds or {}
+    for _,id in ipairs(roster) do if id==self.playerVehicleId then return end end
+    roster[#roster+1]=self.playerVehicleId
+    self.aiVehIds=roster
+  end
+
+  -- Never infer a partial grid from vehicles while asynchronous spawning is in
+  -- progress, or enroll ambient vehicles as mission racers.
+end
+
+-- Loads 3D track pathnode geometry from race.race.json for sector tracking
+function C:loadNodes()
+  if self.cachedNodes then return end
+  local data = jsonReadFile('/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json')
+  if not data or not data.pathnodes then
+    data = jsonReadFile('mods/unpacked/scintillagt3races/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json')
+  end
+  if data and data.pathnodes then
+    self.cachedNodes = {}
+    for i, pn in ipairs(data.pathnodes) do
+      table.insert(self.cachedNodes, {
+        id = i - 1,
+        pos = vec3(pn.pos[1], pn.pos[2], pn.pos[3]),
+        radius = pn.radius or 35
+      })
+    end
+    log('I', 'GT3-Governor', string.format('Loaded %d track nodes for Nordschleife sector governor.', #self.cachedNodes))
+
+    -- Precompute planar curvature per node + forward-max over the calibrated
+    -- window so each node crossing knows the tightest bend coming AT/IN FRONT
+    -- of the car, not just behind it. This is the lookahead-horizon signal.
+    self.nodeCurv    = {}
+    self.nodeCurvFwd = {}
+    local cnt = #self.cachedNodes
+    for i = 1, cnt do
+      local a = self.cachedNodes[i].pos
+      local b = self.cachedNodes[(i % cnt) + 1].pos
+      local c = self.cachedNodes[((i + 1) % cnt) + 1].pos
+      self.nodeCurv[i] = calculateCurvature(a, b, c)
+    end
+    local fwdWindow = 120.0  -- six typical 20 m node steps ahead
+    for i = 1, cnt do
+      local walked, best, j = 0.0, self.nodeCurv[i], i
+      while walked < fwdWindow do
+        j = (j % cnt) + 1
+        walked = walked + (self.cachedNodes[j].pos - self.cachedNodes[(j == 1) and cnt or (j - 1)].pos):length()
+        if self.nodeCurv[j] > best then best = self.nodeCurv[j] end
+      end
+      self.nodeCurvFwd[i] = best
+    end
+    local maxCurv = 0.0
+    for _, k in ipairs(self.nodeCurv) do if k > maxCurv then maxCurv = k end end
+    log('I', 'GT3-Governor', string.format(
+      'Curvature map built: %.0fm forward window, max node curvature %.4f (1/R=%.0fm).', fwdWindow, maxCurv, 1.0 / math.max(maxCurv, 1e-6)))
+  end
+end
+
+-- Resolves the authoritative AI waypoint list for the circuit
+function C:getRaceAiPath()
+  if self.cachedAiPath and #self.cachedAiPath > 0 then
+    return self.cachedAiPath
+  end
+
+  if self.mission and self.mission.race and self.mission.race.aiPath and #self.mission.race.aiPath > 0 then
+    self.cachedAiPath = self.mission.race.aiPath
+    return self.cachedAiPath
+  end
+
+  local racePath = require('/lua/ge/extensions/gameplay/race/path')("GT3 Race")
+  local raceJson = jsonReadFile('/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json')
+  if not raceJson then
+    raceJson = jsonReadFile('mods/unpacked/scintillagt3races/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json')
+  end
+  if raceJson then
+    racePath:onDeserialized(raceJson)
+    racePath:autoConfig()
+    local ap = racePath:getAiPath()
+    if ap and #ap > 0 then
+      self.cachedAiPath = ap
+      log('I', 'GT3-Governor', string.format('Resolved %d AI waypoints from race path definition.', #ap))
+      return self.cachedAiPath
+    end
+  end
+  return nil
+end
+
+-- STAGING: Freezes gearbox & locks brakes strictly on AI opponents (never calls ai.setMode('stop'))
+function C:stageGrid(transData)
+  self:stopFullTelemetry('staged_or_finished')
+  self.raceActive = false
+  self:updateVehicleIds(transData)
+  if not self.aiVehIds or #self.aiVehIds == 0 then return end
+
+  for _, id in ipairs(self.aiVehIds) do
+    local veh = be:getObjectByID(id)
+    if veh then
+      veh:queueLuaCommand([[
+        controller.setFreeze(1)
+        electrics.values.parkingbrake = 1
+        electrics.values.brake = 1
+        electrics.values.throttle = 0
+      ]])
+    end
+  end
+  log('I', 'GT3-Governor', string.format('Grid staged: %d AI opponents locked motionless on grid.', #self.aiVehIds))
+end
+
+-- GREEN FLAG: Unfreezes opponents and launches full native AI driving engine at max GT3 race pace
+function C:startRaceLaunch(transData)
+  if self.launchError then return end
+  local ok, err = xpcall(function() self:launchRaceChecked(transData) end, debug.traceback)
+  if not ok then
+    self.launchError = tostring(err)
+    self:stageGrid(transData)
+    log('E', 'GT3-Governor', 'Launch failed; grid held: '..self.launchError)
+  end
+end
+
+function C:launchRaceChecked(transData)
+  self:updateVehicleIds(transData)
+  if not self.aiVehIds or #self.aiVehIds == 0 then
+    log('W', 'GT3-Governor', 'startRaceLaunch: aiVehIds not ready yet, deferring launch.')
+    return
+  end
+  if self.raceActive then return end
+  self.raceActive = true
+  self.raceStartTime = os.clock()
+  self.fullTelemetrySuppressed=false
+  self.fullTelemetryClock=0; self.fullTelemetryContextAt=nil
+
+  log('I', 'GT3-Governor', string.format('=== GREEN FLAG! Unleashing %d GT3 AI Opponents ===', #self.aiVehIds))
+  ui_message('GREEN FLAG! GT3 Racers Unleashed', 5, 'gt3')
+
+  local aiPath = self:getRaceAiPath()
+  local pathPayload = aiPath and serialize(aiPath) or nil
+
+  for _, id in ipairs(self.aiVehIds) do
+    local veh = be:getObjectByID(id)
+    if veh then
+      self.lastNode[id] = 0
+      self.stuckState[id] = nil
+      local initTuning = getSectorTuning(0)
+      self.activeSafety[id] = initTuning.safety
+      self.activeAggression[id] = initTuning.agg
+      self.activeTurnForce[id] = initTuning.tf
+      self.activeFrictionMult[id] = initTuning.fric
+      self.activeKv[id] = initTuning.kv
+
+      -- 1. Unfreeze gearbox, release all brakes, configure GT3 powertrain & safety assists
+      veh:queueLuaCommand([[
+        controller.setFreeze(0)
+        if controller.mainController then controller.mainController.setFreeze(0) end
+        electrics.values.parkingbrake = 0
+        electrics.values.brake = 0
+        electrics.values.throttle = 0
+        -- GT3 tire blankets at the green flag. The tire mod's applied grip is
+        -- ~0.605 cold vs ~0.944 at operating temperature, and the physics
+        -- friction getter does not reflect it, so the first corner would
+        -- otherwise be driven on cold-tire grip. This uses only the tire
+        -- mod's supported per-wheel preheat; no grip settings are altered.
+        local okKts, kts = pcall(function() return extensions and extensions.luukstyrethermalsandwear end)
+        if okKts and kts and kts.preheatTyres then
+          kts.preheatTyres('soaked')
+          log('I', 'GT3-Governor', 'Tire preheat applied at launch (operating temperature, tire-blanket equivalent)')
+        else
+          log('W', 'GT3-Governor', 'Tire preheat unavailable; launching on cold tires')
+        end
+        if controller and controller.getControllerSafe('gt3TractionControl') then
+          controller.getControllerSafe('gt3TractionControl').setLevel(1)
+        end
+        if controller and controller.getControllerSafe('gt3PitLimiter') then
+          controller.getControllerSafe('gt3PitLimiter').enabled = false
+        end
+      ]])
+
+      -- 2. Unleash Peregrinus-enhanced racing AI engine
+      local launchCmd
+      if pathPayload then
+        launchCmd = string.format([[
+          if ai then
+            ai.signalGo()
+            ai.setRacing(true)
+            ai.driveUsingPath({
+              wpTargetList = %s,
+              raceMode = "on",
+              avoidCars = "on",
+              noOfLaps = 1,
+              aggression = %.2f,
+              safetyDistance = 0.5,
+              lateralOffsetRange = 0.15,
+              lateralOffsetScale = 0.10,
+              shortestPathBias = 0.7
+            })
+            ai.setSpeedProfileMode('Back')
+            ai.setSpeedMode('off')
+            ai.setSpeed(nil)
+            ai.setParameters({
+              turnForceCoef = %.2f,
+              lookAheadKv = %.2f,
+              staticFrictionCoefMult = %.2f,
+              throttleSkill = 0.98,
+              brakeSkill = 0.98,
+              safetyDistance = 0.5,
+              shortestPathBias = 0.7,
+              understeerThrottleControl = 'on',
+              oversteerThrottleControl = 'on',
+              throttleTcs = 'on'
+            })
+          end
+        ]], pathPayload, initTuning.agg, initTuning.tf, initTuning.kv, initTuning.fric)
+      else
+        launchCmd = string.format([[
+          if ai then
+            ai.signalGo()
+            ai.setRacing(true)
+            ai.setAggression(%.2f)
+            ai.setSpeedProfileMode('Back')
+            ai.setSpeedMode('off')
+            ai.setSpeed(nil)
+            ai.setParameters({
+              turnForceCoef = %.2f,
+              lookAheadKv = %.2f,
+              staticFrictionCoefMult = %.2f,
+              throttleSkill = 0.98,
+              brakeSkill = 0.98,
+              safetyDistance = 0.5,
+              shortestPathBias = 0.7,
+              understeerThrottleControl = 'on',
+              oversteerThrottleControl = 'on',
+              throttleTcs = 'on'
+            })
+          end
+        ]], initTuning.agg, initTuning.tf, initTuning.kv, initTuning.fric)
+      end
+      veh:queueLuaCommand(NATIVE_BOOTSTRAP .. launchCmd .. clearanceCommand(initTuning))
+      local coastModel=veh.getJBeamFilename and veh:getJBeamFilename() or ''
+      local coastConfig=veh.getField and veh:getField('partConfig','') or ''
+      veh:queueLuaCommand('if ai.setGt3CoastCalibration then ai.setGt3CoastCalibration('..serialize(COAST_CALIBRATION)..','..serialize(coastModel)..','..serialize(coastConfig)..') end')
+      local surfaceContext=deepcopy(self:loadSurfaceModelContext())
+      surfaceContext.widthM=veh.getInitialWidth and veh:getInitialWidth();surfaceContext.lengthM=veh.getInitialLength and veh:getInitialLength()
+      veh:queueLuaCommand('if ai.loadGt3SurfaceModel then local ok=ai.loadGt3SurfaceModel('..serialize(SURFACE_MODEL_PATH)..','..serialize(coastModel)..','..serialize(coastConfig)..','..serialize(surfaceContext)..'); ai.setParameters({gt3SurfaceLineEnabled=ok and '..tostring(SURFACE_LINE_ENABLED)..',gt3SurfaceForceEnabled=ok and '..tostring(SURFACE_FORCE_ENABLED)..'}) end')
+      local previewNodes={}
+      self:loadNodes()
+      for _,node in ipairs(self.cachedNodes or {}) do previewNodes[#previewNodes+1]={node.pos.x,node.pos.y,node.pos.z} end
+      veh:queueLuaCommand('if ai and ai.setGt3Track then ai.setGt3Track('..serialize(previewNodes)..') end')
+    end
+  end
+end
+
+-- Flowgraph State Lifecycle Hooks
+function C:onFlowgraphStateStarted(stateName, state, transData)
+  log('I', 'GT3-Governor', 'Flowgraph state started: ' .. tostring(stateName))
+  transData=transData or (state and state.transitionStack)
+  self:updateVehicleIds(transData)
+
+  if stateName == 'Race' then
+    self:startRaceLaunch(transData)
+  elseif stateName == 'Countdown' or stateName == 'Start Screen' or stateName == 'Setup' or stateName == 'Spawn Vehicles' or stateName == 'Fade Transition' then
+    self:stageGrid(transData)
+  elseif stateName == 'Finish Screen' or stateName == 'Fail Screen' then
+    self:stageGrid(transData)
+  end
+end
+
+function C:onStart()
+  self:stopFullTelemetry('mission_start_reset')
+  self:resetState()
+  self:updateVehicleIds()
+  self:loadNodes()
+  self:getRaceAiPath()
+  self:stageGrid()
+  log('I', 'GT3-Governor', '=== GT3 Mission Started - Opponents Staged ===')
+end
+
+-- Handles vehicle reset/recovery during race
+function C:onVehicleReset(id)
+  self:updateVehicleIds()
+  if self.playerVehicleId and id == self.playerVehicleId and not ALL_AI_MODE then
+    -- Player vehicle: never touch controls (except in ALL_AI_MODE, where the
+    -- governor drives it like any other racer)
+    return
+  end
+
+  if self.raceActive and self.aiVehIds then
+    for _, aiId in ipairs(self.aiVehIds) do
+      if id == aiId then
+        local veh = be:getObjectByID(id)
+        if veh then
+          local curN = self.lastNode[id] or 0
+          local tuning = getSectorTuning(curN)
+          veh:queueLuaCommand(NATIVE_BOOTSTRAP .. string.format([[
+            controller.setFreeze(0)
+            if controller.mainController then controller.mainController.setFreeze(0) end
+            electrics.values.parkingbrake = 0
+            electrics.values.brake = 0
+            if ai then
+              ai.signalGo()
+              ai.setRacing(true)
+              ai.setAggression(%.2f)
+              ai.setSpeedProfileMode('Back')
+              ai.setSpeedMode('off')
+              ai.setSpeed(nil)
+              ai.setParameters({
+                turnForceCoef = %.2f,
+                lookAheadKv = %.2f,
+                staticFrictionCoefMult = %.2f,
+                throttleSkill = 0.98,
+                brakeSkill = 0.98,
+                safetyDistance = 0.5,
+                shortestPathBias = 0.7,
+                understeerThrottleControl = 'on',
+                oversteerThrottleControl = 'on',
+                throttleTcs = 'on'
+              })
+            end
+          ]], tuning.agg, tuning.tf, tuning.kv, tuning.fric) .. clearanceCommand(tuning))
+        end
+        break
+      end
+    end
+  end
+end
+
+function C:onUpdate(dtReal, dtSim, dtRaw)
+  if self.launchError then self:stageGrid(); return end
+  self:updateFullTelemetry(dtSim)
+  if not self.cachedNodes or #self.cachedNodes == 0 then
+    self:loadNodes()
+    if not self.cachedNodes then return end
+  end
+
+  self:updateVehicleIds()
+
+  -- Flowgraph state fallback detection
+  local isRaceActive = false
+  local isPreRaceActive = false
+  if self.mission and self.mission.mgr and self.mission.mgr.states and self.mission.mgr.states.states then
+    for _, st in pairs(self.mission.mgr.states.states) do
+      if st.active then
+        if st.name == 'Start Screen' or st.name == 'Countdown' or st.name == 'Setup' or st.name == 'Spawn Vehicles' or st.name == 'Fade Transition' then
+          isPreRaceActive = true
+        elseif st.name == 'Race' then
+          isRaceActive = true
+        end
+      end
+    end
+  end
+
+  if isRaceActive then
+    isPreRaceActive = false
+  end
+
+  if isPreRaceActive and self.raceActive then
+    self:stageGrid()
+    return
+  elseif isRaceActive and not self.raceActive then
+    self:startRaceLaunch()
+  end
+
+  if not self.aiVehIds or #self.aiVehIds == 0 then return end
+
+  -- Pre-race staging enforcement (every 0.25s)
+  if not self.raceActive then
+    self.stagedHoldTimer = (self.stagedHoldTimer or 0) + (dtSim or 0.02)
+    if self.stagedHoldTimer >= 0.25 then
+      self.stagedHoldTimer = 0
+      for _, id in ipairs(self.aiVehIds) do
+        local veh = be:getObjectByID(id)
+        if veh then
+          veh:queueLuaCommand([[
+            controller.setFreeze(1)
+            electrics.values.parkingbrake = 1
+            electrics.values.brake = 1
+            electrics.values.throttle = 0
+          ]])
+        end
+      end
+    end
+    return
+  end
+
+  self.traceTimer = self.traceTimer + (dtSim or 0.02)
+  if self.traceTimer >= 2 then
+    self.traceTimer = 0
+    for _, id in ipairs(self.aiVehIds) do
+      local veh = be:getObjectByID(id)
+      if veh then
+        -- Startup ownership guard: native manual-route rebuilds were observed
+        -- rewriting the parameter table (aggression 2.0 / turnForce 4.0 while
+        -- the mission requested 1.28 / 1.90). Verify the actually-applied
+        -- values against the current mission sector tuning every trace tick
+        -- and re-issue the mission values when they drift.
+        local guardTuning = getSectorTuning(self.lastNode[id] or 0)
+        veh:queueLuaCommand(string.format([[
+          if ai and ai.getFullTelemetryState then
+            local st = ai.getFullTelemetryState()
+            local agg = st and st.aggression or -1
+            local tf = st and st.turnForceCoef or -1
+            local expAgg, expTf = %.4f, %.4f
+            if math.abs(agg - expAgg) > 0.02 or math.abs(tf - expTf) > 0.02 then
+              log('W', 'GT3-Governor', 'Setting drift detected: aggression ' .. agg .. ' (mission ' .. expAgg .. '), turnForce ' .. tf .. ' (mission ' .. expTf .. ') - re-issuing mission values')
+              ai.setAggression(expAgg)
+              ai.setParameters({ turnForceCoef = expTf })
+            end
+          end
+        ]], guardTuning.agg, guardTuning.tf))
+        veh:queueLuaCommand([[
+          if ai and ai.getGt3Diagnostics then
+            local d = ai.getGt3Diagnostics()
+            if d then
+              log('I', 'GT3-NativeTrace', string.format(
+                'speed=%.1f target=%.1f geometry=%.1f traffic=%.1f curve=%.5f crest=%.5f grip=%.2f correction=%.2f reserve=%.2f clearance=%.2f mode=%s throttle=%.2f brake=%.2f rawThrottle=%.2f rawBrake=%.2f x=%.2f y=%.2f z=%.2f lateralG=%.2f crestReserve=%s crestKz=%.6f crestCap=%.0f capNodes=%d posOrig=%d',
+                (d.speed or 0)*3.6, (d.targetSpeed or 0)*3.6,
+                (d.geometryTargetSpeed or 0)*3.6, (d.trafficTargetSpeed or 0)*3.6,
+                d.curvature or 0, d.verticalCurvature or 0, d.measuredGrip or 0,
+                d.targetCorrection or 0, d.roadReserve or -999, d.bodyClearance or -999, tostring(ai.speedMode),
+                electrics.values.throttle or 0, electrics.values.brake or 0,
+                d.rawThrottle or -1, d.rawBrake or -1, d.x or 0, d.y or 0, d.z or 0, d.lateralG or 0,
+                tostring(d.gt3CrestReserve), d.gt3CrestKzMax or 0, d.gt3CrestCapMin or -1, d.gt3CrestCapNodes or 0, d.gt3PlanPosOrig or 0))
+            end
+          end
+        ]])
+      end
+    end
+  end
+
+  -- STUCK WATCHDOG: a wedged or spun AI must never deadlock the race. Detects
+  -- vehicles making no progress during the race and re-issues the native launch
+  -- (fresh plan), escalating to a hard control reset if still pinned.
+  self.watchdogTimer = (self.watchdogTimer or 0) + (dtSim or 0.02)
+  if self.watchdogTimer >= 0.5 then
+    self.watchdogTimer = 0
+    local aiPath = nil
+    for _, id in ipairs(self.aiVehIds) do
+      local veh = be:getObjectByID(id)
+      if veh then
+        local p = veh:getPosition()
+        local s = self.stuckState[id]
+        if s then
+          local moved = math.sqrt(p:squaredDistance(s.pos and vec3(s.pos.x, s.pos.y, s.pos.z) or p))
+          if moved > 1.5 then
+            -- recovered (or racing normally): reset tracker
+            s.pos = { x = p.x, y = p.y, z = p.z }
+            s.still = 0
+            s.attempts = 0
+            s.everMoved = true
+          else
+            s.still = (s.still or 0) + 0.5
+            local relaunch = nil
+            if s.everMoved and s.still > 4 and (s.attempts or 0) == 0 then
+              s.attempts = 1
+              relaunch = 1
+            elseif s.everMoved and s.still > 9 and (s.attempts or 0) == 1 then
+              s.attempts = 2
+              relaunch = 2
+            elseif s.everMoved and s.still > 16 and (s.attempts or 0) >= 2 then
+              -- keep nudging every 7s so a permanent wedge can at least wake
+              s.still = 9
+              relaunch = 2
+            end
+            if relaunch then
+              local tuning = getSectorTuning(self.lastNode[id] or 0)
+              if relaunch == 1 then
+                -- fresh native plan from the vehicle's current position
+                aiPath = aiPath or self:getRaceAiPath()
+                local pathPayload = aiPath and serialize(aiPath) or nil
+                if pathPayload then
+                  veh:queueLuaCommand(string.format([[
+                    electrics.values.parkingbrake = 0
+                    electrics.values.brake = 0
+                    if ai and not ai.gt3RetirementReason then
+                      ai.signalGo()
+                      ai.setRacing(true)
+                      ai.driveUsingPath({ wpTargetList = %s, raceMode = 'on', avoidCars = 'on',
+                        noOfLaps = 1, aggression = %.2f, safetyDistance = 0.5,
+                        lateralOffsetRange = 0.15, lateralOffsetScale = 0.10, shortestPathBias = 0.7 })
+                      ai.setSpeedProfileMode('Back')
+                      ai.setSpeedMode('off')
+                      ai.setSpeed(nil)
+                      ai.setParameters({ turnForceCoef = %.2f, lookAheadKv = %.2f,
+                        staticFrictionCoefMult = %.2f, throttleSkill = 0.98, brakeSkill = 0.98,
+                        safetyDistance = 0.5, shortestPathBias = 0.7, understeerThrottleControl = 'on',
+                        oversteerThrottleControl = 'on', throttleTcs = 'on' })
+                    end
+                  ]], pathPayload, tuning.agg, tuning.tf, tuning.kv, tuning.fric))
+                  log('W', 'GT3-Governor', string.format('Watchdog: AI %d stuck (>4s no progress) at speed %.1f km/h - re-issued native plan', id, (veh:getVelocity():length() * 3.6)))
+                end
+              else
+                -- hard reset: drop racing state, release brakes, let the plan restart from standstill
+                veh:queueLuaCommand([[
+                  if ai and ai.gt3RetirementReason then return end
+                  if ai then
+                    ai.setRacing(false)
+                    ai.setSpeed(nil)
+                    ai.setSpeedMode('normal')
+                  end
+                  electrics.values.parkingbrake = 0
+                  electrics.values.brake = 0
+                  controller.setFreeze(0)
+                  if controller.mainController then controller.mainController.setFreeze(0) end
+                ]])
+                veh:queueLuaCommand(string.format([[
+                  if ai and not ai.gt3RetirementReason then
+                    ai.signalGo()
+                    ai.setRacing(true)
+                    ai.setSpeedProfileMode('Back')
+                    ai.setSpeedMode('off')
+                    ai.setSpeed(nil)
+                    ai.setParameters({ turnForceCoef = %.2f, lookAheadKv = %.2f,
+                      staticFrictionCoefMult = %.2f, throttleSkill = 0.98, brakeSkill = 0.98,
+                      safetyDistance = 0.5, shortestPathBias = 0.7, understeerThrottleControl = 'on',
+                      oversteerThrottleControl = 'on', throttleTcs = 'on' })
+                  end
+                ]], tuning.tf, tuning.kv, tuning.fric))
+                log('W', 'GT3-Governor', string.format('Watchdog: AI %d still pinned - cycling racing state (reset attempt %d)', id, s.attempts))
+              end
+            end
+          end
+        else
+          self.stuckState[id] = { pos = { x = p.x, y = p.y, z = p.z }, still = 0, attempts = 0 }
+        end
+      end
+    end
+  end
+
+  -- Active Racing: Dynamic Sector Governor for all AI opponents
+
+  local totalNodes = #self.cachedNodes
+  for _, id in ipairs(self.aiVehIds) do
+    local veh = be:getObjectByID(id)
+    if veh then
+      local vehPos = veh:getPosition()
+      local lastN = self.lastNode[id] or 0
+
+      -- Windowed search along track nodes
+      local bestNode = nil
+      local bestDist = math.huge
+      local searchStart = math.max(0, lastN - 2)
+      local searchEnd = math.min(totalNodes - 1, lastN + 12)
+
+      if lastN > totalNodes - 10 then
+        searchEnd = totalNodes - 1
+      end
+
+      for idx = searchStart, searchEnd do
+        local node = self.cachedNodes[idx + 1]
+        if node then
+          local dist = vehPos:squaredDistance(node.pos)
+          if dist < bestDist then
+            bestDist = dist
+            bestNode = node
+          end
+        end
+      end
+
+      -- Track loop wrap-around check (at start/finish line)
+      if lastN > totalNodes - 15 then
+        for idx = 0, 10 do
+          local node = self.cachedNodes[idx + 1]
+          if node then
+            local dist = vehPos:squaredDistance(node.pos)
+            if dist < bestDist then
+              bestDist = dist
+              bestNode = node
+            end
+          end
+        end
+      end
+
+      if bestNode and bestNode.id ~= self.lastNode[id] then
+        self.lastNode[id] = bestNode.id
+        local tuning = getSectorTuning(bestNode.id)
+        local agg = tuning.agg
+        local tf = tuning.tf
+        local fric = tuning.fric
+
+        -- Dynamic curvature lookahead (Peregrinus method, GE-side port):
+        -- look at the tightest bend inside the 120m window ahead of the car.
+        -- Below PERE_CURV_THRESHOLD the hand-tuned sector kv stays authoritative;
+        -- approaching real corners, the horizon compresses progressively.
+        local kv = tuning.kv
+        local kappaAhead = 0.0
+        if self.nodeCurvFwd then
+          kappaAhead = self.nodeCurvFwd[(bestNode.id % #self.cachedNodes) + 1] or 0.0
+        end
+        local kvDyn = kv
+        local curvApplied = false
+        if kappaAhead > PERE_CURV_THRESHOLD then
+          local cornerWeight = math.min(1.0, kappaAhead / PERE_KV_SATURATE)
+          local horizonShrink = PERE_KV_SHRINK_CAP + (1.0 - PERE_KV_SHRINK_CAP) * (1.0 - cornerWeight)
+          kvDyn = math.max(tuning.kvFloor or PERE_KV_MIN, kv * horizonShrink)
+          curvApplied = kvDyn < kv
+        end
+        -- Rate-limit (Peregrinus smooths lookahead changes; we clamp the kv step
+        -- per node border crossing: tightens slower than it relaxes).
+        local prevKv = self.activeKv[id] or kvDyn
+        kvDyn = math.max(prevKv - PERE_KV_STEP_DOWN, math.min(prevKv + PERE_KV_STEP_UP, kvDyn))
+        self.activeKv[id] = kvDyn
+        kv = kvDyn
+
+        local needsUpdate = (self.activeSafety[id] ~= tuning.safety) or
+                            (self.activeAggression[id] ~= agg) or
+                            (self.activeTurnForce[id] ~= tf) or
+                            (self.activeFrictionMult[id] ~= fric) or
+                            (math.abs(self.activeKv[id] - prevKv) > 1e-4)
+
+        if needsUpdate then
+          self.activeSafety[id] = tuning.safety
+          self.activeAggression[id] = agg
+          self.activeTurnForce[id] = tf
+          self.activeFrictionMult[id] = fric
+
+          -- Update native AI parameters in vehicle Lua (never call setMode!)
+          local cmd = string.format([[
+            if ai then
+              ai.setAggression(%.2f)
+              ai.setParameters({
+                turnForceCoef = %.2f,
+                lookAheadKv = %.2f,
+                staticFrictionCoefMult = %.2f,
+                throttleSkill = 0.98,
+                brakeSkill = 0.98,
+                safetyDistance = 0.5,
+                shortestPathBias = 0.7,
+                understeerThrottleControl = 'on',
+                oversteerThrottleControl = 'on',
+                throttleTcs = 'on'
+              })
+            end
+          ]], agg, tf, kv, fric)
+          veh:queueLuaCommand(cmd .. clearanceCommand(tuning))
+
+          local speedKmh = veh:getVelocity():length() * 3.6
+          if curvApplied then
+            log('I', 'GT3-Governor', string.format('[Node %03d] AI %d -> %s | Spd: %5.1f km/h | Agg: %.2f | TF: %.2f | Fric: %.2f | Kv: %.2f <- curv-tightened (K: %.4f)',
+              bestNode.id, id, tuning.name, speedKmh, agg, tf, fric, kv, kappaAhead))
+          else
+            log('I', 'GT3-Governor', string.format('[Node %03d] AI %d -> %s | Spd: %5.1f km/h | Agg: %.2f | TF: %.2f | Fric: %.2f | Kv: %.2f',
+              bestNode.id, id, tuning.name, speedKmh, agg, tf, fric, kv))
+          end
+        end
+      end
+    end
+  end
+end
+
+function C:onStop()
+  self:stopFullTelemetry('mission_stopped')
+  for _, id in ipairs(self.aiVehIds or {}) do
+    local veh = be:getObjectByID(id)
+    if veh then veh:queueLuaCommand('if ai then ai.setParameters({gt3RaceEnabled = false}) end') end
+  end
+  log('I', 'GT3-Governor', '=== GT3 Mission Stopped ===')
+  self:resetState()
+end
+
+return function(...)
+  local o = {}
+  setmetatable(o, C)
+  C.__index = C
+  if o.init then
+    o:init(...)
+  end
+  return o
+end
+
+
+================================================================================
+FILE C1/12: docs/mockups/racecontrol_progrid_mockup.html
+================================================================================
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Scintilla GT3 — Broadcast HUD (mockup v3)</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@400;500;600;700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  :root{
+    --ink:#060709; --panel:rgba(8,9,12,.92); --panel2:rgba(16,18,22,.94);
+    --line:rgba(255,255,255,.115); --line2:rgba(255,255,255,.055);
+    --white:#f4f6f8; --dim:#a9b2bb; --faint:#707a84;
+    --orange:#ff4d14; --orange2:#ff8a3d; --green:#2ee66b; --purple:#b05cff;
+    --red:#ff3b30; --yellow:#ffd400; --blue:#4da6ff;
+    --cond:'Barlow Condensed','Arial Narrow',Arial,sans-serif;
+    --body:'Barlow','Segoe UI',Arial,sans-serif;
+  }
+  html,body{width:100%;height:100%;overflow:hidden;background:#040506}
+  body{font-family:var(--body);color:var(--white);-webkit-font-smoothing:antialiased}
+  .stage{position:fixed;inset:0;overflow:hidden}
+
+  /* ---------- real gameplay plates (cropped from the mod's own review frames) ---------- */
+  .bg{position:absolute;inset:-34px;background-size:cover;background-position:center;
+    filter:blur(.7px) saturate(.9) brightness(.71) contrast(1.04);
+    opacity:0;transition:opacity 1.9s ease;animation:kenburns 26s ease-in-out infinite alternate}
+  .bg.on{opacity:1}
+  #bgA{background-image:url('assets/bg1.jpg')}
+  #bgB{background-image:url('assets/bg2.jpg')}
+  @keyframes kenburns{from{transform:scale(1.02)}to{transform:scale(1.10)}}
+
+  .vignette{position:absolute;inset:0;pointer-events:none;background:
+    radial-gradient(ellipse at 50% 44%, rgba(0,0,0,0) 34%, rgba(0,0,0,.46) 100%),
+    linear-gradient(180deg, rgba(0,0,0,.26) 0%, rgba(0,0,0,0) 24%, rgba(0,0,0,0) 70%, rgba(0,0,0,.50) 100%)}
+  .grain{position:absolute;inset:0;pointer-events:none;opacity:.055;mix-blend-mode:overlay;
+    background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='.6'/%3E%3C/svg%3E")}
+  .scan{position:absolute;inset:0;pointer-events:none;opacity:.035;
+    background:repeating-linear-gradient(180deg,rgba(255,255,255,.5) 0 1px,transparent 1px 3px)}
+
+  /* ---------- HUD shell + entrance ---------- */
+  .hud{position:fixed;inset:0;z-index:10;pointer-events:none;transform-origin:0 0;
+    transition:transform .35s cubic-bezier(.2,.8,.2,1)}
+  .tower-panel,.timing-wrap,.map-panel,.cluster-stack,.ticker{opacity:0}
+  .hud.live .tower-panel{animation:hudLeft .7s .02s cubic-bezier(.2,.85,.25,1) both}
+  .hud.live .timing-wrap{animation:hudRight .7s .12s cubic-bezier(.2,.85,.25,1) both}
+  .hud.live .map-panel{animation:hudUp .65s .26s cubic-bezier(.2,.85,.25,1) both}
+  .hud.live .cluster-stack{animation:hudUp .65s .32s cubic-bezier(.2,.85,.25,1) both}
+  .hud.live .ticker{animation:hudFade .7s .46s ease both}
+  @keyframes hudLeft{from{opacity:0;transform:translateX(-46px)}to{opacity:1;transform:none}}
+  @keyframes hudRight{from{opacity:0;transform:translateX(46px)}to{opacity:1;transform:none}}
+  @keyframes hudUp{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
+  @keyframes hudFade{from{opacity:0}to{opacity:1}}
+
+  .panel{background:linear-gradient(180deg,rgba(11,12,15,.95),rgba(5,6,8,.96));
+    border:1px solid var(--line);
+    clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 14px) 100%,0 100%);
+    filter:drop-shadow(7px 8px 0 rgba(0,0,0,.22))}
+
+  /* ---------- top-left: tower ---------- */
+  .tower-panel{position:absolute;top:20px;left:20px;width:300px;border-top:3px solid var(--orange)}
+  .tower-head{display:flex;align-items:center;height:58px;padding:0 10px;gap:10px;
+    background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,0) 80%);
+    border-bottom:1px solid var(--line)}
+  .flag-icon{width:22px;height:28px;border:1px solid rgba(255,255,255,.30);background:#0b0c0f;
+    display:grid;place-items:center;flex:none}
+  .flag-lamp{width:14px;height:16px;background:var(--green);box-shadow:0 0 10px rgba(46,230,107,.65)}
+  .flag-icon.yellow .flag-lamp{background:var(--yellow);box-shadow:0 0 10px rgba(255,212,0,.75);animation:blink .8s steps(2,end) infinite}
+  .flag-icon.cheq .flag-lamp{background:repeating-conic-gradient(#f4f6f8 0% 25%,#08090b 0% 50%) 0/7px 7px;box-shadow:none;outline:1px solid #fff}
+  .flag-icon.red .flag-lamp{background:var(--red);box-shadow:0 0 10px rgba(255,59,48,.7);animation:blink .5s steps(2,end) infinite}
+  @keyframes blink{50%{opacity:.28}}
+  .lap-box{display:flex;flex-direction:column;justify-content:center;min-width:64px}
+  .lap-lab{font-family:var(--cond);font-size:8px;font-weight:600;letter-spacing:2.6px;color:var(--faint);line-height:1}
+  .lap-line{display:flex;align-items:baseline;gap:3px;margin-top:2px;overflow:hidden}
+  .lap-num{font-family:var(--cond);font-weight:800;font-size:34px;line-height:.85;letter-spacing:-.5px;display:inline-block;
+    font-variant-numeric:tabular-nums}
+  .lap-num.roll{animation:lapRoll .45s cubic-bezier(.2,.9,.2,1)}
+  @keyframes lapRoll{0%{transform:translateY(70%);opacity:0}55%{opacity:1}100%{transform:none;opacity:1}}
+  .lap-tot{font-family:var(--cond);font-size:13px;font-weight:600;color:var(--faint)}
+  .session{margin-left:auto;text-align:right;line-height:1.12}
+  .s-name{display:block;font-family:var(--cond);font-weight:700;font-size:12.5px;letter-spacing:1.2px}
+  .s-sub{display:block;font-family:var(--cond);font-size:8.5px;letter-spacing:1.6px;color:var(--faint);margin-top:1px}
+  .lap-progress{position:relative;height:3px;background:rgba(255,255,255,.075)}
+  .lap-progress i{display:block;height:100%;width:54%;background:var(--orange);transition:width .6s linear}
+  .lap-progress::before,.lap-progress::after{content:"";position:absolute;top:0;bottom:0;width:1px;background:rgba(255,255,255,.28)}
+  .lap-progress::before{left:33.33%}
+  .lap-progress::after{left:66.66%}
+  .tower-body{position:relative;height:224px;overflow:hidden}
+  .row{position:absolute;left:0;right:0;height:28px;display:flex;align-items:center;gap:8px;
+    padding:0 9px 0 0;border-bottom:1px solid var(--line2);
+    transition:top .55s cubic-bezier(.2,.9,.2,1),background-color .25s}
+  .row.alt{background:rgba(255,255,255,.023)}
+  .row.is-me{background:var(--orange);border-bottom-color:rgba(0,0,0,.22)}
+  .r-pos{width:29px;text-align:center;font-family:var(--cond);font-weight:700;font-size:13px;
+    color:var(--dim);font-variant-numeric:tabular-nums;flex:none}
+  .row.leader .r-pos{color:var(--yellow)}
+  .r-num{width:28px;height:19px;display:grid;place-items:center;background:#e9edf0;color:#08090b;
+    font-family:var(--cond);font-weight:800;font-size:11.5px;letter-spacing:.5px;flex:none}
+  .r-name{flex:1;display:flex;align-items:center;gap:4px;min-width:0;
+    font-family:var(--cond);font-weight:600;font-size:13.5px;letter-spacing:.55px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .r-name .cc{font-size:8px;font-weight:600;letter-spacing:1px;color:var(--faint);margin-left:1px}
+  .fl-mark{width:4px;height:4px;border-radius:50%;background:var(--purple);flex:none}
+  .you-tag{background:#08090b;color:var(--orange);font-family:var(--cond);font-size:7.5px;
+    font-weight:800;letter-spacing:1.6px;padding:1px 4px;line-height:1.2;margin-left:2px}
+  .r-gap{min-width:54px;text-align:right;font-family:var(--cond);font-weight:700;font-size:12px;
+    color:var(--dim);font-variant-numeric:tabular-nums;flex:none}
+  .r-gap.leader{font-size:9px;letter-spacing:1.7px;color:var(--faint)}
+  .row.is-me .r-pos,.row.is-me .r-name,.row.is-me .r-name .cc{color:#08090b}
+  .row.is-me .fl-mark{background:#08090b}
+  .row.is-me .r-num{background:#08090b;color:#f4f6f8}
+  .row.is-me .r-gap{color:#fff}
+  .row.rowflash::after{content:"";position:absolute;inset:0;background:rgba(255,255,255,.45);
+    animation:rowflash .7s ease-out both;pointer-events:none}
+  @keyframes rowflash{0%{opacity:.9}100%{opacity:0}}
+  .tower-foot{display:flex;justify-content:space-between;align-items:center;height:25px;padding:0 10px;
+    border-top:1px solid var(--line);background:rgba(255,255,255,.02);
+    font-family:var(--cond);font-size:9px;letter-spacing:1.9px;color:var(--faint)}
+  .tower-foot .series{background:var(--orange);color:#08090b;padding:1px 6px;font-weight:800;
+    letter-spacing:1.1px;font-size:8px}
+
+  /* ---------- top-right: timing bar ---------- */
+  .timing-wrap{position:absolute;top:20px;right:20px;width:460px}
+  .live-strip{display:flex;align-items:center;height:20px;padding:0 10px;background:rgba(4,5,6,.95);
+    border:1px solid var(--line);border-bottom:0;
+    font-family:var(--cond);font-size:8.5px;font-weight:600;letter-spacing:2.2px;color:var(--faint)}
+  .live-dot{width:5px;height:5px;border-radius:50%;background:var(--red);margin-right:6px;
+    animation:pulse 1.5s ease-in-out infinite}
+  @keyframes pulse{50%{opacity:.25}}
+  .live-strip .feed{margin-left:10px;color:var(--dim);letter-spacing:1.4px}
+  .live-strip .clock{margin-left:auto;font-variant-numeric:tabular-nums;color:var(--dim);letter-spacing:1px}
+  .timing{display:flex;height:84px;background:var(--panel);border:1px solid var(--line)}
+  .pos{position:relative;width:142px;padding:9px 13px 6px;border-top:3px solid var(--orange);flex:none}
+  .t-lab{font-family:var(--cond);font-size:8.5px;font-weight:600;letter-spacing:2.3px;color:var(--faint)}
+  .pos-line{display:flex;align-items:baseline;gap:4px;margin-top:2px}
+  .pos-num{font-family:var(--cond);font-weight:800;font-size:49px;line-height:.86;letter-spacing:-1px;
+    font-variant-numeric:tabular-nums}
+  .pos-of{font-family:var(--cond);font-size:12.5px;font-weight:600;color:var(--faint)}
+  .delta{position:absolute;right:11px;top:27px;font-family:var(--cond);font-weight:700;font-size:10.5px;
+    letter-spacing:.5px;color:var(--faint);font-variant-numeric:tabular-nums}
+  .delta.up{color:var(--green)}
+  .delta.dn{color:var(--orange2)}
+  .delta.flash{animation:deltaflash .8s ease-out}
+  @keyframes deltaflash{0%{transform:scale(1.5);color:#fff}100%{transform:none}}
+  .gap{flex:1;min-width:0;padding:9px 13px 6px;border-left:1px solid var(--line);
+    border-top:3px solid transparent;position:relative}
+  .gap.ahead{border-top-color:var(--green)}
+  .gap.behind{border-top-color:var(--red)}
+  .gap .g-line{display:flex;align-items:baseline;justify-content:space-between;gap:6px;margin-top:5px}
+  .g-name{font-family:var(--cond);font-weight:700;font-size:13.5px;letter-spacing:.55px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .g-num{font-family:var(--cond);font-size:9.5px;font-weight:600;color:var(--faint);letter-spacing:.5px;flex:none}
+  .g-time{font-family:var(--cond);font-weight:700;font-size:22px;line-height:1.05;margin-top:2px;
+    font-variant-numeric:tabular-nums}
+  .g-time small{font-size:9.5px;font-weight:600;color:var(--faint);margin-left:2px}
+  .gap.ahead .g-time{color:var(--green)}
+  .gap.behind .g-time{color:var(--orange2)}
+  .fl-strip{display:flex;align-items:center;gap:9px;height:26px;padding:0 10px;
+    background:rgba(4,5,6,.95);border:1px solid var(--line);border-top:0;position:relative}
+  .fl-strip::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--purple)}
+  .fl-tag{font-family:var(--cond);font-size:9px;font-weight:800;letter-spacing:1.8px;color:var(--purple)}
+  .fl-time{font-family:var(--cond);font-weight:700;font-size:14px;font-variant-numeric:tabular-nums}
+  .fl-driver{font-family:var(--cond);font-size:10px;font-weight:500;letter-spacing:.5px;color:var(--dim)}
+  .fl-lap{margin-left:auto;font-family:var(--cond);font-size:8.5px;letter-spacing:1.6px;color:var(--faint)}
+  .fl-strip.hot .fl-time{animation:flpulse 1.1s ease-out 2}
+  @keyframes flpulse{0%{color:var(--purple)}100%{color:var(--white)}}
+
+  /* ---------- bottom-left: real Nordschleife map ---------- */
+  .map-panel{position:absolute;left:20px;bottom:20px;width:260px;height:244px;padding:9px 11px 7px}
+  .map-head{display:flex;justify-content:space-between;align-items:baseline;
+    font-family:var(--cond);font-size:9px;font-weight:600;letter-spacing:1.9px;color:var(--faint)}
+  .map-head b{color:var(--dim);font-weight:700}
+  .map-svg{display:block;width:100%;height:194px}
+  .map-glow{fill:none;stroke:rgba(255,255,255,.10);stroke-width:6;stroke-linejoin:round;stroke-linecap:round}
+  .map-line{fill:none;stroke:rgba(255,255,255,.66);stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;
+    filter:drop-shadow(0 0 2px rgba(255,255,255,.18))}
+  .map-tick{fill:rgba(255,255,255,.55)}
+  .map-dot{stroke:#08090b;stroke-width:1.2}
+  .map-dot.ahead{fill:var(--green)}
+  .map-dot.behind{fill:var(--blue)}
+  .map-dot.me{fill:var(--orange);stroke-width:1.4;filter:drop-shadow(0 0 3px rgba(255,77,20,.9))}
+  .map-pulse{fill:none;stroke:var(--orange);stroke-width:1.1;opacity:.55;
+    transform-box:fill-box;transform-origin:center;animation:mapPulse 1.9s ease-out infinite}
+  @keyframes mapPulse{0%{transform:scale(.6);opacity:.7}75%,100%{transform:scale(1.55);opacity:0}}
+  .map-legend{display:flex;gap:11px;margin-top:1px;font-family:var(--cond);font-size:8px;
+    font-weight:600;letter-spacing:.9px;color:var(--faint)}
+  .map-legend i{display:inline-block;width:5px;height:5px;border-radius:50%;margin-right:3px;vertical-align:0}
+
+  /* ---------- bottom-right: draft + cluster ---------- */
+  .cluster-stack{position:absolute;right:20px;bottom:20px;width:428px}
+  .draft{position:relative;overflow:hidden;background:var(--panel);border:1px solid var(--line);
+    padding:6px 11px 9px;margin-bottom:7px;
+    clip-path:polygon(10px 0,100% 0,100% 100%,0 100%,0 10px)}
+  .draft-top{display:flex;align-items:baseline;gap:8px;font-family:var(--cond)}
+  .d-lab{font-size:9px;font-weight:700;letter-spacing:2.1px;color:var(--faint)}
+  .d-state{font-size:10.5px;font-weight:800;letter-spacing:1.5px;color:var(--orange);margin-left:auto}
+  .d-gap{font-size:9.5px;font-weight:600;letter-spacing:.6px;color:var(--faint);font-variant-numeric:tabular-nums}
+  .draft-bars{display:flex;gap:2px;margin-top:4px}
+  .draft-bars i{flex:1;height:6px;background:rgba(255,255,255,.09);transform:skewX(-18deg);
+    transition:background .2s,box-shadow .2s}
+  .draft-bars i.on{background:var(--orange)}
+  .draft.full .d-state{color:var(--green)}
+  .draft.full .draft-bars i.on{background:var(--green);box-shadow:0 0 6px rgba(46,230,107,.45)}
+  .draft.full::after{content:"";position:absolute;top:0;bottom:0;width:44px;
+    background:linear-gradient(100deg,transparent,rgba(255,255,255,.14),transparent);
+    animation:shimmer 2.2s linear infinite;transform:skewX(-16deg)}
+  @keyframes shimmer{from{left:-60px}to{left:110%}}
+  .cluster{position:relative;background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--orange);
+    padding:8px 12px 9px;
+    clip-path:polygon(0 0,100% 0,100% 100%,15px 100%,0 calc(100% - 15px))}
+  .shift{display:flex;gap:3px;height:7px;margin-bottom:7px}
+  .shift i{flex:1;background:rgba(255,255,255,.075);transform:skewX(-18deg);transition:background .06s}
+  .shift i.on{background:var(--green)}
+  .shift i.on.warn{background:var(--yellow)}
+  .shift i.on.hot{background:var(--red);box-shadow:0 0 5px rgba(255,59,48,.6)}
+  .cluster-row{display:flex;align-items:flex-end;gap:15px}
+  .rpm-col{min-width:78px}
+  .rpm-num{font-family:var(--cond);font-weight:700;font-size:31px;line-height:.92;
+    font-variant-numeric:tabular-nums;letter-spacing:-.4px}
+  .rpm-lab{font-family:var(--cond);font-size:8.5px;font-weight:600;letter-spacing:2.2px;color:var(--faint);margin-top:3px}
+  .rpm-bar{position:relative;width:6px;height:46px;background:rgba(255,255,255,.08);align-self:center;flex:none}
+  .rpm-bar i{position:absolute;left:0;right:0;bottom:0;height:62%;
+    background:linear-gradient(180deg,var(--yellow),var(--orange))}
+  .gear-col{display:flex;flex-direction:column;align-items:center;margin-left:4px}
+  .gear{font-family:var(--cond);font-weight:800;font-size:41px;line-height:.9;background:#eef1f3;color:#08090b;
+    min-width:56px;text-align:center;padding:2px 10px 0;
+    clip-path:polygon(0 0,100% 0,calc(100% - 9px) 100%,0 100%)}
+  .gear.shift-up{animation:gearshift .28s ease-out}
+  @keyframes gearshift{0%{background:var(--orange);transform:translateY(-2px)}100%{background:#eef1f3;transform:none}}
+  .gear-lab{font-family:var(--cond);font-size:8.5px;font-weight:600;letter-spacing:2.2px;color:var(--faint);margin-top:3px}
+  .speed-col{margin-left:auto;text-align:right}
+  .speed{font-family:var(--cond);font-weight:800;font-size:40px;line-height:.9;
+    font-variant-numeric:tabular-nums;letter-spacing:-.5px}
+  .speed-lab{font-family:var(--cond);font-size:8.5px;font-weight:600;letter-spacing:2.2px;color:var(--faint);margin-top:3px}
+
+  /* ---------- bottom-center: race control ticker ---------- */
+  .ticker{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);
+    width:min(600px,34vw);height:32px;display:flex;align-items:stretch;
+    background:var(--panel);border:1px solid var(--line);overflow:hidden}
+  .ticker .tag{display:flex;align-items:center;padding:0 9px;background:var(--orange);color:#08090b;
+    font-family:var(--cond);font-weight:800;font-size:8.5px;letter-spacing:1.6px;white-space:nowrap}
+  .ticker .msg{flex:1;display:flex;align-items:center;padding:0 11px;overflow:hidden;
+    font-family:var(--cond);font-size:12px;font-weight:500;letter-spacing:.65px;color:var(--dim)}
+  .ticker .msg span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+    animation:msgIn .42s cubic-bezier(.2,.9,.2,1)}
+  @keyframes msgIn{from{transform:translateY(13px);opacity:0}to{transform:none;opacity:1}}
+  .ticker .lap{display:flex;align-items:center;padding:0 10px;border-left:1px solid var(--line);
+    font-family:var(--cond);font-size:9px;font-weight:600;letter-spacing:1.4px;color:var(--faint);white-space:nowrap}
+
+  /* ---------- mockup control dock ---------- */
+  .controls{position:fixed;top:14px;left:50%;transform:translateX(-50%);z-index:60;
+    display:flex;align-items:center;gap:3px;padding:4px 6px;
+    background:rgba(4,5,7,.84);border:1px solid rgba(255,255,255,.15);backdrop-filter:blur(7px);
+    font-family:var(--cond)}
+  .controls .lbl{font-size:8px;font-weight:700;letter-spacing:1.7px;color:var(--faint);
+    padding:0 5px;cursor:pointer;white-space:nowrap}
+  .controls button{font-family:var(--cond);font-weight:600;font-size:10px;letter-spacing:.8px;
+    background:#15181d;border:1px solid #2b3138;color:#dfe5ea;padding:2px 6px;cursor:pointer;
+    text-transform:uppercase;line-height:1.35}
+  .controls button:hover{background:var(--orange);border-color:var(--orange);color:#08090b}
+  .controls .sep{width:1px;height:15px;background:rgba(255,255,255,.13);margin:0 2px;flex:none}
+  .controls.min button,.controls.min .sep{display:none}
+  .controls.min .lbl{color:var(--orange)}
+
+  /* ---------- broadcast wipes ---------- */
+  .wipe{position:fixed;inset:0;z-index:40;overflow:hidden;pointer-events:none;display:none}
+  .wipe.run{display:block}
+  .wipe-band{position:absolute;left:-4vw;width:108vw;display:flex;align-items:center;
+    background:#0a0b0d;border-top:1px solid rgba(255,255,255,.24);border-bottom:1px solid rgba(255,255,255,.12);
+    transform:translateX(-125%) skewX(-9deg);will-change:transform;
+    animation:wipeSweep 2.7s cubic-bezier(.22,.82,.25,1) both}
+  @keyframes wipeSweep{
+    0%{transform:translateX(-125%) skewX(-9deg)}
+    16%{transform:translateX(0) skewX(-9deg)}
+    70%{transform:translateX(0) skewX(-9deg)}
+    100%{transform:translateX(125%) skewX(-9deg)}
+  }
+  /* reviewer-only: freeze a wipe in its hold position for screenshots */
+  body.wipehold .wipe.run .wipe-band{animation:none;transform:translateX(0) skewX(-9deg)}
+  .wipe-inner{transform:skewX(9deg);width:100%;max-width:1060px;margin:0 auto;padding:0 22px;
+    display:flex;align-items:center;gap:22px}
+  .wb-tag{background:var(--orange);color:#08090b;font-family:var(--cond);font-weight:800;font-size:10px;
+    letter-spacing:2.1px;padding:8px 15px;clip-path:polygon(0 0,100% 0,calc(100% - 10px) 100%,0 100%);
+    white-space:nowrap}
+  .wb-change{display:flex;align-items:baseline;gap:12px;font-family:var(--cond);font-weight:800;line-height:.8}
+  .wb-old{font-size:40px;color:var(--faint)}
+  .wb-arrow{font-size:24px;color:var(--orange);line-height:1}
+  .wb-new{font-size:64px;line-height:.8;font-variant-numeric:tabular-nums}
+  .wb-copy{display:flex;flex-direction:column;line-height:1;min-width:0}
+  .wb-verdict{font-family:var(--cond);font-weight:800;font-size:22px;letter-spacing:1.2px}
+  .wb-verdict.gain{color:var(--green)}
+  .wb-verdict.loss{color:var(--red)}
+  .wb-sub{font-family:var(--cond);font-size:9px;font-weight:600;letter-spacing:2px;color:var(--faint);margin-top:5px;
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .wb-tail{margin-left:auto;display:flex;gap:3px;height:50px;flex:none}
+  .wb-tail i{width:6px;background:var(--orange);transform:skewX(-20deg);opacity:.9}
+  .wb-tail i:nth-child(n+2){opacity:.5}
+  .wb-tail i:nth-child(n+4){opacity:.24}
+  .pos-band{top:31%;height:108px}
+  .fl-band{top:63%;height:82px}
+  .fl-band .wb-tag{background:var(--purple);color:#fff}
+  .fl-band .fl-big{font-family:var(--cond);font-weight:800;font-size:38px;line-height:1;
+    font-variant-numeric:tabular-nums}
+  .fl-band .wb-tail i{background:var(--purple)}
+  .final-band{top:40%;height:134px;
+    background:repeating-linear-gradient(112deg,#0a0b0d 0 120px,#111216 120px 240px)}
+  .final-band::before{content:"";position:absolute;left:0;top:0;bottom:0;width:15vw;
+    background:repeating-linear-gradient(45deg,var(--orange) 0 14px,#0a0b0d 14px 28px)}
+  .final-band .wb-tag{background:var(--orange)}
+  .final-main{font-family:var(--cond);font-weight:800;font-size:56px;line-height:.82;letter-spacing:2.5px}
+  .flag-band{top:37%;height:90px;--fc:var(--yellow)}
+  .flag-band.green{--fc:var(--green)}
+  .flag-band.red{--fc:var(--red)}
+  .flag-band .wb-tag{background:var(--fc);color:#08090b}
+  .flag-band .wb-tail i{background:var(--fc)}
+  .flag-main{font-family:var(--cond);font-weight:800;font-size:34px;line-height:.9;letter-spacing:1.4px}
+
+  /* ---------- finish card ---------- */
+  .finish{position:fixed;inset:0;z-index:50;display:none;place-items:center;
+    background:rgba(3,4,6,.55);backdrop-filter:blur(3px)}
+  .finish.show{display:grid}
+  .finish-card{width:min(560px,82vw);background:#090a0d;border:1px solid rgba(255,255,255,.22);
+    clip-path:polygon(0 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%);
+    animation:finishIn .5s cubic-bezier(.2,.9,.2,1) both;cursor:pointer}
+  @keyframes finishIn{from{opacity:0;transform:translateY(38px) scale(.985)}to{opacity:1;transform:none}}
+  .fc-check{height:18px;background:repeating-conic-gradient(#f4f6f8 0% 25%,#08090b 0% 50%) 0/14px 14px;
+    border-bottom:1px solid #fff}
+  .fc-body{padding:18px 24px 16px;display:flex;gap:22px;align-items:flex-end}
+  .fc-pos{font-family:var(--cond);font-weight:800;font-size:96px;line-height:.78;letter-spacing:-2px;
+    font-variant-numeric:tabular-nums}
+  .fc-pos small{font-size:20px;color:var(--faint);font-weight:600;letter-spacing:0}
+  .fc-meta{padding-bottom:4px}
+  .fc-title{font-family:var(--cond);font-weight:800;font-size:32px;letter-spacing:4px;line-height:1}
+  .fc-sub{font-family:var(--cond);font-size:10px;font-weight:600;letter-spacing:2.2px;color:var(--faint);margin-top:7px}
+  .fc-driver{font-family:var(--cond);font-size:11.5px;font-weight:700;letter-spacing:1.5px;color:var(--white);margin-top:5px}
+  .fc-row{display:flex;gap:34px;border-top:1px solid var(--line);margin:16px 24px 18px;padding-top:10px}
+  .fc-row div{font-family:var(--cond);font-size:8.5px;font-weight:600;letter-spacing:1.8px;color:var(--faint)}
+  .fc-row b{display:block;font-size:17px;font-weight:700;letter-spacing:.5px;color:var(--white);margin-top:2px;
+    font-variant-numeric:tabular-nums}
+  .fc-hint{margin-left:auto;align-self:center;font-family:var(--cond);font-size:8px;letter-spacing:1.5px;color:var(--faint)}
+  .fc-row .fc-hint b{display:none}
+
+  /* ---------- intro / broadcast open ---------- */
+  .intro{position:fixed;inset:0;z-index:80;display:none;overflow:hidden}
+  .intro.play{display:block}
+  .intro-black{position:absolute;inset:0;background:#040507;animation:introBlack 3.3s ease both}
+  @keyframes introBlack{0%,56%{opacity:1}84%,100%{opacity:0}}
+  .intro-title{position:absolute;left:7vw;top:50%;z-index:2;animation:introTitle 3.3s ease both}
+  @keyframes introTitle{
+    0%{opacity:0;transform:translate(-22px,-50%)}
+    13%,50%{opacity:1;transform:translate(0,-50%)}
+    62%,100%{opacity:0;transform:translate(0,-56%)}
+  }
+  .it-kicker{font-family:var(--cond);font-size:11px;font-weight:700;letter-spacing:4.5px;color:var(--orange);margin-bottom:9px}
+  .it-main{font-family:var(--cond);font-weight:800;font-size:8.2vw;line-height:.82;letter-spacing:2px;
+    text-shadow:0 4px 0 rgba(0,0,0,.35)}
+  .it-sub{font-family:var(--cond);font-size:13px;font-weight:600;letter-spacing:3px;color:var(--dim);margin-top:12px}
+  .it-rule{width:128px;height:3px;background:var(--orange);margin-top:16px}
+  .intro-num{position:absolute;right:4vw;bottom:15vh;z-index:1;font-family:var(--cond);font-weight:800;
+    font-size:25vw;line-height:.7;color:transparent;-webkit-text-stroke:2px rgba(255,255,255,.10);
+    animation:introTitle 3.3s ease both}
+  .intro-panel{position:absolute;top:-20%;bottom:-20%;width:95vw;left:0;z-index:3;
+    transform:translateX(-140%) skewX(-18deg);will-change:transform;
+    animation:ipSweep 3.3s cubic-bezier(.25,.8,.3,1) both}
+  .ip-white{background:#eef1f3}
+  .ip-orange{background:var(--orange);animation-delay:.17s}
+  @keyframes ipSweep{
+    0%,49%{transform:translateX(-140%) skewX(-18deg)}
+    76%{transform:translateX(8%) skewX(-18deg)}
+    100%{transform:translateX(132%) skewX(-18deg)}
+  }
+
+  @media (max-width:1200px){
+    .ticker{display:none}
+    .controls{top:auto;bottom:58px}
+    .timing-wrap{width:392px}
+  }
+  @media (max-width:900px){
+    .timing-wrap{top:auto;bottom:20px;right:20px}
+    .cluster-stack{display:none}
+  }
+
+  /* reviewer-only static intro state (not part of the design) */
+  body.introstill .intro{display:block}
+  body.introstill .intro-black{animation:none;opacity:1}
+  body.introstill .intro-title{animation:none;opacity:1;transform:translate(0,-50%)}
+  body.introstill .intro-num{animation:none;opacity:1}
+  body.introstill .intro-panel{display:none}
+</style>
+</head>
+<body>
+<div class="stage">
+  <div class="bg" id="bgA"></div>
+  <div class="bg" id="bgB"></div>
+  <div class="vignette"></div>
+  <div class="grain"></div>
+  <div class="scan"></div>
+
+  <div class="hud" id="hud">
+
+    <!-- ============ TOP LEFT : TOWER ============ -->
+    <section class="panel tower-panel" id="towerPanel">
+      <div class="tower-head">
+        <div class="flag-icon green" id="flagIcon"><span class="flag-lamp"></span></div>
+        <div class="lap-box">
+          <span class="lap-lab">LAP</span>
+          <div class="lap-line"><span class="lap-num" id="lapNum">2</span><span class="lap-tot" id="lapTot">/ 4</span></div>
+        </div>
+        <div class="session">
+          <span class="s-name">NORDSCHLEIFE</span>
+          <span class="s-sub">RACE 01 &middot; GT3</span>
+        </div>
+      </div>
+      <div class="lap-progress"><i id="lapProgress"></i></div>
+      <div class="tower-body" id="towerBody"></div>
+      <div class="tower-foot"><span id="moreCars">12 MORE CARS</span><span class="series">GT3</span></div>
+    </section>
+
+    <!-- ============ TOP RIGHT : TIMING ============ -->
+    <section class="timing-wrap" id="timingWrap">
+      <div class="live-strip">
+        <span class="live-dot"></span>LIVE TIMING
+        <span class="feed">WORLD FEED &middot; RACE 01</span>
+        <span class="clock" id="clock">00:42:18</span>
+      </div>
+      <div class="timing">
+        <div class="pos">
+          <span class="t-lab">POSITION</span>
+          <div class="pos-line"><span class="pos-num" id="posNum">4</span><span class="pos-of" id="posOf">/ 20</span></div>
+          <span class="delta" id="posDelta">&mdash;</span>
+        </div>
+        <div class="gap ahead">
+          <span class="t-lab">AHEAD</span>
+          <div class="g-line"><span class="g-name" id="aName">CARTER</span><span class="g-num" id="aNum">#11</span></div>
+          <div class="g-time"><span id="aT">0.003</span><small>s</small></div>
+        </div>
+        <div class="gap behind">
+          <span class="t-lab">BEHIND</span>
+          <div class="g-line"><span class="g-name" id="bName">BURTON</span><span class="g-num" id="bNum">#22</span></div>
+          <div class="g-time"><span id="bT">0.076</span><small>s</small></div>
+        </div>
+      </div>
+      <div class="fl-strip" id="flStrip">
+        <span class="fl-tag">FASTEST LAP</span>
+        <span class="fl-time" id="flTime">8:12.441</span>
+        <span class="fl-driver" id="flDriver">#9 M. J&Auml;GER</span>
+        <span class="fl-lap" id="flLap">LAP 2</span>
+      </div>
+    </section>
+
+    <!-- ============ BOTTOM LEFT : REAL TRACK MAP ============ -->
+    <section class="panel map-panel" id="mapPanel">
+      <div class="map-head"><span>NORDSCHLEIFE</span><b id="mapPct">54%</b></div>
+      <svg class="map-svg" viewBox="0 0 200 200" aria-hidden="true">
+        <path class="map-line" id="trackPath" d="M 75.7 170.3 L 73.5 171.1 L 71.5 170.9 L 69.6 169.3 L 68.1 167.4 L 66.4 166.0 L 65.0 167.9 L 63.8 169.9 L 61.9 171.4 L 59.7 172.4 L 57.4 172.2 L 55.2 171.1 L 53.0 170.1 L 50.7 169.7 L 48.3 169.6 L 46.0 169.9 L 44.4 168.2 L 43.1 166.2 L 41.5 164.5 L 40.0 162.9 L 37.6 162.5 L 35.5 161.6 L 35.0 159.3 L 33.3 157.6 L 31.3 156.2 L 29.4 154.8 L 27.5 153.3 L 25.7 151.8 L 24.2 149.9 L 22.7 148.0 L 21.2 146.1 L 19.8 144.2 L 19.4 141.8 L 19.5 139.5 L 20.6 137.3 L 21.3 135.1 L 21.8 132.7 L 22.1 130.3 L 22.0 127.9 L 21.8 125.5 L 21.5 123.1 L 20.8 120.8 L 19.9 118.6 L 18.9 116.4 L 18.1 114.2 L 17.2 111.9 L 16.4 109.6 L 15.0 107.6 L 13.2 106.1 L 11.1 105.0 L 8.9 103.9 L 8.0 101.9 L 9.7 100.4 L 11.9 99.5 L 14.2 98.7 L 16.4 97.6 L 18.2 96.1 L 20.2 94.8 L 21.9 93.1 L 23.6 91.5 L 25.5 89.9 L 27.3 88.4 L 28.7 86.5 L 29.8 84.3 L 30.7 82.1 L 30.8 79.7 L 31.3 77.4 L 33.2 76.0 L 33.1 73.8 L 33.4 71.8 L 35.3 70.2 L 37.3 68.8 L 39.0 67.2 L 40.6 65.5 L 42.4 63.9 L 44.2 62.2 L 45.7 60.3 L 47.0 58.3 L 46.9 55.9 L 46.4 53.6 L 45.2 51.7 L 42.8 51.5 L 40.7 50.2 L 38.9 48.7 L 39.3 46.7 L 41.5 45.6 L 43.6 44.4 L 45.3 42.7 L 45.8 40.4 L 47.1 38.4 L 48.9 36.8 L 51.2 36.6 L 53.4 37.6 L 55.3 39.0 L 57.3 40.5 L 58.4 42.5 L 60.2 41.3 L 62.5 40.7 L 64.8 40.6 L 67.3 40.5 L 69.6 40.8 L 72.0 41.5 L 73.9 40.5 L 74.8 38.3 L 74.9 35.9 L 76.9 34.7 L 79.2 33.9 L 81.5 33.2 L 83.8 32.7 L 86.2 32.2 L 88.6 31.8 L 90.8 31.1 L 92.8 29.7 L 94.8 28.3 L 97.0 27.6 L 98.3 29.5 L 98.4 31.8 L 98.1 34.2 L 98.1 36.6 L 98.2 39.0 L 98.7 41.4 L 99.7 43.5 L 101.3 45.3 L 103.3 46.8 L 105.4 47.8 L 107.7 48.8 L 109.9 49.6 L 112.3 49.6 L 114.7 49.6 L 117.1 49.9 L 119.5 50.2 L 121.8 50.6 L 124.2 51.1 L 126.4 51.9 L 128.6 52.8 L 130.5 54.3 L 132.4 55.8 L 134.5 56.9 L 136.8 57.7 L 139.1 57.4 L 141.3 56.3 L 143.3 55.1 L 145.3 53.7 L 147.1 52.1 L 149.4 51.3 L 151.7 51.0 L 154.1 50.7 L 156.5 50.2 L 157.7 51.9 L 156.3 53.7 L 154.4 55.1 L 152.5 56.6 L 150.5 58.0 L 149.8 59.8 L 151.6 59.0 L 153.1 57.3 L 155.3 56.2 L 157.6 55.5 L 159.9 54.9 L 162.3 54.6 L 164.3 53.4 L 166.2 51.9 L 167.5 49.9 L 167.5 47.6 L 168.3 45.4 L 169.7 43.5 L 171.9 43.2 L 174.1 44.3 L 176.4 44.9 L 178.7 45.7 L 180.3 47.4 L 182.0 49.1 L 184.3 49.6 L 186.1 51.0 L 187.7 53.0 L 188.4 55.1 L 187.5 57.3 L 186.6 59.6 L 186.9 61.8 L 188.8 63.2 L 191.1 63.8 L 191.8 66.0 L 192.0 68.4 L 191.4 70.6 L 189.1 71.0 L 186.7 70.8 L 184.3 70.5 L 182.8 72.1 L 181.6 74.1 L 180.1 76.0 L 179.1 78.2 L 178.9 80.5 L 179.0 82.9 L 178.9 85.3 L 178.6 87.6 L 176.8 89.3 L 174.4 89.9 L 172.4 91.0 L 170.7 92.7 L 169.1 94.5 L 168.1 96.7 L 166.8 98.7 L 165.0 100.3 L 162.9 101.4 L 160.9 102.7 L 158.5 103.2 L 156.2 103.8 L 153.9 104.6 L 151.6 105.3 L 149.2 105.3 L 147.2 104.1 L 145.3 102.6 L 143.1 103.0 L 141.0 104.3 L 139.1 105.7 L 139.6 107.8 L 141.4 109.4 L 143.5 110.4 L 145.9 111.3 L 147.9 112.3 L 149.1 114.4 L 149.6 116.8 L 149.2 119.1 L 147.6 120.8 L 145.4 122.0 L 143.3 123.1 L 141.2 124.2 L 139.1 125.4 L 137.0 126.6 L 134.9 127.8 L 132.9 128.9 L 130.8 130.1 L 128.7 131.3 L 126.4 132.6 L 124.2 133.8 L 122.3 134.9 L 120.2 136.1 L 118.2 137.3 L 116.1 138.5 L 114.0 139.7 L 111.9 141.0 L 109.9 142.2 L 107.8 143.4 L 105.7 144.6 L 103.6 145.9 L 101.6 147.1 L 99.5 148.3 L 97.4 149.5 L 95.3 150.8 L 93.3 152.0 L 91.3 153.3 L 89.5 154.9 L 87.9 156.7 L 86.4 158.6 L 84.8 160.4 L 83.3 162.2 L 82.1 164.3 L 80.6 166.2 L 78.8 167.8 L 77.6 169.8 Z"/>
+        <circle id="dotA" class="map-dot ahead" r="3.4" cx="96" cy="50"/>
+        <circle id="dotB" class="map-dot behind" r="3.4" cx="80" cy="30"/>
+        <circle id="dotPulse" class="map-pulse" r="8" cx="100" cy="40"/>
+        <circle id="dotP" class="map-dot me" r="4.6" cx="100" cy="40"/>
+      </svg>
+      <div class="map-legend">
+        <span><i style="background:var(--orange)"></i>YOU</span>
+        <span><i style="background:var(--green)"></i>AHEAD</span>
+        <span><i style="background:var(--blue)"></i>BEHIND</span>
+      </div>
+    </section>
+
+    <!-- ============ BOTTOM RIGHT : DRAFT + CLUSTER ============ -->
+    <div class="cluster-stack" id="clusterStack">
+      <div class="draft" id="draftBox">
+        <div class="draft-top">
+          <span class="d-lab">DRAFT</span>
+          <span class="d-state" id="draftState">SLIPSTREAM</span>
+          <span class="d-gap" id="dGap">0.4s</span>
+        </div>
+        <div class="draft-bars" id="draftBars"></div>
+      </div>
+      <div class="cluster">
+        <div class="shift" id="shiftLights"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        <div class="cluster-row">
+          <div class="rpm-col"><div class="rpm-num" id="rpm">7393</div><div class="rpm-lab">RPM</div></div>
+          <div class="rpm-bar"><i id="rpmFill"></i></div>
+          <div class="gear-col"><div class="gear" id="gear">5</div><div class="gear-lab">GEAR</div></div>
+          <div class="speed-col"><div class="speed" id="spd">186</div><div class="speed-lab">KM/H</div></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ============ BOTTOM CENTER : RACE CONTROL TICKER ============ -->
+    <div class="ticker">
+      <span class="tag">RACE CONTROL</span>
+      <span class="msg" id="tickerMsg"><span>GREEN FLAG &mdash; GT3 FIELD UNLEASHED</span></span>
+      <span class="lap" id="tickerLap">LAP 2/4</span>
+    </div>
+
+  </div><!-- /hud -->
+
+  <!-- ============ MOCKUP CONTROL DOCK ============ -->
+  <div class="controls" id="controls">
+    <span class="lbl" onclick="MOCK.toggleControls()">MOCKUP V3</span>
+    <span class="sep"></span>
+    <button onclick="MOCK.up()" title="Gain a position">+POS</button>
+    <button onclick="MOCK.down()" title="Lose a position">&minus;POS</button>
+    <button onclick="MOCK.nextLap()" title="Advance a lap">LAP</button>
+    <button onclick="MOCK.fastestLap()" title="New fastest lap">FL</button>
+    <button onclick="MOCK.finalLap()" title="Final-lap wipe">FINAL</button>
+    <button onclick="MOCK.yellow()" title="Yellow flag">YEL</button>
+    <button onclick="MOCK.green()" title="Green flag">GRN</button>
+    <button onclick="MOCK.finish()" title="Finish card">END</button>
+    <button onclick="MOCK.draft()" title="Toggle draft">DFT</button>
+    <span class="sep"></span>
+    <button onclick="MOCK.demo()" title="Replay the broadcast wipe demo">DEMO</button>
+    <button onclick="MOCK.intro()" title="Replay broadcast intro">INTRO</button>
+    <button onclick="MOCK.scale(1)" title="100%">1:1</button>
+    <button onclick="MOCK.scale(.8)" title="80%">80</button>
+    <button onclick="MOCK.toggleControls()" title="Hide controls">&times;</button>
+  </div>
+
+  <!-- ============ POSITION CHANGE WIPE ============ -->
+  <div class="wipe" id="posWipe" aria-hidden="true">
+    <div class="wipe-band pos-band">
+      <div class="wipe-inner">
+        <div class="wb-tag">POSITION</div>
+        <div class="wb-change"><span class="wb-old" id="wbOld">4</span><span class="wb-arrow">&rsaquo;</span><span class="wb-new" id="wbNew">3</span></div>
+        <div class="wb-copy"><span class="wb-verdict gain" id="wbVerdict">GAINED</span><span class="wb-sub" id="wbSub">#11 T. CARTER PASSED</span></div>
+        <div class="wb-tail"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ FASTEST LAP WIPE ============ -->
+  <div class="wipe" id="flWipe" aria-hidden="true">
+    <div class="wipe-band fl-band">
+      <div class="wipe-inner">
+        <div class="wb-tag">FASTEST LAP</div>
+        <div class="fl-big" id="wbFlTime">8:12.441</div>
+        <div class="wb-copy"><span class="wb-verdict" id="wbFlDriver">#9 M. J&Auml;GER</span><span class="wb-sub" id="wbFlSub">SESSION BEST &middot; LAP 2</span></div>
+        <div class="wb-tail"><i></i><i></i><i></i></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ FINAL LAP WIPE ============ -->
+  <div class="wipe" id="finalWipe" aria-hidden="true">
+    <div class="wipe-band final-band">
+      <div class="wipe-inner">
+        <div class="wb-tag" id="finalTag">LAP 4 / 4</div>
+        <div class="final-main">FINAL LAP</div>
+        <div class="wb-copy"><span class="wb-verdict" style="color:var(--orange)">ONE TO GO</span><span class="wb-sub">PUSH TO THE LINE</span></div>
+        <div class="wb-tail"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ FLAG WIPE ============ -->
+  <div class="wipe" id="flagWipe" aria-hidden="true">
+    <div class="wipe-band flag-band" id="flagBand">
+      <div class="wipe-inner">
+        <div class="wb-tag" id="flagTag">YELLOW FLAG</div>
+        <div class="wb-copy"><span class="flag-main" id="flagMain">SECTOR 2</span><span class="wb-sub" id="flagSub">CAR 22 OFF AT BR&Uuml;NNCHEN</span></div>
+        <div class="wb-tail"><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ FINISH CARD ============ -->
+  <div class="finish" id="finish">
+    <div class="finish-card">
+      <div class="fc-check"></div>
+      <div class="fc-body">
+        <div class="fc-pos" id="fcPos">4<small id="fcPosOf">/20</small></div>
+        <div class="fc-meta">
+          <div class="fc-title">FINISH</div>
+          <div class="fc-sub">NORDSCHLEIFE &middot; RACE 01 &middot; GT3</div>
+          <div class="fc-driver">#48 R. VOSS &middot; SCINTILLA GT3</div>
+        </div>
+      </div>
+      <div class="fc-row">
+        <div>BEST LAP<b id="fcBest">8:12.441</b></div>
+        <div>TOTAL TIME<b id="fcTotal">33:04.882</b></div>
+        <div>LAPS<b id="fcLaps">4</b></div>
+        <div class="fc-hint">CLICK TO DISMISS</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ BROADCAST OPEN ============ -->
+  <div class="intro" id="intro">
+    <div class="intro-black"></div>
+    <div class="intro-title">
+      <div class="it-kicker">RACE CONTROL &middot; LIVE</div>
+      <div class="it-main">NORDSCHLEIFE</div>
+      <div class="it-sub">SCINTILLA GT3 &middot; RACE 01 &middot; 4 LAPS &middot; 20 CARS</div>
+      <div class="it-rule"></div>
+    </div>
+    <div class="intro-num">01</div>
+    <div class="intro-panel ip-white"></div>
+    <div class="intro-panel ip-orange"></div>
+  </div>
+
+</div><!-- /stage -->
+<script>
+(function () {
+  'use strict';
+  var $ = function (id) { return document.getElementById(id); };
+  var TOTAL_CARS = 20;
+
+  /* ================= entry list (demo data) ================= */
+  var FIELD = [
+    { id:'jager',   no:9,  name:'M. JÄGER',   cc:'DE', gap:0.000, me:false, fl:true  },
+    { id:'moretti', no:5,  name:'L. MORETTI', cc:'IT', gap:4.188, me:false, fl:false },
+    { id:'carter',  no:11, name:'T. CARTER',  cc:'GB', gap:8.795, me:false, fl:false },
+    { id:'voss',    no:48, name:'R. VOSS',    cc:'DE', gap:9.204, me:true, fl:false },
+    { id:'burton',  no:22, name:'K. BURTON',  cc:'GB', gap:12.910, me:false, fl:false },
+    { id:'miller',  no:24, name:'A. MILLER',  cc:'US', gap:18.640, me:false, fl:false },
+    { id:'day',     no:20, name:'J. DAY',     cc:'AU', gap:24.118, me:false, fl:false },
+    { id:'sieg',    no:12, name:'R. SIEG',    cc:'DE', gap:31.402, me:false, fl:false }
+  ];
+  var FIELD0 = FIELD.map(function (c) {
+    return { id:c.id, no:c.no, name:c.name, cc:c.cc, gap:c.gap, me:c.me, fl:c.fl };
+  });
+
+  var lap = 2, totalLaps = 4, lapF = 0.54;
+  var flagState = 'green';
+  var draftStrong = true;
+  var flBest = 492.441, flLap = 2;
+  var deltaTimer = null;
+  var wipeTimers = {};
+  var clockBase = 16 * 60 + 42;
+
+  /* ================= tower ================= */
+  var towerBody = $('towerBody');
+  var rows = {};
+  FIELD.forEach(function (car) {
+    var el = document.createElement('div');
+    el.className = 'row';
+    el.innerHTML =
+      '<div class="r-pos"></div>' +
+      '<div class="r-num"></div>' +
+      '<div class="r-name"><span class="r-nm"></span><span class="cc"></span>' +
+        (car.me ? '<span class="you-tag">YOU</span>' : '') +
+        (car.fl ? '<span class="fl-mark"></span>' : '') +
+      '</div>' +
+      '<div class="r-gap"></div>';
+    el.querySelector('.r-num').textContent = car.no;
+    el.querySelector('.r-nm').textContent = car.name;
+    el.querySelector('.cc').textContent = car.cc;
+    towerBody.appendChild(el);
+    rows[car.id] = el;
+  });
+
+  function layoutTower() {
+    FIELD.forEach(function (car, i) {
+      var el = rows[car.id];
+      el.style.top = (i * 28) + 'px';
+      el.className = 'row' + (i % 2 ? ' alt' : '') + (i === 0 ? ' leader' : '') + (car.me ? ' is-me' : '');
+      el.querySelector('.r-pos').textContent = i + 1;
+      var gapEl = el.querySelector('.r-gap');
+      gapEl.textContent = i === 0 ? 'LEADER' : '+' + car.gap.toFixed(3);
+      gapEl.className = 'r-gap' + (i === 0 ? ' leader' : '');
+    });
+    $('moreCars').textContent = (TOTAL_CARS - FIELD.length) + ' MORE CARS';
+  }
+
+  function refreshTiming() {
+    var idx = FIELD.findIndex(function (c) { return c.me; });
+    var me = FIELD[idx], ahead = FIELD[idx - 1], behind = FIELD[idx + 1];
+    $('posNum').textContent = idx + 1;
+    $('posOf').textContent = '/ ' + TOTAL_CARS;
+    $('aName').textContent = ahead ? ahead.name : '—';
+    $('aNum').textContent = ahead ? '#' + ahead.no : '';
+    $('aT').textContent = ahead ? (me.gap - ahead.gap).toFixed(3) : '—';
+    $('bName').textContent = behind ? behind.name : '—';
+    $('bNum').textContent = behind ? '#' + behind.no : '';
+    $('bT').textContent = behind ? (behind.gap - me.gap).toFixed(3) : '—';
+    updateTickerLap();
+  }
+
+  function setDelta(txt, cls) {
+    var d = $('posDelta');
+    d.textContent = txt;
+    d.className = 'delta ' + cls + ' flash';
+    clearTimeout(deltaTimer);
+    deltaTimer = setTimeout(function () { d.textContent = '—'; d.className = 'delta'; }, 4500);
+  }
+
+  function move(delta) {
+    var idx = FIELD.findIndex(function (c) { return c.me; });
+    var j = idx + delta;
+    if (j < 0 || j >= FIELD.length) return;
+    var me = FIELD[idx], other = FIELD[j];
+    var otherGap = other.gap;
+    FIELD[idx] = other;
+    FIELD[j] = me;
+    // take the place just ahead of / behind the car you fought, without
+    // snapping the whole field's gaps to leader
+    if (delta < 0) { me.gap = Math.max(0.4, otherGap - 0.36); other.gap = otherGap + 0.36; }
+    else { me.gap = otherGap + 0.36; other.gap = Math.max(0.4, otherGap - 0.36); }
+    layoutTower();
+    refreshTiming();
+    setDelta((delta < 0 ? '▲ ' : '▼ ') + Math.abs(delta), delta < 0 ? 'up' : 'dn');
+    var playerRow = rows[me.id];
+    playerRow.classList.add('rowflash');
+    setTimeout(function () { playerRow.classList.remove('rowflash'); }, 800);
+    firePositionWipe(idx + 1, j + 1, delta < 0, other);
+  }
+
+  function firePositionWipe(oldPos, newPos, gain, other) {
+    $('wbOld').textContent = oldPos;
+    $('wbNew').textContent = newPos;
+    var v = $('wbVerdict');
+    v.textContent = gain ? 'GAINED' : 'LOST';
+    v.className = 'wb-verdict ' + (gain ? 'gain' : 'loss');
+    $('wbSub').textContent = '#' + other.no + ' ' + other.name + (gain ? ' PASSED' : ' PASSED YOU');
+    fireWipe('posWipe');
+  }
+
+  function fireWipe(id) {
+    var el = $(id);
+    el.classList.remove('run');
+    void el.offsetWidth;
+    el.classList.add('run');
+    clearTimeout(wipeTimers[id]);
+    wipeTimers[id] = setTimeout(function () { el.classList.remove('run'); }, 3000);
+  }
+
+  /* ================= time formatting ================= */
+  function fmtLap(sec) {
+    if (sec == null || sec < 0) return '--:--.---';
+    var m = Math.floor(sec / 60);
+    var s = sec - m * 60;
+    return m + ':' + s.toFixed(3).padStart(6, '0');
+  }
+
+  /* ================= fastest lap ================= */
+  function newFastestLap() {
+    flBest -= 0.4 + Math.random() * 2.2;
+    flLap = lap;
+    $('flTime').textContent = fmtLap(flBest);
+    $('flDriver').textContent = '#9 M. JÄGER';
+    $('flLap').textContent = 'LAP ' + flLap;
+    $('wbFlTime').textContent = fmtLap(flBest);
+    $('wbFlDriver').textContent = '#9 M. JÄGER';
+    $('wbFlSub').textContent = 'SESSION BEST · LAP ' + flLap;
+    var strip = $('flStrip');
+    strip.classList.add('hot');
+    setTimeout(function () { strip.classList.remove('hot'); }, 2600);
+    fireWipe('flWipe');
+    setTicker('FASTEST LAP — #9 M. JÄGER ' + fmtLap(flBest));
+  }
+
+  /* ================= laps ================= */
+  function updateProgress() {
+    $('lapProgress').style.width = (lapF * 100).toFixed(1) + '%';
+    $('mapPct').textContent = Math.round(lapF * 100) + '%';
+  }
+
+  function updateTickerLap() {
+    $('tickerLap').textContent = 'LAP ' + lap + '/' + totalLaps;
+  }
+
+  function setLap(n, announce) {
+    lap = Math.max(1, Math.min(totalLaps, n));
+    lapF = 0.02;
+    var num = $('lapNum');
+    num.textContent = lap;
+    num.classList.remove('roll');
+    void num.offsetWidth;
+    num.classList.add('roll');
+    updateProgress();
+    updateTickerLap();
+    if (announce && lap === totalLaps) showFinalLap();
+  }
+
+  function nextLap() {
+    var n = lap >= totalLaps ? 1 : lap + 1;
+    setLap(n, true);
+    if (lap !== totalLaps) setTicker('LAP ' + lap + ' OF ' + totalLaps + ' — GREEN');
+  }
+
+  function showFinalLap() {
+    $('finalTag').textContent = 'LAP ' + totalLaps + ' / ' + totalLaps;
+    fireWipe('finalWipe');
+    setTicker('FINAL LAP — PUSH TO THE LINE');
+  }
+
+  /* ================= flags ================= */
+  function setFlagUI(f) {
+    flagState = f;
+    $('flagIcon').className = 'flag-icon ' + f;
+    if (f === 'yellow') {
+      fireFlagWipe('yellow', 'YELLOW FLAG', 'SECTOR 2', 'CAR 22 OFF AT BRÜNNCHEN');
+      setTicker('YELLOW FLAG — SECTOR 2 — CAR 22 OFF');
+    } else if (f === 'green') {
+      fireFlagWipe('green', 'GREEN FLAG', 'TRACK CLEAR', 'RACING RESUMES');
+      setTicker('GREEN FLAG — TRACK CLEAR');
+    }
+  }
+
+  function fireFlagWipe(color, tag, main, sub) {
+    $('flagBand').className = 'wipe-band flag-band ' + color;
+    $('flagTag').textContent = tag;
+    $('flagMain').textContent = main;
+    $('flagSub').textContent = sub;
+    fireWipe('flagWipe');
+  }
+
+  /* ================= finish ================= */
+  function showFinish() {
+    var idx = FIELD.findIndex(function (c) { return c.me; });
+    $('fcPos').innerHTML = (idx + 1) + '<small>/' + TOTAL_CARS + '</small>';
+    $('fcBest').textContent = fmtLap(flBest);
+    $('fcTotal').textContent = fmtLap(1984.882);
+    $('fcLaps').textContent = totalLaps;
+    $('finish').classList.add('show');
+    setFlagUI('cheq');
+  }
+
+  /* ================= race control ticker ================= */
+  var TICKER = [
+    'GREEN FLAG — TRACK CLEAR',
+    'CAR 48 SET PERSONAL BEST — SECTOR 2',
+    'FASTEST LAP — #9 M. JÄGER 8:12.441',
+    'YELLOW SECTOR 2 — CAR 22 OFF AT BRÜNNCHEN',
+    'CAR 5 — TRACK LIMITS UNDER INVESTIGATION'
+  ];
+  var tickerI = 0;
+
+  function setTicker(text) {
+    var m = $('tickerMsg');
+    m.innerHTML = '';
+    var s = document.createElement('span');
+    s.textContent = text;
+    m.appendChild(s);
+  }
+
+  function cycleTicker() {
+    tickerI = (tickerI + 1) % TICKER.length;
+    setTicker(TICKER[tickerI]);
+  }
+
+  /* ================= first paint ================= */
+  layoutTower();
+  refreshTiming();
+  updateProgress();
+  updateTickerLap();
+
+  /* ================= draft bar ================= */
+  var DRAFT_MODES = [
+    { seg: 14, state: 'SLIPSTREAM',  gap: '0.4s', full: true  },
+    { seg: 7,  state: 'APPROACHING', gap: '1.2s', full: false },
+    { seg: 2,  state: 'CLEAN AIR',   gap: '2.4s', full: false }
+  ];
+  var draftMode = 0;
+  var draftBars = $('draftBars');
+  for (var bi = 0; bi < 14; bi++) draftBars.appendChild(document.createElement('i'));
+
+  function updateDraft() {
+    var mode = DRAFT_MODES[draftMode];
+    var bars = draftBars.children;
+    for (var i = 0; i < bars.length; i++) bars[i].className = i < mode.seg ? 'on' : '';
+    $('draftBox').classList.toggle('full', mode.full);
+    $('draftState').textContent = mode.state;
+    $('dGap').textContent = mode.gap;
+  }
+
+  function toggleDraft() {
+    draftMode = (draftMode + 1) % DRAFT_MODES.length;
+    updateDraft();
+  }
+
+  /* ================= cluster simulation ================= */
+  var shiftLeds = $('shiftLights').children;
+  var speedVal = 186, gearVal = 5, rpmVal = 7420, simT = 0, tickCount = 0;
+
+  function updateCluster() {
+    simT += 0.1;
+    speedVal = 186 + Math.sin(simT * 0.33) * 15 + Math.sin(simT * 1.7) * 2;
+    var newGear = speedVal > 203 ? 6 : (speedVal < 169 ? 4 : 5);
+    if (newGear !== gearVal) {
+      gearVal = newGear;
+      var g = $('gear');
+      g.textContent = gearVal;
+      g.classList.remove('shift-up');
+      void g.offsetWidth;
+      g.classList.add('shift-up');
+    }
+    rpmVal = 6460 + (speedVal - 150) * 32 + Math.sin(simT * 2.6) * 130;
+    rpmVal = Math.max(6150, Math.min(8380, rpmVal));
+    $('spd').textContent = Math.round(speedVal);
+    $('rpm').textContent = Math.round(rpmVal);
+    $('rpmFill').style.height = Math.max(4, Math.min(100, (rpmVal - 6000) / 2400 * 100)) + '%';
+
+    var lit = Math.round((rpmVal - 6000) / 2400 * 8);
+    for (var i = 0; i < shiftLeds.length; i++) {
+      shiftLeds[i].className = i < lit ? ('on' + (i >= 7 ? ' hot' : (i >= 5 ? ' warn' : ''))) : '';
+    }
+
+    lapF += 0.00025;
+    if (lapF >= 1) setLap(lap >= totalLaps ? 1 : lap + 1, false);
+    updateProgress();
+    updateDots();
+
+    tickCount++;
+    if (tickCount % 5 === 0) jitterGaps();
+  }
+
+  function jitterGaps() {
+    var idx = FIELD.findIndex(function (c) { return c.me; });
+    var me = FIELD[idx], ahead = FIELD[idx - 1], behind = FIELD[idx + 1];
+    if (ahead) $('aT').textContent = Math.max(0, (me.gap - ahead.gap) + (Math.random() * 0.002 - 0.001)).toFixed(3);
+    if (behind) $('bT').textContent = Math.max(0, (behind.gap - me.gap) + (Math.random() * 0.002 - 0.001)).toFixed(3);
+  }
+
+  /* ================= real track map ================= */
+  var trackPath = $('trackPath');
+  var pathLen = trackPath.getTotalLength();
+  var dotP = $('dotP'), dotA = $('dotA'), dotB = $('dotB'), dotPulse = $('dotPulse');
+
+  function setDot(el, frac) {
+    var f = ((frac % 1) + 1) % 1;
+    var pt = trackPath.getPointAtLength(f * pathLen);
+    el.setAttribute('cx', pt.x.toFixed(2));
+    el.setAttribute('cy', pt.y.toFixed(2));
+  }
+
+  function updateDots() {
+    setDot(dotP, lapF);
+    setDot(dotPulse, lapF);
+    setDot(dotA, lapF + 0.030);
+    setDot(dotB, lapF - 0.030);
+  }
+
+  // start/finish + sector ticks on the real path
+  (function addTrackTicks() {
+    var marks = [
+      { f: 0,       r: 2.4, cls: 'map-tick' },
+      { f: 1 / 3,   r: 1.4, cls: 'map-tick' },
+      { f: 2 / 3,   r: 1.4, cls: 'map-tick' }
+    ];
+    marks.forEach(function (m) {
+      var pt = trackPath.getPointAtLength(m.f * pathLen);
+      var c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      c.setAttribute('cx', pt.x.toFixed(2));
+      c.setAttribute('cy', pt.y.toFixed(2));
+      c.setAttribute('r', m.r);
+      c.setAttribute('class', m.cls);
+      trackPath.parentNode.appendChild(c);
+    });
+  })();
+
+  /* ================= clock ================= */
+  var t0 = performance.now();
+
+  function updateClock() {
+    var t = clockBase + Math.floor((performance.now() - t0) / 1000);
+    var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+    $('clock').textContent = (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+  }
+
+  /* ================= gameplay plate crossfade ================= */
+  var BG = ['assets/bg1.jpg', 'assets/bg2.jpg', 'assets/bg3.jpg'];
+  var bgIdx = 0, bgCurrent = $('bgA'), bgNext = $('bgB');
+  bgCurrent.style.backgroundImage = "url('" + BG[0] + "')";
+  bgNext.style.backgroundImage = "url('" + BG[1] + "')";
+  bgCurrent.classList.add('on');
+
+  function cycleBackground() {
+    bgIdx = (bgIdx + 1) % BG.length;
+    bgNext.style.backgroundImage = "url('" + BG[bgIdx] + "')";
+    bgNext.classList.add('on');
+    bgCurrent.classList.remove('on');
+    var t = bgCurrent;
+    bgCurrent = bgNext;
+    bgNext = t;
+  }
+
+  /* ================= intro ================= */
+  var intro = $('intro'), hud = $('hud'), introTimer = null;
+
+  function playIntro() {
+    intro.classList.remove('play');
+    hud.classList.remove('live');
+    void intro.offsetWidth;
+    intro.classList.add('play');
+    clearTimeout(introTimer);
+    setTimeout(function () { hud.classList.add('live'); }, 2350);
+    introTimer = setTimeout(function () { intro.classList.remove('play'); }, 3500);
+  }
+
+  intro.addEventListener('click', function () {
+    intro.classList.remove('play');
+    hud.classList.add('live');
+    clearTimeout(introTimer);
+  });
+
+  $('finish').addEventListener('click', function () {
+    $('finish').classList.remove('show');
+  });
+
+  /* ================= demo reel ================= */
+  var demoTimers = [];
+  var autoDemo = true;
+
+  function demoAt(ms, fn) {
+    demoTimers.push(setTimeout(fn, ms));
+  }
+
+  function cancelDemo() {
+    demoTimers.forEach(function (t) { clearTimeout(t); });
+    demoTimers = [];
+    $('controls').classList.remove('demoing');
+  }
+
+  function resetDemoState() {
+    FIELD.length = 0;
+    FIELD0.forEach(function (c) {
+      FIELD.push({ id:c.id, no:c.no, name:c.name, cc:c.cc, gap:c.gap, me:c.me, fl:c.fl });
+    });
+    lap = 2;
+    lapF = 0.54;
+    flBest = 492.441;
+    flLap = 2;
+
+    $('flTime').textContent = fmtLap(flBest);
+    $('flDriver').textContent = '#9 M. JÄGER';
+    $('flLap').textContent = 'LAP 2';
+    $('flStrip').classList.remove('hot');
+    $('flagIcon').className = 'flag-icon green';
+    $('finish').classList.remove('show');
+    $('posDelta').textContent = '—';
+    $('posDelta').className = 'delta';
+
+    var num = $('lapNum');
+    num.textContent = lap;
+    num.classList.remove('roll');
+
+    layoutTower();
+    refreshTiming();
+    updateProgress();
+    updateTickerLap();
+    updateDots();
+    setTicker(TICKER[0]);
+  }
+
+  function playDemo() {
+    cancelDemo();
+    resetDemoState();
+    $('controls').classList.add('demoing');
+
+    demoAt(900,   function () { move(-1); });
+    demoAt(5000,  newFastestLap);
+    demoAt(9000,  function () { setFlagUI('yellow'); });
+    demoAt(12600, function () { setFlagUI('green'); });
+    demoAt(16600, function () { setLap(totalLaps, true); });
+    demoAt(20700, showFinish);
+    demoAt(25800, function () {
+      $('finish').classList.remove('show');
+      cancelDemo();
+    });
+  }
+
+  /* ================= mockup controls ================= */
+  function toggleControls() { $('controls').classList.toggle('min'); }
+  function setScale(s) { hud.style.transform = 'scale(' + s + ')'; }
+
+  function manual(fn) {
+    return function () {
+      autoDemo = false;
+      cancelDemo();
+      fn();
+    };
+  }
+
+  window.MOCK = {
+    up: manual(function () { move(-1); }),
+    down: manual(function () { move(1); }),
+    nextLap: manual(nextLap),
+    fastestLap: manual(newFastestLap),
+    finalLap: manual(function () { setLap(totalLaps, true); }),
+    yellow: manual(function () { setFlagUI('yellow'); }),
+    green: manual(function () { setFlagUI('green'); }),
+    finish: manual(showFinish),
+    draft: toggleDraft,
+    demo: playDemo,
+    intro: manual(playIntro),
+    scale: setScale,
+    toggleControls: toggleControls
+  };
+
+  /* ================= go ================= */
+  updateDraft();
+  updateDots();
+  updateCluster();
+  updateClock();
+  setTicker(TICKER[0]);
+
+  setInterval(updateCluster, 100);
+  setInterval(updateClock, 1000);
+  setInterval(cycleTicker, 6500);
+  setInterval(cycleBackground, 11000);
+
+  var search = location.search;
+  var isStill = search.indexOf('still') !== -1;
+  var isIntroStill = search.indexOf('introstill') !== -1;
+  var wipeParam = /[?&]wipe=([a-z]+)/.exec(search);
+  var isHold = /[?&]hold=1/.test(search);
+
+  if (wipeParam) {
+    /* reviewer deep link: show a single wipe cleanly, never behind the intro */
+    hud.classList.add('live');
+    intro.classList.remove('play');
+    if (isHold) document.body.classList.add('wipehold');
+    var which = wipeParam[1];
+    setTimeout(function () {
+      if (which === 'pos') move(-1);
+      else if (which === 'fl') newFastestLap();
+      else if (which === 'final') setLap(totalLaps, true);
+      else if (which === 'flag') setFlagUI('yellow');
+      else if (which === 'finish') { setLap(totalLaps, false); showFinish(); }
+    }, 150);
+  } else if (isIntroStill) {
+    document.body.classList.add('introstill');
+    intro.classList.add('play');
+    hud.classList.remove('live');
+  } else if (isStill) {
+    hud.classList.add('live');
+    intro.classList.remove('play');
+  } else {
+    setTimeout(playIntro, 350);
+    if (search.indexOf('nodemo') === -1) {
+      setTimeout(function () { if (autoDemo) playDemo(); }, 4400);
+    }
+  }
+})();
+</script>
+</body>
+</html>
+
+
+================================================================================
+FILE C2/12: docs/mockups/assets/nordschleife_path.txt
+================================================================================
+
+M 75.7 170.3 L 73.5 171.1 L 71.5 170.9 L 69.6 169.3 L 68.1 167.4 L 66.4 166.0 L 65.0 167.9 L 63.8 169.9 L 61.9 171.4 L 59.7 172.4 L 57.4 172.2 L 55.2 171.1 L 53.0 170.1 L 50.7 169.7 L 48.3 169.6 L 46.0 169.9 L 44.4 168.2 L 43.1 166.2 L 41.5 164.5 L 40.0 162.9 L 37.6 162.5 L 35.5 161.6 L 35.0 159.3 L 33.3 157.6 L 31.3 156.2 L 29.4 154.8 L 27.5 153.3 L 25.7 151.8 L 24.2 149.9 L 22.7 148.0 L 21.2 146.1 L 19.8 144.2 L 19.4 141.8 L 19.5 139.5 L 20.6 137.3 L 21.3 135.1 L 21.8 132.7 L 22.1 130.3 L 22.0 127.9 L 21.8 125.5 L 21.5 123.1 L 20.8 120.8 L 19.9 118.6 L 18.9 116.4 L 18.1 114.2 L 17.2 111.9 L 16.4 109.6 L 15.0 107.6 L 13.2 106.1 L 11.1 105.0 L 8.9 103.9 L 8.0 101.9 L 9.7 100.4 L 11.9 99.5 L 14.2 98.7 L 16.4 97.6 L 18.2 96.1 L 20.2 94.8 L 21.9 93.1 L 23.6 91.5 L 25.5 89.9 L 27.3 88.4 L 28.7 86.5 L 29.8 84.3 L 30.7 82.1 L 30.8 79.7 L 31.3 77.4 L 33.2 76.0 L 33.1 73.8 L 33.4 71.8 L 35.3 70.2 L 37.3 68.8 L 39.0 67.2 L 40.6 65.5 L 42.4 63.9 L 44.2 62.2 L 45.7 60.3 L 47.0 58.3 L 46.9 55.9 L 46.4 53.6 L 45.2 51.7 L 42.8 51.5 L 40.7 50.2 L 38.9 48.7 L 39.3 46.7 L 41.5 45.6 L 43.6 44.4 L 45.3 42.7 L 45.8 40.4 L 47.1 38.4 L 48.9 36.8 L 51.2 36.6 L 53.4 37.6 L 55.3 39.0 L 57.3 40.5 L 58.4 42.5 L 60.2 41.3 L 62.5 40.7 L 64.8 40.6 L 67.3 40.5 L 69.6 40.8 L 72.0 41.5 L 73.9 40.5 L 74.8 38.3 L 74.9 35.9 L 76.9 34.7 L 79.2 33.9 L 81.5 33.2 L 83.8 32.7 L 86.2 32.2 L 88.6 31.8 L 90.8 31.1 L 92.8 29.7 L 94.8 28.3 L 97.0 27.6 L 98.3 29.5 L 98.4 31.8 L 98.1 34.2 L 98.1 36.6 L 98.2 39.0 L 98.7 41.4 L 99.7 43.5 L 101.3 45.3 L 103.3 46.8 L 105.4 47.8 L 107.7 48.8 L 109.9 49.6 L 112.3 49.6 L 114.7 49.6 L 117.1 49.9 L 119.5 50.2 L 121.8 50.6 L 124.2 51.1 L 126.4 51.9 L 128.6 52.8 L 130.5 54.3 L 132.4 55.8 L 134.5 56.9 L 136.8 57.7 L 139.1 57.4 L 141.3 56.3 L 143.3 55.1 L 145.3 53.7 L 147.1 52.1 L 149.4 51.3 L 151.7 51.0 L 154.1 50.7 L 156.5 50.2 L 157.7 51.9 L 156.3 53.7 L 154.4 55.1 L 152.5 56.6 L 150.5 58.0 L 149.8 59.8 L 151.6 59.0 L 153.1 57.3 L 155.3 56.2 L 157.6 55.5 L 159.9 54.9 L 162.3 54.6 L 164.3 53.4 L 166.2 51.9 L 167.5 49.9 L 167.5 47.6 L 168.3 45.4 L 169.7 43.5 L 171.9 43.2 L 174.1 44.3 L 176.4 44.9 L 178.7 45.7 L 180.3 47.4 L 182.0 49.1 L 184.3 49.6 L 186.1 51.0 L 187.7 53.0 L 188.4 55.1 L 187.5 57.3 L 186.6 59.6 L 186.9 61.8 L 188.8 63.2 L 191.1 63.8 L 191.8 66.0 L 192.0 68.4 L 191.4 70.6 L 189.1 71.0 L 186.7 70.8 L 184.3 70.5 L 182.8 72.1 L 181.6 74.1 L 180.1 76.0 L 179.1 78.2 L 178.9 80.5 L 179.0 82.9 L 178.9 85.3 L 178.6 87.6 L 176.8 89.3 L 174.4 89.9 L 172.4 91.0 L 170.7 92.7 L 169.1 94.5 L 168.1 96.7 L 166.8 98.7 L 165.0 100.3 L 162.9 101.4 L 160.9 102.7 L 158.5 103.2 L 156.2 103.8 L 153.9 104.6 L 151.6 105.3 L 149.2 105.3 L 147.2 104.1 L 145.3 102.6 L 143.1 103.0 L 141.0 104.3 L 139.1 105.7 L 139.6 107.8 L 141.4 109.4 L 143.5 110.4 L 145.9 111.3 L 147.9 112.3 L 149.1 114.4 L 149.6 116.8 L 149.2 119.1 L 147.6 120.8 L 145.4 122.0 L 143.3 123.1 L 141.2 124.2 L 139.1 125.4 L 137.0 126.6 L 134.9 127.8 L 132.9 128.9 L 130.8 130.1 L 128.7 131.3 L 126.4 132.6 L 124.2 133.8 L 122.3 134.9 L 120.2 136.1 L 118.2 137.3 L 116.1 138.5 L 114.0 139.7 L 111.9 141.0 L 109.9 142.2 L 107.8 143.4 L 105.7 144.6 L 103.6 145.9 L 101.6 147.1 L 99.5 148.3 L 97.4 149.5 L 95.3 150.8 L 93.3 152.0 L 91.3 153.3 L 89.5 154.9 L 87.9 156.7 L 86.4 158.6 L 84.8 160.4 L 83.3 162.2 L 82.1 164.3 L 80.6 166.2 L 78.8 167.8 L 77.6 169.8 Z
+
+
+================================================================================
+FILE D1/12: docs/STATE.md
+================================================================================
+
+# Mod State — Scintilla GT3 Nordschleife Racing
+
+_Last updated: 2026-11-12 (HUD mockup v3, awaiting approval)_
+
+## What this mod is
+GT3 Scintilla race mod on the Nordschleife (`gheo_nordschleife_2026`): mission `aiRace/001-Scintilla`
+spawns ONE AI racer driven by the native AI engine + custom governor. RaceControl UI app shows live
+pilot state. Time-attack today, not a grid race.
+
+## Active code map
+- `gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/script.lua` — mission + sector tunings (1039 pathnodes)
+- `lua/vehicle/gt3/nativeAi.lua` — native AI entry (loads `nativeSurface650`, line 29)
+- `lua/common/gt3/` — governor modules: coastPlanner, gripPlanner, surface650, surfaceModel (test fixture only), linePlanner, roadGuard, steering, obstacleAwareness, paceEnvelope, raceHealth
+- `lua/ge/extensions/gt3RaceControl.lua` — GE-side state publisher for the UI app
+- `ui/modules/apps/GT3RaceControl/` — angular app
+- `flowEditor/RaceScenario/race.flow.json` — flowgraph
+- `reports/surface_model/sources/` — track geometry evidence (collision npz, barriers, ribbon) used to rebuild the offline surface model. **Do not delete.**
+
+## Verified status (from reviews, pre-cleanup)
+- Guard v3.1 fixes (gravity-free thrAccel, 1.5s persistence horizon, drag cap 3.5) — verified live.
+- v3.2 pace levers deployed 2026-11-11, NOT yet live-verified: late braking (engage 0.55×capability),
+  ceiling double-discount removed, braking reserve 0.75→0.85.
+- Last measured: 431.8s @ node 972 (v3.1 run), projected ~455s full lap vs 410.25s idealized envelope.
+- Known spin family (experimental force budget): Nordkehre node 6 (~85 km/h), Hocheichen node 69 (~112 km/h).
+
+## Verification checklist for the next live run (v3.2)
+1. Brake onsets stay low (~31); sub-1.0-req brake samples collapse (was 1017/1734).
+2. Corner speeds +~5% in grip-limited sectors; Kallenhard lateral G 0.1–0.4 → 1.0+.
+3. No feather-brake trim drag.
+4. Lap trending ~415–430s.
+5. Watch spins: Nordkehre (6), Hocheichen (69).
+
+## Cleanup history
+- 2026-11-11: deleted 12 root backup folders, `scratch/`, `tools/__pycache__`,
+  `reports/fulltelemetry` (353MB raw runs), `surface_model_backup`, `surface_model/before_*` snapshots,
+  all video/run review frames (kept REVIEW.md + small json), `docs/agent-work` baseline code copies
+  (kept all RESULTS/PLAN/CHECKPOINT md). ~943MB → ~389MB.
+
+## Roadmap (agreed 2026-11-11)
+1. Live-verify v3.2 pace levers → freeze envelope as opponent-tier reference.
+2. Real grid: multi-car AI field with pace tiers, test racecraft paths (draft/pass/side-by-side/defend/blue flag), enable ALL_AI_MODE.
+3. Race structure: standing start, laps/formats, pit stops + tire/fuel wear, penalties, qualifying.
+4. Presentation: position tower + gaps, flags, sector boards, events feed, standings persistence.
+5. Player-drivable mission variant vs AI field.
+
+## Presentation — HUD mockup v3 (2026-11-12, awaiting approval)
+- Live mission/app code is still pre-implementation. The earlier Phase A/B/C
+  edits were reverted; `script.lua`, `gt3RaceControl.lua`, `app.json`,
+  `app.js`, `app.html` are back to the working v2.0 baseline.
+- Mockup: `docs/mockups/racecontrol_progrid_mockup.html`
+  - real gameplay frames as the backdrop (no gradient/fake scenery)
+  - real Nordschleife path geometry from `race.race.json` in the minimap
+  - hard chamfered broadcast panels, condensed type, orange hot accent
+  - animated intro open + position / fastest-lap / final-lap / yellow-green
+    flag wipes + finish card
+  - sliding position tower, lap roll, draft/cluster, race-control ticker
+  - auto-demo after the intro; DEMO replays the wipe reel, INTRO replays the open
+  - reviewer URLs: `?still=1`, `?introstill=1`, `?wipe=pos|fl|final|flag|finish`
+    (`&hold=1` freezes a wipe for screenshots)
+- Approval gate: do not edit live mission/UI code until the user signs off on
+  this mockup. Then implement Phase A (timing/standings), Phase B (10 Hz
+  `guihooks.trigger('GT3RaceState')` publisher), Phase C (app rendering) using
+  the approved layout.
+- Not yet done: in-game integration, flags from incidents, LED-strip flag
+  rendering, season persistence, battle cam.
+
+
+================================================================================
+FILE X1/12: docs/mockups/racecontrol_phase_abc_mockup.html
+================================================================================
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GT3 RaceControl — Phase A/B/C Mockup (fake data)</title>
+<style>
+  :root{
+    --bg:#0d131b; --panel:rgba(13,19,27,.94); --line:#30404f; --accent:#54dbc4;
+    --brake:#ff807b; --purple:#c08cff; --gold:#ffc777; --text:#e9eff5; --dim:#9eb1c3; --faint:#91a5b8;
+    --green:#54dbc4; --yellow:#ffd23f; --white:#e9eff5; --blue:#4da6ff;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:13px Arial,sans-serif}
+  .mock-note{position:fixed;top:8px;right:10px;z-index:9;background:var(--gold);color:#111;font-size:10px;letter-spacing:1px;padding:3px 8px;border-radius:3px;opacity:.9}
+  header.top{display:flex;justify-content:space-between;align-items:center;padding:10px 16px;background:var(--panel);border-bottom:1px solid var(--line)}
+  header.top h1{font-size:13px;letter-spacing:2px;margin:0;color:var(--dim)}
+  header.top .session{font-size:12px;color:var(--faint)}
+  header.top .session b{color:var(--text)}
+  header.top .clock{font:16px/1 Consolas,monospace;color:var(--accent)}
+
+  .demo-bar{display:flex;gap:6px;padding:8px 16px;background:#111924;border-bottom:1px solid var(--line);flex-wrap:wrap}
+  .demo-bar button{background:#253442;border:1px solid #405568;color:var(--text);border-radius:4px;padding:4px 9px;cursor:pointer;font-size:11px}
+  .demo-bar button:hover{border-color:var(--accent)}
+  .demo-bar span{color:var(--faint);font-size:10px;letter-spacing:1px;align-self:center;margin-left:4px}
+
+  .layout{display:grid;grid-template-columns:minmax(300px,1.3fr) minmax(280px,1fr) 280px;gap:12px;padding:12px 16px;height:calc(100vh - 96px)}
+  .col{display:flex;flex-direction:column;gap:12px;min-height:0;overflow:auto}
+  .panel{background:var(--panel);border-radius:6px;border-top:3px solid var(--accent);padding:10px 12px}
+  .panel h2{font-size:10px;letter-spacing:1.5px;color:var(--faint);margin:0 0 8px;font-weight:normal}
+  .panel h2 .r{float:right;color:var(--accent)}
+
+  /* ---- flag banner ---- */
+  .flags{display:flex;gap:8px;align-items:center;min-height:34px}
+  .flag{display:none;padding:6px 12px;border-radius:4px;font-size:12px;font-weight:bold;letter-spacing:1px}
+  .flag.on{display:inline-block;animation:blink .9s steps(2,end) infinite}
+  .flag.solid{animation:none}
+  .f-yellow{background:var(--yellow);color:#111}
+  .f-local{background:var(--yellow);color:#111}
+  .f-blue{background:var(--blue);color:#04121f}
+  .f-white{background:var(--white);color:#111}
+  .f-cheq{background:repeating-conic-gradient(#111 0% 25%, #fff 0% 50%) 0/10px 10px;color:transparent;text-shadow:0 0 6px #fff,0 0 2px #fff}
+  .f-green{background:var(--green);color:#04121f}
+  @keyframes blink{50%{opacity:.25}}
+
+  /* ---- tower ---- */
+  table.tower{width:100%;border-collapse:collapse;font-size:12px}
+  table.tower th{font-size:9px;letter-spacing:1px;color:var(--faint);text-align:left;padding:2px 4px;border-bottom:1px solid var(--line);font-weight:normal}
+  table.tower td{padding:4px 4px;border-bottom:1px solid #1b2733;white-space:nowrap}
+  table.tower tr.followed td{background:rgba(84,219,196,.08)}
+  table.tower tr:hover td{background:rgba(77,166,255,.06)}
+  .pos{font:12px Consolas,monospace;color:var(--dim);width:24px}
+  .chip{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+  .name{color:var(--text)}
+  .iv{font:12px Consolas,monospace;color:var(--dim)}
+  .iv.lead{color:var(--accent)}
+  .iv.lap{color:var(--faint);font-size:10px}
+  .bl{font:11px Consolas,monospace;color:var(--faint)}
+  .bl.fl{color:#fff;background:linear-gradient(90deg,rgba(192,140,255,.55),rgba(192,140,255,0));border-radius:3px;padding:0 4px;animation:flpulse 1.1s ease-out 3}
+  @keyframes flpulse{0%{background:rgba(192,140,255,.9)}100%{background:rgba(192,140,255,0)}}
+  .st{font-size:10px;letter-spacing:.5px}
+  .st.racing{color:var(--dim)}
+  .st.pit{color:var(--gold)}
+  .st.dmg{color:var(--brake)}
+  .st.ret{color:#6b7684;text-decoration:line-through}
+
+  /* ---- timing board ---- */
+  .carline{display:flex;align-items:baseline;gap:8px;margin-bottom:6px}
+  .carline .chip{width:14px;height:14px}
+  .carline .n{font-size:15px;font-weight:bold}
+  .carline .t{color:var(--faint);font-size:11px}
+  .lapclock{font:34px/1.1 Consolas,monospace;color:var(--text);margin:2px 0 8px}
+  .lapclock .ms{color:var(--faint);font-size:22px}
+  .big{display:flex;gap:14px;margin-bottom:10px}
+  .big .cell{flex:1}
+  .big small{font-size:9px;letter-spacing:1px;color:var(--faint);display:block}
+  .big .v{font:17px Consolas,monospace}
+  .big .v.pb{color:var(--accent)}
+  .big .v.fl{color:var(--purple)}
+  .delta{font:13px Consolas,monospace;color:var(--brake)}
+  .sectors{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:8px}
+  .sec{background:#182330;border:1px solid #22303d;border-radius:3px;padding:4px 5px;text-align:center}
+  .sec small{display:block;font-size:8px;color:var(--faint);letter-spacing:.5px}
+  .sec b{font:11px Consolas,monospace;font-weight:normal;color:var(--dim)}
+  .sec.done b{color:var(--text)}
+  .sec.sgreen b{color:var(--green)}
+  .sec.spurple{border-color:var(--purple);animation:flpulse 1.1s ease-out 3}
+  .sec.spurple b{color:var(--purple)}
+  .sec.syellow b{color:var(--yellow)}
+  .zone-now{margin-top:10px;font-size:17px;font-weight:bold}
+  .tactic-now{color:var(--dim);font-size:11px}
+  .bars{margin-top:8px}
+  .bars .row{display:flex;justify-content:space-between;font-size:10px;color:var(--faint);margin-top:6px}
+  .bar{height:6px;background:#293642;border-radius:3px;overflow:hidden;margin-top:3px}
+  .bar .fill{height:100%;background:var(--accent)}
+  .bar .fill.brake{background:var(--brake)}
+  .bar .fill.steer{background:var(--blue)}
+
+  /* ---- events ---- */
+  .events{display:flex;flex-direction:column;gap:6px}
+  .ev{font-size:11px;line-height:1.45;color:var(--dim);border-left:3px solid var(--line);padding:2px 8px;animation:evin .3s ease-out}
+  .ev .t{font:10px Consolas,monospace;color:var(--faint);margin-right:6px}
+  .ev.fl{border-color:var(--purple);color:var(--text)}
+  .ev.inc{border-color:var(--brake);color:var(--text)}
+  .ev.flag{border-color:var(--yellow);color:var(--text)}
+  .ev.green{border-color:var(--green)}
+  @keyframes evin{from{opacity:0;transform:translateY(-4px)}to{opacity:1}}
+
+  /* ---- season ---- */
+  table.season{width:100%;border-collapse:collapse;font-size:11px}
+  table.season td,table.season th{padding:3px 6px;text-align:left;border-bottom:1px solid #1b2733}
+  table.season th{font-size:9px;color:var(--faint);letter-spacing:1px;font-weight:normal}
+  table.season .pts{font:12px Consolas,monospace;color:var(--accent);text-align:right}
+
+  .tabs{display:flex;gap:6px;margin-bottom:8px}
+  .tabs button{background:#253442;border:1px solid #405568;color:var(--dim);border-radius:4px;padding:3px 10px;font-size:10px;letter-spacing:1px;cursor:pointer}
+  .tabs button.on{border-color:var(--accent);color:var(--accent)}
+  .tabpane{display:none}.tabpane.on{display:block}
+
+  /* ---- payload inspector ---- */
+  pre.payload{font:10px/1.5 Consolas,monospace;color:var(--dim);background:#0a0f15;border:1px solid #1b2733;border-radius:4px;padding:8px;overflow:auto;max-height:46vh;margin:0}
+  pre.payload .k{color:var(--accent)}pre.payload .s{color:var(--gold)}pre.payload .n{color:var(--blue)}pre.payload .c{color:#5d6b7a}
+</style>
+</head>
+<body>
+<div class="mock-note">UI MOCKUP — FAKE DATA</div>
+
+<header class="top">
+  <h1>GT3 / RACE DIRECTOR</h1>
+  <div class="session">gheo_nordschleife_2026 · 001-Scintilla · <b>LAP 2/4</b> · GRID 10</div>
+  <div class="clock" id="sessClock">07:42.6</div>
+</header>
+
+<div class="demo-bar">
+  <span>TRIGGER:</span>
+  <button onclick="trigFL()">Fastest lap (purple flash)</button>
+  <button onclick="trigYellow()">Yellow flag</button>
+  <button onclick="trigLocal()">Local yellow (LED strip)</button>
+  <button onclick="trigBlue()">Blue flag</button>
+  <button onclick="trigContact()">Contact event</button>
+  <button onclick="trigCheq()">Chequered</button>
+  <button onclick="clearFlags()">Clear flags</button>
+</div>
+
+<div class="layout">
+  <!-- ===== LEFT: TOWER ===== -->
+  <div class="col">
+    <div class="panel">
+      <h2>FLAGS <span class="r" id="flagStateText">GREEN</span></h2>
+      <div class="flags">
+        <div class="flag f-green solid on" id="fg">GREEN</div>
+        <div class="flag f-yellow" id="fy">YELLOW · SECTOR 22 KALLENHARD</div>
+        <div class="flag f-local" id="fyl">LOCAL YELLOW · YOUR SECTOR</div>
+        <div class="flag f-blue" id="fb">BLUE FLAG · LET LEADER THROUGH</div>
+        <div class="flag f-white" id="fw">WHITE · SLOW CAR AHEAD</div>
+        <div class="flag f-cheq" id="fc">FINISH</div>
+      </div>
+    </div>
+    <div class="panel" style="flex:1">
+      <h2>POSITION TOWER <span class="r">GAP = TIME, INTERVALS LIVE</span></h2>
+      <table class="tower">
+        <thead><tr><th>POS</th><th>CAR</th><th>GAP / INT</th><th>BEST LAP</th><th>ST</th></tr></thead>
+        <tbody id="towerBody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- ===== MID: FOLLOWED CAR ===== -->
+  <div class="col">
+    <div class="panel">
+      <h2>TIMING — FOLLOWED CAR <span class="r">#07 · VRS AUD</span></h2>
+      <div class="carline"><span class="chip" style="background:#e63946"></span><span class="n">VRS RACING</span><span class="t">P3 · 11.8s to leader</span></div>
+      <div class="lapclock" id="lapClock">1:23.<span class="ms" id="lapMs">46</span></div>
+      <div class="big">
+        <div class="cell"><small>LAST LAP</small><div class="v" id="lastLap">7:06.312</div></div>
+        <div class="cell"><small>PERSONAL BEST</small><div class="v pb" id="pbLap">7:04.995</div></div>
+        <div class="cell"><small>SESSION FL</small><div class="v fl" id="flLap">7:04.213</div></div>
+      </div>
+      <div class="row" style="display:flex;justify-content:space-between">
+        <small style="color:var(--faint);font-size:9px;letter-spacing:1px">DELTA TO LEADER</small>
+        <div class="delta" id="deltaLead">−0.83 s</div>
+      </div>
+      <div class="sectors" id="sectors"></div>
+      <div class="zone-now">TRAIL BRAKING</div>
+      <div class="tactic-now">FOLLOWING · traffic fresh · telemetry age 0.1 s</div>
+      <div class="bars">
+        <div class="row"><span>THROTTLE COMMAND</span><span>78%</span></div>
+        <div class="bar"><div class="fill" style="width:78%"></div></div>
+        <div class="row"><span>BRAKE COMMAND</span><span>34%</span></div>
+        <div class="bar"><div class="fill brake" style="width:34%"></div></div>
+        <div class="row"><span>STEERING COMMAND</span><span>+61%</span></div>
+        <div class="bar"><div class="fill steer" style="width:80%"></div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ===== RIGHT: EVENTS + SEASON + PAYLOAD ===== -->
+  <div class="col">
+    <div class="panel">
+      <h2>RACE EVENTS <span class="r">LIVE</span></h2>
+      <div class="events" id="events"></div>
+    </div>
+    <div class="panel">
+      <div class="tabs">
+        <button class="on" onclick="tab(this,'seasonTab')">SEASON</button>
+        <button onclick="tab(this,'dataTab')">PHASE B PAYLOAD</button>
+      </div>
+      <div class="tabpane on" id="seasonTab">
+        <table class="season">
+          <thead><tr><th>#</th><th>TEAM</th><th>RD1</th><th>PTS</th></tr></thead>
+          <tbody id="seasonBody"></tbody>
+        </table>
+      </div>
+      <div class="tabpane" id="dataTab">
+        <pre class="payload" id="payload"></pre>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ===== fake standings (Phase A output shape) =====
+const TEAMS=[
+ {pos:1,chip:'#2f7de1',name:'HALTEN MOTORSPORT',gap:'LEADER',int:null, best:'7:04.213',flNow:false,st:'racing',laps:2},
+ {pos:2,chip:'#f2a900',name:'SPEER ATHLETIC',gap:'+0.83',int:'+0.83',best:'7:04.651',flNow:false,st:'racing',laps:2},
+ {pos:3,chip:'#e63946',name:'VRS RACING',gap:'+11.8',int:'+10.9',best:'7:04.995',flNow:false,st:'racing',laps:2,followed:true},
+ {pos:4,chip:'#00b389',name:'NORDWIND GT',gap:'+14.2',int:'+2.4',best:'7:05.402',flNow:false,st:'racing',laps:2},
+ {pos:5,chip:'#c08cff',name:'AMBERLINE',gap:'+21.7',int:'+7.5',best:'7:06.011',flNow:false,st:'racing',laps:2},
+ {pos:6,chip:'#ff8c42',name:'KESSLER TUNING',gap:'+26.4',int:'+4.7',best:'7:06.877',flNow:false,st:'racing',laps:2},
+ {pos:7,chip:'#9aa7b0',name:'GRID 7 WORKS',gap:'+33.1',int:'+6.7',best:'7:07.530',flNow:false,st:'racing',laps:1},
+ {pos:8,chip:'#4da6ff',name:'ESCHBACH PRO-AM',gap:'+41.9',int:'+8.8',best:'7:09.144',flNow:false,st:'pit',laps:1},
+ {pos:9,chip:'#54dbc4',name:'HOHE AHT RACING',gap:'+58.3',int:'+16.4',best:'7:11.908',flNow:false,st:'dmg',laps:1},
+ {pos:10,chip:'#6b7684',name:'SCHWALBE SQUADRA',gap:'RETIRED',int:null,best:'7:14.260',flNow:false,st:'ret',laps:1},
+];
+const SECTORS=[['S1 T13+NORDKEHRE','46.9'],['S2 HATZENBACH','38.2'],['S3 FUCHSRÖHRE','41.6'],['S4 KOTTENBORN','33.0'],['S5 SCHWEDENKREUZ','35.8'],['S6 AREMBERG','28.4'],['S7 ADENAUER FORST','24.1'],['S8 METZGESFELD','30.9'],['S9 KALLENHARD','44.7'],['S10 WEHRSEIFEN','27.3'],['S11 BREIDSCHEID','31.5'],['S12 KESSELCHEN','52.8'],['S13 MUTKURVE','36.2'],['S14 CARACCIOLA','40.7'],['S15 HOHE ACHT','38.9'],['S16 WIPPERMANN','35.4'],['S17 BRÜNNCHEN','29.8'],['S18 EISKURVE','26.6'],['S19 PFLANZGARTEN','48.3'],['S20 SCHWALBENSCHW','37.9'],['S21 GALGENKOPF','30.2'],['S22 FINISH','12.1']];
+const SECCOLORS=['','sgreen','','','spurple','','','','syellow','','','','','','','','','','','','',''];
+
+function tower(){
+  document.getElementById('towerBody').innerHTML=TEAMS.map(t=>`
+   <tr class="${t.followed?'followed':''}">
+    <td class="pos">${t.pos}</td>
+    <td><span class="chip" style="background:${t.chip}"></span><span class="name">${t.name}</span></td>
+    <td><span class="iv ${t.pos==1?'lead':''}">${t.gap}</span> <span class="iv lap">L${t.laps}</span></td>
+    <td><span class="bl ${t.flNow?'fl':''}">${t.best}</span></td>
+    <td><span class="st ${t.st}">${t.st.toUpperCase()}</span></td>
+   </tr>`).join('');
+}
+function sectors(){
+  document.getElementById('sectors').innerHTML=SECTORS.map((s,i)=>
+   `<div class="sec done ${SECCOLORS[i]||''}"><small>${s[0]}</small><b>${s[1]}</b></div>`).join('');
+}
+function season(){
+  const pts=[[1,'HALTEN MOTORSPORT',25,25],[2,'SPEER ATHLETIC',18,18],[3,'VRS RACING',15,15],[4,'NORDWIND GT',12,12],[5,'AMBERLINE',10,10]];
+  document.getElementById('seasonBody').innerHTML=pts.map((p,i)=>
+   `<tr><td>${i+1}</td><td>${p[1]}</td><td>${p[2]}</td><td class="pts">${p[3]}</td></tr>`).join('');
+}
+
+// ===== events feed =====
+let evN=0;
+function ev(cls,msg,sec){
+  const d=document.createElement('div');d.className='ev '+(cls||'');
+  const s=sec||('0'+(7+Math.floor(evN++/3)%40)).slice(-2)+':'+String(Math.floor(Math.random()*60)).padStart(2,'0');
+  d.innerHTML=`<span class="t">${s}</span>${msg}`;
+  const box=document.getElementById('events');box.prepend(d);
+  while(box.children.length>14)box.lastChild.remove();
+}
+const EV=[
+ ()=>ev('green','GREEN FLAG — GT3 racers unleashed'),
+ ()=>ev('fl','<b>PURPLE SECTOR</b> — S5 Schwedenkreuz by #02 Speer'),
+ ()=>ev('fl','<b>FASTEST LAP</b> — #02 Speer Athletic <b>7:04.213</b>'),
+ ()=>ev('inc','Contact at <b>Kallenhard Triple Right</b> — #09 Hohe Aht, damage 12%'),
+ ()=>ev('inc','#10 Schwalbe Squadra <b>RETIRED</b> — suspension, Ex-Mühle'),
+ ()=>ev('flag','YELLOW — sector 22 Kallenhard (#09 recovery)'),
+ ()=>ev('','#07 VRS pitting — fuel +4.5s, tires'),
+ ()=>ev('','#01 Halten sets session-best S12 Kesselchen'),
+];
+
+// ===== flag / flash triggers =====
+function flagsOnly(...on){['fg','fy','fyl','fb','fw','fc'].forEach(id=>{
+  const e=document.getElementById(id);e.classList.remove('on','solid');e.style.display='none';});
+  on.forEach(id=>{const e=document.getElementById(id);e.style.display='inline-block';e.classList.add('on');});
+  const t=document.getElementById('flagStateText');
+  t.textContent=on.includes('fc')?'CHEQUERED':on.length?'FLAG ACTIVE':'GREEN';
+  t.style.color=on.includes('fy')||on.includes('fyl')?'#ffd23f':on.includes('fb')?'#4da6ff':on.includes('fc')?'#fff':'#54dbc4';
+}
+function trigYellow(){flagsOnly('fy');ev('flag','YELLOW — full course, Pflanzgarten 1');}
+function trigLocal(){flagsOnly('fyl');ev('flag','LOCAL YELLOW — your sector: Kallenhard');}
+function trigBlue(){flagsOnly('fb');ev('flag','BLUE — leader #01 approaching #07');}
+function trigCheq(){flagsOnly('fc');ev('flag','CHEQUERED — #01 Halten wins the GT3 Nordschleife');}
+function clearFlags(){flagsOnly('fg');}
+function trigFL(){
+  TEAMS[1].flNow=true;tower();
+  document.getElementById('flLap').textContent='7:03.947';
+  ev('fl','<b>FASTEST LAP</b> — #02 Speer Athletic <b>7:03.947</b>');
+  setTimeout(()=>{TEAMS[1].flNow=false;tower();},3500);
+}
+function trigContact(){
+  ev('inc','Contact at <b>Adenauer Forst</b> — #06 Kessler spins, rejoining');
+  trigYellow();
+}
+
+// ===== running clocks (fake) =====
+let sess=462.6, lap=83.46;
+setInterval(()=>{
+  sess+=0.1;lap+=0.1;
+  const mm=Math.floor(sess/60),ss=(sess%60).toFixed(1).padStart(4,'0');
+  document.getElementById('sessClock').textContent=mm+':'+ss;
+  const lm=Math.floor(lap/60),ls=(lap%60);
+  document.getElementById('lapClock').innerHTML=lm+':'+ls.toFixed(2).padStart(5,'0').slice(0,2)+'<span class="ms">'+ls.toFixed(2).padStart(5,'0').slice(2,4)+'</span>';
+  document.getElementById('payload').textContent=payloadSample(lm,ls);
+},100);
+
+// Phase B payload shape (what gt3RaceControl.publish() sends at 10 Hz)
+function payloadSample(lm,ls){
+  return JSON.stringify({session:{mission:'001-Scintilla',sessionTime:+(sess.toFixed(1)),lap:2,laps:4,green:true},
+   flags:{session:'yellow',local:true},
+   standings:TEAMS.slice(0,3).map(t=>({id:1042+t.pos,pos:t.pos,name:t.name,progress:+(t.laps*1039+t.pos*97).toFixed(1),gap:t.gap,bestLap:t.best,state:t.st})),
+   vehicles:[{id:1045,plan:{zone:'threshold_brake',racecraft:'follow',entrySpeed:31.4,lateralG:2.1,frictionUtilization:96},actuator:{throttle:0,brake:.34,steering:.61},node:531}],
+   events:[{t:438.1,type:'fastest_lap',vehId:1043,sector:12,text:'FASTEST LAP 7:04.213'}],
+   season:{leader:'HALTEN MOTORSPORT',pts:25}},null,1);
+}
+
+function tab(btn,id){document.querySelectorAll('.tabs button').forEach(b=>b.classList.remove('on'));btn.classList.add('on');
+  document.querySelectorAll('.tabpane').forEach(p=>p.classList.remove('on'));document.getElementById(id).classList.add('on');}
+
+tower();sectors();season();
+EV.forEach((f,i)=>setTimeout(f,300*i));
+</script>
+</body>
+</html>
+
+
+================================================================================
+FILE X2/12: docs/mockups/racecontrol_tv_mockup.html
+================================================================================
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GT3 RaceControl — TV-broadcast mockup (small panel)</title>
+<style>
+  :root{
+    --accent:#54dbc4; --brake:#ff807b; --purple:#c08cff; --gold:#ffc777; --yellow:#ffd23f;
+    --text:#f2f6f9; --dim:#aebdc9; --faint:#7d8d9a; --line:rgba(255,255,255,.08);
+  }
+  *{box-sizing:border-box;margin:0}
+  body{background:#0a0d11;font:12px "Segoe UI",Arial,sans-serif;color:var(--text);display:flex;flex-direction:column;align-items:center;padding:14px;gap:12px}
+  .demo{display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:center}
+  .demo button{background:#1c2732;border:1px solid #33424f;color:#dfe8ee;border-radius:4px;padding:4px 9px;cursor:pointer;font-size:11px}
+  .demo button:hover{border-color:var(--accent)}
+  .demo .lbl{font-size:9px;letter-spacing:1.5px;color:#66757f}
+
+  /* ============ THE PANEL (this part ships to BeamNG) ============ */
+  .panel{width:var(--w,460px);background:rgba(9,13,18,.88);border:1px solid rgba(255,255,255,.10);border-radius:8px;overflow:hidden;
+         box-shadow:0 8px 28px rgba(0,0,0,.5);backdrop-filter:blur(3px)}
+  .panel *{font-family:"Segoe UI",Arial,sans-serif}
+  .mono{font-family:Consolas,"Courier New",monospace!important}
+
+  /* --- top timing bug --- */
+  .bug{display:flex;align-items:center;height:34px;padding:0 10px;background:linear-gradient(90deg,rgba(84,219,196,.16),transparent 55%);border-bottom:1px solid var(--line)}
+  .bug .flag{min-width:74px;text-align:center;font-size:10px;font-weight:bold;letter-spacing:1px;padding:4px 8px;border-radius:3px;margin-right:10px}
+  .flag.green{background:rgba(84,219,196,.2);color:var(--accent);outline:1px solid rgba(84,219,196,.5)}
+  .flag.yellow{background:var(--yellow);color:#111;animation:blink 1s steps(2,end) infinite}
+  .flag.blue{background:#4da6ff;color:#04121f}
+  .flag.white{background:#e9eff5;color:#111}
+  .flag.cheq{background:repeating-conic-gradient(#111 0% 25%,#fff 0% 50%) 0/8px 8px;color:transparent;box-shadow:inset 0 0 0 1px #fff}
+  @keyframes blink{50%{opacity:.3}}
+  .bug .lap{font-size:12px;font-weight:bold;letter-spacing:.5px}
+  .bug .lap small{color:var(--faint);font-weight:normal}
+  .bug .clock{margin-left:auto;font-size:14px;color:var(--text)}
+  .bug .clock small{color:var(--faint);font-size:10px;margin-right:6px;letter-spacing:1px}
+
+  /* --- ticker --- */
+  .ticker{display:flex;align-items:center;gap:8px;height:24px;padding:0 10px;border-bottom:1px solid var(--line);font-size:11px;color:var(--dim);white-space:nowrap;overflow:hidden}
+  .ticker .dot{width:6px;height:6px;border-radius:50%;background:var(--accent);box-shadow:0 0 6px var(--accent);flex:none}
+  .ticker b{color:var(--text)}
+  .ticker .fl{color:var(--purple)}
+  .ticker .inc{color:var(--brake)}
+  .ticker .y{color:var(--yellow)}
+
+  /* --- tower --- */
+  .tower{padding:4px 0}
+  .trow{display:flex;align-items:center;height:27px;padding:0 10px 0 0;border-left:3px solid var(--tc,#555);transition:background .3s}
+  .trow:nth-child(odd){background:rgba(255,255,255,.025)}
+  .trow.followed{background:rgba(84,219,196,.10)!important;outline:1px solid rgba(84,219,196,.35);outline-offset:-1px}
+  .trow.fl-row{animation:flflash 1.2s ease-out 2}
+  @keyframes flflash{0%{background:rgba(192,140,255,.45)}100%{background:rgba(192,140,255,0)}}
+  .trow .pos{width:30px;text-align:center;font-size:12px;font-weight:bold;color:var(--dim)}
+  .trow.p1 .pos{color:var(--gold)}
+  .trow .who{flex:1;min-width:0}
+  .trow .abbr{font-size:12px;font-weight:bold;letter-spacing:.5px}
+  .trow .team{font-size:9px;color:var(--faint);letter-spacing:.5px;margin-left:6px}
+  .trow .gap{width:70px;text-align:right;font-size:12px;color:var(--dim)}
+  .trow.p1 .gap{color:var(--accent);font-weight:bold}
+  .trow .l{width:52px;text-align:right;font-size:10px;color:var(--faint)}
+  .trow .st{width:34px;text-align:center;font-size:8px;letter-spacing:1px;color:var(--faint)}
+  .trow .st.pit{color:var(--gold)}
+  .trow .st.dmg{color:var(--brake)}
+  .trow .st.ret{color:#5a646d;text-decoration:line-through}
+
+  /* --- sector strip --- */
+  .secline{display:flex;gap:2px;padding:6px 10px 4px;border-top:1px solid var(--line)}
+  .secline .s{flex:1;height:10px;border-radius:2px;background:#1d2933}
+  .s.ok{background:#2e5f57}
+  .s.pg{background:rgba(84,219,196,.75)}
+  .s.pp{background:var(--purple);animation:blink 1.2s ease-out 2}
+  .s.py{background:var(--yellow)}
+  .s.cur{outline:1px solid var(--accent);outline-offset:1px;animation:blink 1s steps(2,end) infinite}
+
+  /* --- followed car strip --- */
+  .me{display:flex;align-items:stretch;border-top:1px solid var(--line)}
+  .me .d{flex:1.1;padding:8px 10px;border-right:1px solid var(--line)}
+  .me .d small{display:block;font-size:9px;letter-spacing:1.5px;color:var(--faint);margin-bottom:2px}
+  .me .d .v{font-size:26px;line-height:1;color:var(--brake)}
+  .me .d .v.gain{color:var(--accent)}
+  .me .lap{flex:1;padding:8px 10px;border-right:1px solid var(--line)}
+  .me .lap .v{font-size:22px;line-height:1.1}
+  .me .lap .v small{font-size:13px;color:var(--faint)}
+  .me .pb{flex:1;padding:8px 10px}
+  .me .pb .v{font-size:14px;line-height:1.35}
+  .me .pb .v.fl{color:var(--purple)}
+  .me .pb small{font-size:9px;letter-spacing:1.5px;color:var(--faint)}
+
+  /* --- pedals --- */
+  .pedals{display:flex;gap:10px;padding:6px 10px 8px;border-top:1px solid var(--line)}
+  .pedals .p{flex:1}
+  .pedals .p small{font-size:8px;letter-spacing:1px;color:var(--faint)}
+  .pedals .bar{height:4px;background:#1d2933;border-radius:2px;margin-top:2px}
+  .pedals .bar i{display:block;height:100%;border-radius:2px}
+  .pedals .thr i{background:var(--accent)}
+  .pedals .brk i{background:var(--brake)}
+  .pedals .str i{background:#4da6ff}
+  .pedals .gear{flex:none;display:flex;flex-direction:column;align-items:center;width:44px}
+  .pedals .gear b{font-size:22px;line-height:1;color:var(--text)}
+  .pedals .gear small{font-size:8px;letter-spacing:1px;color:var(--faint)}
+  .mock-note{font-size:9px;letter-spacing:2px;color:#66757f}
+</style>
+</head>
+<body>
+
+<div class="demo">
+  <span class="lbl">DEMO CONTROLS (NOT IN-GAME)</span>
+  <button onclick="setFlag('yellow')">Yellow</button>
+  <button onclick="setFlag('blue')">Blue</button>
+  <button onclick="setFlag('cheq')">Chequered</button>
+  <button onclick="setFlag('green')">Green</button>
+  <button onclick="flashFL()">Fastest lap</button>
+  <button onclick="event_()">Contact event</button>
+  <span class="lbl" style="margin-left:10px">PANEL WIDTH</span>
+  <button onclick="w(460)">460</button>
+  <button onclick="w(380)">380</button>
+  <button onclick="w(300)">300</button>
+</div>
+
+<div class="panel" id="panel">
+  <div class="bug">
+    <div class="flag green" id="flag">GREEN</div>
+    <div class="lap">LAP 2<small>/4</small></div>
+    <div class="clock mono"><small>RACE</small><span id="sessClock">07:42.6</span></div>
+  </div>
+
+  <div class="ticker"><div class="dot"></div><span id="ticker"></span></div>
+
+  <div class="tower" id="tower"></div>
+
+  <div class="secline" id="sectors"></div>
+
+  <div class="me">
+    <div class="d"><small>TO LEADER</small><div class="v mono" id="delta">−0.83</div></div>
+    <div class="lap"><small>CURRENT LAP</small><div class="v mono" id="lapClock">1:24.1</div></div>
+    <div class="pb"><small>LAST · BEST</small><div class="v mono">7:06.31 <span class="fl">7:04.99</span></div></div>
+  </div>
+
+  <div class="pedals">
+    <div class="p"><small>THROTTLE</small><div class="bar thr"><i id="bThr" style="width:78%"></i></div></div>
+    <div class="p"><small>BRAKE</small><div class="bar brk"><i id="bBrk" style="width:34%"></i></div></div>
+    <div class="p"><small>STEER</small><div class="bar str"><i id="bStr" style="width:80%"></i></div></div>
+    <div class="gear"><b id="gear">4</b><small>GEAR</small></div>
+  </div>
+</div>
+
+<div class="mock-note">UI MOCKUP · FAKE DATA · TV-BROADCAST STYLE FOR SMALL IN-GAME PANEL</div>
+
+<script>
+const CARS=[
+ {pos:1,tc:'#2f7de1',abbr:'HAL',team:'Halten Motorsport',gap:'LEADER',lap:2,best:'7:04.2',st:''},
+ {pos:2,tc:'#f2a900',abbr:'SPE',team:'Speer Athletic',gap:'+0.83',lap:2,best:'7:04.6',st:''},
+ {pos:3,tc:'#e63946',abbr:'VRS',team:'VRS Racing',gap:'+11.8',lap:2,best:'7:04.9',st:'',followed:true},
+ {pos:4,tc:'#00b389',abbr:'NWD',team:'Nordwind GT',gap:'+14.2',lap:2,best:'7:05.4',st:''},
+ {pos:5,tc:'#c08cff',abbr:'AMB',team:'Amberline',gap:'+21.7',lap:2,best:'7:06.0',st:''},
+ {pos:6,tc:'#ff8c42',abbr:'KES',team:'Kessler Tuning',gap:'+26.4',lap:2,best:'7:06.8',st:''},
+ {pos:7,tc:'#9aa7b0',abbr:'G7W',team:'Grid 7 Works',gap:'+33.1',lap:1,best:'7:07.5',st:''},
+ {pos:8,tc:'#4da6ff',abbr:'EPA',team:'Eschbach Pro-AM',gap:'+41.9',lap:1,best:'7:09.1',st:'PIT'},
+ {pos:9,tc:'#54dbc4',abbr:'HHT',team:'Hohe Aht Racing',gap:'+58.3',lap:1,best:'7:11.9',st:'DMG'},
+ {pos:10,tc:'#6b7684',abbr:'SCH',team:'Schwalbe Squadra',gap:'OUT',lap:1,best:'7:14.2',st:'RET'},
+];
+const SECS=['ok','ok','ok','ok','pp','','','','py','','ok','ok','','','ok','','ok','','','','ok','cur'];
+
+function tower(flIdx){
+  document.getElementById('tower').innerHTML=CARS.map((c,i)=>`
+   <div class="trow ${c.followed?'followed':''} ${c.pos==1?'p1':''} ${i===flIdx?'fl-row':''}" style="--tc:${c.tc}">
+     <div class="pos">${c.pos}</div>
+     <div class="who"><span class="abbr">${c.abbr}</span><span class="team">${c.team}</span></div>
+     <div class="gap mono">${c.gap}</div>
+     <div class="l mono">L${c.lap}</div>
+     <div class="l mono">${c.best}</div>
+     <div class="st ${c.st.toLowerCase()}">${c.st||'&nbsp;'}</div>
+   </div>`).join('');
+}
+function sectors(){document.getElementById('sectors').innerHTML=SECS.map(s=>`<div class="s ${s}"></div>`).join('')}
+tower();sectors();
+
+// ticker + events
+const TICK=[
+ ['','GREEN FLAG — GT3 racers unleashed'],
+ ['fl','FASTEST LAP <b>7:04.213</b> — <b>SPE</b> Speer Athletic'],
+ ['','PURPLE SECTOR S5 Schwedenkreuz — <b>SPE</b>'],
+ ['inc','CONTACT — <b>KES</b> spins at Adenauer Forst, rejoining'],
+ ['y','YELLOW — Kallenhard sector'],
+];
+let ti=0;
+function event_(){ ti++; const [c,m]=TICK[ti%TICK.length]; const el=document.getElementById('ticker'); el.innerHTML=m; el.className=''; }
+document.getElementById('ticker').innerHTML=TICK[1][1];
+
+// flags
+function setFlag(f){
+  const e=document.getElementById('flag');
+  e.className='flag '+f;
+  e.textContent=f==='cheq'?'FINISH':f.toUpperCase();
+}
+function flashFL(){
+  tower(1);
+  setTimeout(()=>tower(),2600);
+}
+
+// live clocks + pedals
+let sess=462.6,lap=83.46,thr=78,brk=34,gear=4;
+setInterval(()=>{
+  sess+=0.1;lap+=0.1;
+  if(lap>124){lap=72;brk=88;thr=2;}
+  document.getElementById('sessClock').textContent=Math.floor(sess/60)+':'+(sess%60).toFixed(1).padStart(4,'0');
+  document.getElementById('lapClock').textContent=Math.floor(lap/60)+':'+(lap%60).toFixed(1).padStart(4,'0');
+  // simple pedal simulation: braking zone then power
+  brk=Math.max(0,brk-7); thr=Math.min(100,thr+9);
+  if(brk>0)thr=Math.max(0,100-brk*2.4);
+  gear=Math.max(2,Math.min(6,4+Math.round((thr-40)/25)));
+  document.getElementById('bThr').style.width=thr+'%';
+  document.getElementById('bBrk').style.width=brk+'%';
+  document.getElementById('bStr').style.width=(55+Math.sin(sess*.9)*35)+'%';
+  document.getElementById('gear').textContent=gear;
+},100);
+
+function w(px){document.getElementById('panel').style.setProperty('--w',px+'px');}
+</script>
+</body>
+</html>
+
+
+================================================================================
+FILE X3/12: docs/mockups/racecontrol_gt7_mockup.html
+================================================================================
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GT3 HUD — GT7-style floating chips (mockup)</title>
+<style>
+  *{box-sizing:border-box;margin:0}
+  :root{
+    --chip:rgba(18,20,26,.82); --chip2:rgba(30,33,40,.88);
+    --red:#ff4438; --purple:#a44ee8; --text:#fff; --dim:#b9bfc7; --faint:#8b929b;
+  }
+  body{font-family:"Segoe UI",Arial,sans-serif;color:var(--text)}
+
+  /* ==== simulated gameplay backdrop (not part of the HUD) ==== */
+  .game{position:relative;width:100vw;height:100vh;overflow:hidden;
+    background:linear-gradient(180deg,#7db4d8 0%,#9cc6de 34%,#6f7d64 42%,#5d6b52 55%,#4e5a48 100%)}
+  .game::before{content:"";position:absolute;left:-15%;right:-15%;top:44%;height:56%;
+    background:linear-gradient(180deg,#3a3f3c 0%,#2e3230 100%);transform:perspective(600px) rotateX(58deg);
+    clip-path:polygon(38% 0,62% 0,100% 100%,0 100%)}
+  .game::after{content:"";position:absolute;inset:0;box-shadow:inset 0 -60px 120px rgba(0,0,0,.45)}
+
+  /* ==== DEMO BAR (not in-game) ==== */
+  .demo{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:99;display:flex;gap:6px;
+    background:rgba(0,0,0,.55);padding:6px 10px;border-radius:6px}
+  .demo button{background:#1c2732;border:1px solid #33424f;color:#dfe8ee;border-radius:4px;padding:3px 9px;cursor:pointer;font-size:11px}
+  .demo button:hover{border-color:#fff}
+  .demo span{color:#8b929b;font-size:9px;letter-spacing:1.5px;align-self:center}
+
+  /* ==== GT7-STYLE HUD ==== */
+  .hud{position:absolute;top:18px;left:18px;display:flex;flex-direction:column;gap:6px;width:236px}
+
+  .row1{display:flex;gap:6px;align-items:stretch}
+  .posbox{background:var(--chip);border-radius:8px;padding:5px 12px 6px;display:flex;align-items:baseline;gap:3px}
+  .posbox .big{font-size:34px;font-weight:800;line-height:.9}
+  .posbox .tot{font-size:15px;font-weight:700;color:var(--faint)}
+  .posbox .lab{display:block;font-size:8px;font-weight:700;letter-spacing:1px;color:var(--red);margin-top:1px}
+  .lapchip{background:var(--chip);border-radius:8px;padding:6px 12px;display:flex;flex-direction:column;justify-content:center;margin-left:auto;text-align:right}
+  .lapchip .lab{font-size:8px;font-weight:700;letter-spacing:1px;color:var(--red)}
+  .lapchip .v{font-size:16px;font-weight:800;line-height:1}
+  .lapchip.final{background:var(--red)}
+  .lapchip.final .lab{color:rgba(255,255,255,.85)}
+
+  .tower{display:flex;flex-direction:column;gap:3px}
+  .tr{display:flex;align-items:center;height:26px;border-radius:6px;background:var(--chip);padding:0 4px 0 6px}
+  .tr .n{width:20px;font-size:12px;font-weight:800;color:var(--dim);flex:none}
+  .tr .nm{flex:1;font-size:12.5px;font-weight:700;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tr .iv{font-size:10.5px;font-weight:700;background:var(--chip2);color:var(--dim);border-radius:4px;padding:2px 7px;margin:0 4px 0 8px;flex:none}
+  .tr .iv.hot{background:var(--red);color:#fff}
+  .tr .fl{width:16px;height:11px;border-radius:2px;margin-right:6px;flex:none}
+  .tr.me{background:#f4f5f6}
+  .tr.me .n{color:#e03c30}
+  .tr.me .nm{color:#101216}
+  .tr.me .iv{background:var(--red);color:#fff}
+  .tr.gap0 .iv{background:var(--red);color:#fff}
+
+  .flchip{display:flex;align-items:center;gap:0;border-radius:6px;overflow:hidden;width:max-content}
+  .flchip .fl{background:var(--purple);font-size:11px;font-weight:800;padding:5px 8px;letter-spacing:.5px}
+  .flchip .who{background:var(--chip);font-size:10.5px;font-weight:600;color:var(--dim);padding:5px 9px;white-space:nowrap}
+  .flchip .t{background:var(--chip2);font-size:12.5px;font-weight:800;padding:5px 10px;transition:background .3s}
+  .flchip.hot .t{background:var(--purple);color:#fff;animation:flp 1s ease-out 2}
+  @keyframes flp{0%{background:#c77bf5}100%{background:var(--purple)}}
+
+  .flagrow{display:flex;gap:6px}
+  .fchip{font-size:10px;font-weight:800;letter-spacing:1px;padding:4px 10px;border-radius:6px;display:none}
+  .fchip.on{display:block;animation:blink 1s steps(2,end) infinite}
+  .fchip.y{background:#ffd23f;color:#111}
+  .fchip.b{background:#3f9dff;color:#03101d}
+  .fchip.w{background:#e9eff5;color:#111}
+  .fchip.f{background:repeating-conic-gradient(#111 0% 25%,#fff 0% 50%) 0/8px 8px;color:transparent;box-shadow:inset 0 0 0 1px #fff}
+  @keyframes blink{50%{opacity:.35}}
+
+  .mock-note{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);font-size:9px;letter-spacing:2px;color:rgba(255,255,255,.55)}
+</style>
+</head>
+<body>
+<div class="demo">
+  <span>DEMO (NOT IN-GAME)</span>
+  <button onclick="finalLap()">Final lap</button>
+  <button onclick="setFlag('y')">Yellow</button>
+  <button onclick="setFlag('b')">Blue</button>
+  <button onclick="setFlag('f')">Chequered</button>
+  <button onclick="clearFlags()">Clear</button>
+  <button onclick="hotFL()">Fastest lap</button>
+</div>
+
+<div class="game">
+  <div class="hud">
+    <div class="row1">
+      <div class="posbox"><span class="big">3</span><span class="tot">/10</span><span class="lab">POSITION</span></div>
+      <div class="lapchip" id="lapchip"><span class="lab">LAP</span><span class="v" id="lapv">2/4</span></div>
+    </div>
+
+    <div class="flagrow">
+      <div class="fchip y" id="fy">YELLOW</div>
+      <div class="fchip b" id="fb">BLUE</div>
+      <div class="fchip f" id="fc">FINISH</div>
+    </div>
+
+    <div class="tower" id="tower"></div>
+
+    <div class="flchip" id="flchip">
+      <div class="fl">FL</div><div class="who" id="flwho">fastestlap</div><div class="t mono" id="flt" style="font-family:Consolas,monospace">7:04.213</div>
+    </div>
+  </div>
+</div>
+<div class="mock-note">UI MOCKUP · FAKE DATA · GT7-STYLE FLOATING CHIPS · TRANSPARENT BG</div>
+
+<script>
+const CARS=[
+ {n:1,nm:'jogRieux',iv:'—',cc:'#2f7de1'},
+ {n:2,nm:'GTP_daan',iv:'+1.590',cc:'#f2a900'},
+ {n:3,nm:'VRS_Racing',iv:'+3.907',cc:'#e63946',me:true},
+ {n:4,nm:'limerock525',iv:'+5.142',cc:'#00b389'},
+ {n:5,nm:'Bruna_uK77',iv:'+8.371',cc:'#c08cff'},
+ {n:6,nm:'MrBimPamPOU',iv:'+11.09',cc:'#ff8c42'},
+ {n:7,nm:'Viole_TheCoupe',iv:'+15.54',cc:'#4da6ff'},
+ {n:8,nm:'MonAm79',iv:'+19.21',cc:'#9aa7b0'},
+];
+function tower(){
+  document.getElementById('tower').innerHTML=CARS.map(c=>`
+   <div class="tr ${c.me?'me':''} ${c.iv==='—'?'gap0':''}">
+     <div class="n">${c.n}</div>
+     <div class="fl" style="background:${c.cc}"></div>
+     <div class="nm">${c.nm}</div>
+     <div class="iv ${c.iv==='—'||c.me?'hot':''}">${c.iv}</div>
+   </div>`).join('');
+}
+tower();
+function finalLap(){
+  const l=document.getElementById('lapchip');l.classList.add('final');
+  document.getElementById('lapv').textContent='4/4';
+  document.querySelector('.lapchip .lab').textContent='FINAL LAP';
+}
+function setFlag(f){
+  clearFlags();
+  document.getElementById({y:'fy',b:'fb',f:'fc'}[f]).classList.add('on');
+}
+function clearFlags(){document.querySelectorAll('.fchip').forEach(e=>e.classList.remove('on'));}
+function hotFL(){
+  document.getElementById('flwho').textContent='fastestlap — VRS_Racing';
+  const c=document.getElementById('flchip');c.classList.remove('hot');void c.offsetWidth;c.classList.add('hot');
+}
+</script>
+</body>
+</html>
+

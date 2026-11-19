@@ -1,0 +1,263 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>GT3 Crew Chief - audio + director harness</title>
+<style>
+  html, body { margin: 0; background: #0b0e12; color: #c8d2dc; font: 13px/1.5 Consolas, monospace; }
+  #wrap { max-width: 980px; margin: 0 auto; padding: 18px 20px 40px; }
+  h1 { font-size: 16px; letter-spacing: 2px; color: #ff4d14; margin: 0 0 4px; }
+  p.note { color: #7d8b98; margin: 0 0 16px; font-size: 12px; }
+  #status { margin: 0 0 14px; padding: 8px 10px; background: #12171d; border-left: 3px solid #2b3a47; }
+  #status.ok { border-color: #2ecc71; }
+  #status.bad { border-color: #e74c3c; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+  button {
+    background: #1b232b; color: #d7e0e8; border: 1px solid #2b3a47;
+    padding: 7px 10px; cursor: pointer; font: 12px Consolas, monospace;
+  }
+  button:hover { background: #243039; border-color: #ff4d14; }
+  button.safety { border-color: #a33; }
+  button.audio { border-color: #356; }
+  #log { height: 320px; overflow: auto; background: #0f141a; border: 1px solid #1d2730; padding: 8px; }
+  .e { display: flex; gap: 10px; white-space: pre; }
+  .e .t { color: #4b5b69; width: 74px; flex: none; }
+  .e .k { width: 78px; flex: none; }
+  .k.play { color: #2ecc71; } .k.queue { color: #5dade2; } .k.stale { color: #e67e22; }
+  .k.cooldown { color: #7d8b98; } .k.mute { color: #c39bd3; } .k.error { color: #e74c3c; }
+  .e .d { color: #aab6c0; }
+  #now { margin: 0 0 14px; color: #7d8b98; font-size: 12px; }
+</style>
+</head>
+<body>
+<div id="wrap">
+  <h1>GT3 CREW CHIEF</h1>
+  <p class="note">
+    Director + radio harness. Serve the mod root over HTTP so
+    <code>/ui/modules/apps/GT3CrewChief/audio/...</code> resolves, then open this page.
+    No BeamNG required.
+  </p>
+
+  <div id="status">loading voice pack...</div>
+  <div id="now">last call: -</div>
+
+  <div class="row">
+    <button data-scenario="green">Green flag</button>
+    <button data-scenario="position">Lose a position (P3 -&gt; P2)</button>
+    <button data-scenario="gap">Gap closes to 0.9</button>
+    <button data-scenario="blue" class="safety">Blue flag</button>
+    <button data-scenario="damage" class="safety">Puncture</button>
+    <button data-scenario="tc">TC 5</button>
+    <button data-scenario="fuel">Fuel 12%</button>
+    <button data-scenario="final">Final lap</button>
+    <button data-scenario="chequered">Chequered</button>
+  </div>
+  <div class="row">
+    <button data-scenario="mute">Clear, no coaching (20 s)</button>
+    <button data-scenario="reset">Reset director</button>
+    <button id="all" class="audio">Speak every clip</button>
+    <button id="stop" class="audio">Stop audio</button>
+    <button id="intercom" class="audio">Test in-game intercom path</button>
+  </div>
+
+  <div id="log"></div>
+</div>
+
+<script src="angular.min.js"></script>
+<script>
+  // Record engine traffic so the in-game path can be inspected without BeamNG.
+  window.__luaCalls = [];
+  window.bngApi = { engineLua: function (cmd) { window.__luaCalls.push(cmd); } };
+  window.StreamsManager = { add: function () {}, remove: function () {} };
+  angular.module('beamng.apps', []);
+</script>
+<script src="../../../ui/modules/apps/GT3CrewChief/audio/crewchief_en/voicepack.js"></script>
+<script src="../../../ui/modules/apps/GT3CrewChief/app.js?v=3"></script>
+<script>
+(function () {
+  'use strict';
+
+  var statusEl = document.getElementById('status');
+  var nowEl = document.getElementById('now');
+  var logEl = document.getElementById('log');
+
+  if (!window.GT3CrewChief) {
+    statusEl.className = 'bad';
+    statusEl.innerHTML = '<strong>Error: GT3CrewChief (app.js) could not be loaded.</strong>';
+    return;
+  }
+
+  var CC = window.GT3CrewChief;
+  var PACK = 'crewchief_en';
+  var BASE = (location.protocol === 'file:' ? '../../../ui/modules/apps/GT3CrewChief/audio/' : '/ui/modules/apps/GT3CrewChief/audio/');
+  var started = Date.now();
+
+  var race = {
+    state: 'grid', lap: 1, laps: 3, raceTime: 0,
+    pos: 3, interval: 4.0, blueFlag: false,
+    statusAhead: null, draft: 'clean air',
+    tc: null, abs: null, map: null, fuelPct: null, waterTemp: null
+  };
+  var damage = null;
+
+  function makeState() {
+    return {
+      version: 4,
+      session: { state: race.state, lap: race.lap, laps: race.laps, sessionTime: race.raceTime },
+      playerId: 1,
+      standings: [
+        { id: 2, pos: 1, interval: 0 },
+        { id: 3, pos: 2, interval: 1.8 },
+        { id: 1, pos: race.pos, interval: race.interval, blueFlag: race.blueFlag, isPlayer: true },
+        { id: 4, pos: 4, interval: 5.2 }
+      ],
+      vehicles: [
+        { id: 2, pos: 1, status: race.statusAhead },
+        { id: 3, pos: 2, status: race.statusAhead }
+      ],
+      fastestLap: { id: 1, time: 108.5 },
+      player: { draft: { state: race.draft, gap: 4, level: 1 } },
+      flags: { session: race.state === 'finished' ? 'cheq' : 'green' }
+    };
+  }
+
+  function electrics() {
+    var e = {};
+    if (race.tc !== null) e.gt3TCLevel = race.tc;
+    if (race.abs !== null) e.gt3ABSLevel = race.abs;
+    if (race.map !== null) e.gt3EngineMap = race.map;
+    if (race.fuelPct !== null) { e.fuelVolume = race.fuelPct * 100; e.fuelCapacity = 100; }
+    if (race.waterTemp !== null) e.watertemp = race.waterTemp;
+    return e;
+  }
+
+  function addLog(entry) {
+    var at = ((entry.t - started) / 1000).toFixed(1);
+    var div = document.createElement('div');
+    div.className = 'e';
+    div.innerHTML = '<span class="t">' + at + 's</span>' +
+      '<span class="k ' + entry.type + '">' + entry.type + '</span>' +
+      '<span class="d">' + String(entry.id || '') + (entry.text ? '  ' + entry.text : '') + '</span>';
+    logEl.appendChild(div);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+
+  var director = new CC.Director({ onLog: addLog });
+  var player = new CC.Player({ baseUrl: BASE });
+
+  function audioStatus() {
+    if (player.error) {
+      statusEl.className = 'bad';
+      statusEl.textContent = 'audio error: ' + player.error;
+    } else if (player.manifest) {
+      var total = Object.keys(player.manifest.clips).length;
+      var loaded = Object.keys(player.buffers).length;
+      var isRunning = player.ctx && player.ctx.state === 'running';
+      statusEl.className = loaded === total ? 'ok' : '';
+      statusEl.textContent = 'pack "' + player.pack + '" - ' + loaded + '/' + total + ' clips decoded' +
+        (!isRunning ? ' (click any button to activate audio)' : ' (audio active)');
+    } else {
+      statusEl.textContent = 'loading voice pack...';
+    }
+  }
+
+  player.load(PACK, function (err, stats) {
+    if (err) {
+      statusEl.className = 'bad';
+      statusEl.textContent = 'audio error: ' + err.message + ' (check that voicepack.js or audio files exist)';
+      return;
+    }
+    audioStatus();
+    addLog({ t: started, type: 'play', id: 'audio-ready', text: (stats && stats.loaded) + ' clips' });
+  });
+
+  function speak(action) {
+    if (action.interrupt) player.stop(60);
+    var ms = player.play(action.play);
+    nowEl.textContent = 'last call: ' + action.play.id + '  [' + action.play.clips.join(' ') + ']';
+    setTimeout(function () { director.finished(); }, Math.max(0, ms));
+  }
+
+  setInterval(function () {
+    if (!player.ready) return;
+    var now = Date.now();
+    var ctx = CC.buildContext(makeState(), electrics(), damage, now);
+    var action = director.tick(ctx, player.isSpeaking());
+    if (action) speak(action);
+  }, 100);
+
+  document.querySelectorAll('button').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      if (player && player.resume) player.resume(function () { audioStatus(); });
+    });
+  });
+
+  document.querySelectorAll('[data-scenario]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var s = btn.getAttribute('data-scenario');
+      if (s === 'green') {
+        race.state = 'racing'; race.raceTime = 1; race.lap = 1; race.pos = 3; race.interval = 4.0;
+      } else if (s === 'position') {
+        race.pos = 2;
+      } else if (s === 'gap') {
+        race.interval = 0.9;
+      } else if (s === 'blue') {
+        race.blueFlag = true;
+      } else if (s === 'damage') {
+        damage = { wheels: { frontLeft: { tire: 0.9 } } };
+      } else if (s === 'tc') {
+        race.tc = race.tc === null ? 5 : (race.tc % 10) + 1;
+      } else if (s === 'fuel') {
+        race.fuelPct = 0.12;
+      } else if (s === 'final') {
+        race.lap = 3;
+      } else if (s === 'chequered') {
+        race.state = 'finished';
+      } else if (s === 'mute') {
+        director.mute(20); player.stop(60);
+      } else if (s === 'reset') {
+        director.reset(); race.blueFlag = false; damage = null;
+      }
+    });
+  });
+
+  document.getElementById('stop').addEventListener('click', function () { player.stop(0); });
+
+  /* The in-game path: no WebAudio at all, just the Lua command that asks the
+   * engine to push the clip through the intercom channel. Proving the command
+   * shape here catches wiring mistakes before a game launch. */
+  document.getElementById('intercom').addEventListener('click', function () {
+    var ip = new CC.IntercomPlayer({ baseUrl: BASE });
+    window.__luaCalls.length = 0;
+    ip.load(PACK, function (err) {
+      var ms = ip.play({ clips: ['phrase.green', 'phrase.tyresTemp'] });
+      ip.stop();
+      addLog({ t: Date.now(), type: 'play', id: 'intercom',
+        text: (err ? 'manifest: ' + err.message + ' / ' : '') + ms + ' ms' });
+      var pre = document.createElement('pre');
+      pre.style.cssText = 'margin:10px 0 0;padding:8px;background:#0f141a;border:1px solid #1d2730;color:#8fd6a0;white-space:pre-wrap;';
+      pre.textContent = '$ lua\n' + window.__luaCalls.join('\n');
+      logEl.appendChild(pre);
+      logEl.scrollTop = logEl.scrollHeight;
+      window.GT3CrewChiefHarness.intercom = { player: ip, ms: ms };
+    });
+  });
+
+  document.getElementById('all').addEventListener('click', function () {
+    if (!player.manifest) return;
+    var ids = Object.keys(player.manifest.clips);
+    var i = 0;
+    (function next() {
+      if (i >= ids.length) return;
+      var id = ids[i++];
+      var ms = player.play({ clips: [id] });
+      nowEl.textContent = 'clip ' + i + '/' + ids.length + ': ' + id;
+      setTimeout(next, ms + 120);
+    })();
+  });
+
+  window.GT3CrewChiefHarness = { director: director, player: player, race: race };
+})();
+</script>
+</body>
+</html>

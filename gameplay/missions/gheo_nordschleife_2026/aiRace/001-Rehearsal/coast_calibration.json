@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "vehicleModel": "scintilla",
+  "vehicleConfig": "sro_gt3_sequential",
+  "entries": [
+    {
+      "gear": 3,
+      "minSpeedMps": 40,
+      "maxSpeedMps": 45,
+      "resistanceMps2": 0.7859597399852862,
+      "runSamples": {
+        "coast_20261109T185618Z": 31,
+        "coast_20261109T185904Z": 37
+      },
+      "observedLowQuantileMps2": 2.1719194799705726
+    }
+  ],
+  "provenance": "Two isolated no-pedal probes, stable same-gear windows10.8\u201312.8s before any damage; grade corrected;50percent low-quantile minus.3 reserve; no extrapolation"
+}

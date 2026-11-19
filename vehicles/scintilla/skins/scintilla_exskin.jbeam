@@ -1,0 +1,11 @@
+{
+"scintilla_exskin": {
+    "information":{
+        "authors":"Exchy",
+        "name":"E'X Racing",
+        "value":1350
+    },
+    "slotType" : "paint_design",
+    "globalSkin" : "exskin"
+  }
+}

@@ -1,0 +1,321 @@
+<html ng-app="gaugesScreen">
+<head>
+    <meta charset="UTF-8">
+    <link rel="stylesheet" href="gauges_screen_gt3.css" />
+</head>
+<body>
+    <div class="rpmBarOutline">
+        <div class="rpmBar" id="rpmBar"></div>
+        <div class="rpm1">1</div>
+        <div class="rpm2">2</div>
+        <div class="rpm3">3</div>
+        <div class="rpm4">4</div>
+        <div class="rpm5">5</div>
+        <div class="rpm6">6</div>
+        <div class="rpm7">7</div>
+        <div class="rpm8">8</div>
+        <div class="rpmRedline"></div>
+    </div>
+
+    <table>
+        <tr>
+            <td class="large" id="rpmVal" colspan="2"></td>
+            <td class="gear" id="gearVal" colspan="2" rowspan="2"></td>
+            <td class="large" id="speedVal" colspan="2"></td>
+
+        </tr>
+        <tr>
+            <td class="left" id="oilVal"></td>
+            <td class="right" id="fuelVal"></td>
+            <td class="topLeft" id="tireValFL"></td>
+            <td class="topRight" id="tireValFR"></td>
+        </tr>
+        <tr>
+            <td class="left" id="tcVal"></td>
+            <td class="right" id="absVal"></td>
+            <td id="laptimeVal" colspan="2"></td>
+            <td class="bottomLeft" id="tireValRL"></td>
+            <td class="bottomRight" id="tireValRR"></td>
+        </tr>
+    </table>
+    <table class="bottom">
+        <tr class="bottom">
+            <td class="cut" id="tcCut">CUT</td>
+            <td class="cut" id="absCut">CUT</td>
+            <td class="cut" id="laptimeDelta" colspan="2">DELTA</td>
+            <td class="cut" id="lapVal" colspan="2">LAP 0</td>
+        </tr>
+    </table>
+
+    <div class="pitLimiter" id="pitLimiter">PIT LIMITER ON</div>
+    <!-- ignition off: black screen; accessories only: standby screen (car outline, Scintilla GT3) -->
+    <div id="powerOverlay"><img id="standbyImg" src="assets/standby_civetta_gt3.png"></div>
+    <div class="popup" id="popup">
+        <div class="popupLine" id="popupLine"><span id="popupLabel"></span><span class="popupValue" id="popupValue"></span></div>
+    </div>
+</body>
+<script>
+    let firstUpdate = true;
+    let rpmBar,gearVal,rpmVal,speedVal,oilVal,fuelVal,tcVal,absVal,laptimeVal,tireVal;
+    let pitLimiter;
+    let tcCut,absCut,laptimeDelta
+    let dimmer;
+    let powerOverlay;
+
+    // Switch a cell's background state (colors are defined in the CSS :root)
+    const STATES = ["stateBlue", "stateOrange", "stateRed"];
+    function setState(el, state) {
+        el.classList.remove(...STATES);
+        if (state) el.classList.add(state);
+    };
+
+    // Monospaced digits: measure the widest digit of the current font and give every digit that width
+    function measureDigits() {
+        let probe = document.createElement("span");
+        probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;letter-spacing:0;font-size:100px;font-family:"
+            + getComputedStyle(document.querySelector("td")).fontFamily;
+        document.body.appendChild(probe);
+        let widest = 0;
+        for (let d = 0; d <= 9; d++) {
+            probe.textContent = String(d);
+            widest = Math.max(widest, probe.getBoundingClientRect().width);
+        }
+        probe.remove();
+        if (widest > 0) document.documentElement.style.setProperty("--digit-w", (widest / 100) + "em");
+    };
+    // Turn signal arrow for the gear cell (drawn pointing left, the right one is mirrored in the CSS)
+    const TURN_ARROW_SVG = '<svg viewBox="0 0 100 76"><polygon points="5,38 45,5 45,24 95,24 95,52 45,52 45,71"'
+        + ' fill="currentColor" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/></svg>';
+    function turnArrows(left, right) {
+        return '<div class="turnArrow left' + (left > 0.5 ? ' on' : '') + '">' + TURN_ARROW_SVG + '</div>'
+             + '<div class="turnArrow right' + (right > 0.5 ? ' on' : '') + '">' + TURN_ARROW_SVG + '</div>';
+    };
+    function mono(value) {
+        return String(value).replace(/\d/g, d => '<span class="ch">' + d + '</span>');
+    };
+    measureDigits();
+    if (document.fonts) document.fonts.load("100px Saira").then(measureDigits, () => {});
+
+    // Monospaced digits in the pop-up
+    function measurePopupDigits() {
+        let probe = document.createElement("span");
+        probe.style.cssText = "position:absolute;visibility:hidden;white-space:nowrap;letter-spacing:0;font-size:100px;font-family:"
+            + getComputedStyle(document.getElementById("popup")).fontFamily;
+        document.body.appendChild(probe);
+        let widest = 0;
+        for (let d = 0; d <= 9; d++) {
+            probe.textContent = String(d);
+            widest = Math.max(widest, probe.getBoundingClientRect().width);
+        }
+        probe.remove();
+        if (widest > 0) document.documentElement.style.setProperty("--popup-digit-w", (widest / 100) + "em");
+    };
+    function monoPopup(value) {
+        return String(value).replace(/\d/g, d => '<span class="pch">' + d + '</span>');
+    };
+    measurePopupDigits();
+    if (document.fonts) document.fonts.load("100px ReloadAlt").then(measurePopupDigits, () => {});
+
+    function update(data){
+        if (firstUpdate) {
+            firstUpdate = false;
+            rpmBar = document.getElementById("rpmBar");
+            gearVal = document.getElementById('gearVal');
+            rpmVal = document.getElementById('rpmVal');
+            speedVal = document.getElementById('speedVal');
+            oilVal = document.getElementById('oilVal');
+            fuelVal = document.getElementById('fuelVal');
+            tcVal = document.getElementById('tcVal');
+            absVal = document.getElementById('absVal');
+            tireVal = {
+                FL: document.getElementById("tireValFL"),
+                FR: document.getElementById("tireValFR"),
+                RL: document.getElementById("tireValRL"),
+                RR: document.getElementById("tireValRR")
+            };
+            if (!pitLimiter) pitLimiter = document.getElementById("pitLimiter");
+            tcCut = document.getElementById('tcCut');
+            absCut = document.getElementById('absCut');
+            laptimeDelta = document.getElementById('laptimeDelta');
+            // Full-screen layer used for brightness control
+            dimmer = document.createElement("div");
+            dimmer.id = "dimmer";
+            document.body.appendChild(dimmer);
+            // Show --:--:--- until the first lap time arrives
+            if (!laptimeVal) showLaptime(0);
+        };
+
+        //Power state from the ignition (defaults to on)
+        if (!powerOverlay) powerOverlay = document.getElementById("powerOverlay");
+        let power = data.power || "on";
+        powerOverlay.classList.toggle("off", power === "off");
+        powerOverlay.classList.toggle("standby", power === "standby");
+
+        //Update screen brightness (1 = full, 0.5 = half the nits; defaults to full)
+        let brightness = (typeof data.brightness === "number") ? Math.min(Math.max(data.brightness, 0), 1) : 1;
+        dimmer.style.opacity = String(1 - brightness);
+
+        //update bar
+        rpmBar.style.width = Math.min(( data.rpm / 8300 * 97 ), 97) + 'vw';
+
+        //update oil color: >110 orange, >115 red
+        if (data.oilTemp > 115) {
+            setState(oilVal, "stateRed");
+        } else if (data.oilTemp > 110) {
+            setState(oilVal, "stateOrange");
+        } else {
+            setState(oilVal, null);
+        }
+
+        //update fuel color: <20 orange, <10 red
+        if (data.fuel < 10) {
+            setState(fuelVal, "stateRed");
+        } else if (data.fuel < 20) {
+            setState(fuelVal, "stateOrange");
+        } else {
+            setState(fuelVal, null);
+        }
+
+        //Update gear (with the turn signal arrows in the top corners)
+        let gearText;
+        if(data.gear < 0){
+            gearText = 'R';
+        } else if(data.gear == 0){
+            gearText = 'N';
+        } else {
+            gearText = mono(data.gear);
+        };
+        gearVal.innerHTML = '<div class="header">GEAR</div>' + turnArrows(data.signalL, data.signalR) + gearText;
+
+        //Update rpm
+        rpmVal.innerHTML = '<div class="header">RPM</div>'+mono(data.rpm);
+
+        //Update speed number (airspeed in km/h, one decimal)
+        speedVal.innerHTML = '<div class="header">SPEED</div>'+mono(Number(data.speed).toFixed(1));
+
+        //Update oil temp
+        oilVal.innerHTML = '<div class="header">TEMP</div>'+mono(data.oilTemp);
+
+        //Update fuel
+        fuelVal.innerHTML = '<div class="header">FUEL</div>'+mono(data.fuel);
+
+        //Update tc
+        tcVal.innerHTML = '<div class="header">TC</div>'+mono(data.hasTCS);
+        if(data.tcsActive < 1){
+            setState(tcCut, null);
+        } else {
+            setState(tcCut, "stateBlue");
+        };
+
+        //Update abs
+        absVal.innerHTML = '<div class="header">ABS</div>'+mono(data.hasABS);
+        if(data.absActive < 1){
+            setState(absCut, null);
+        } else {
+            setState(absCut, "stateBlue");
+        };
+
+        //Update tires: pressure + brake disc temperature (<200 blue, >850 red)
+        let brakeTemps = data.brakesTemperature || {};
+        for (let name in data.tirePressures) {
+            if (!tireVal[name]) continue;
+            let brakeTemp = brakeTemps[name];
+            let brakeText = "--";
+            let brakeState = null;
+            if (typeof brakeTemp === "number") {
+                brakeText = mono(Math.round(brakeTemp));
+                if (brakeTemp < 200) {
+                    brakeState = "stateBlue";
+                } else if (brakeTemp > 850) {
+                    brakeState = "stateRed";
+                }
+            }
+            tireVal[name].innerHTML = '<div class="header">'+name+'</div>'
+                + tirePressureText(data.tirePressures[name])
+                + '<div class="footer">'+brakeText+'</div>';
+            setState(tireVal[name], brakeState);
+        };
+
+        pitLimiter.style.background = data.speed < 51 ? "deepskyblue" : "red";
+    };
+
+    // Tyre pressure with one smaller decimal
+    function tirePressureText(psi) {
+        let parts = (Math.round((psi || 0) * 10) / 10).toFixed(1).split(".");
+        return mono(parts[0]) + '<span class="dec">.' + mono(parts[1]) + '</span>';
+    };
+
+    let format = (value, requiredLength)=>("0".repeat((requiredLength = requiredLength - value.toString().length) > 0? requiredLength : 0) + value);
+    function showLaptime(timeMs) {
+        if (!laptimeVal) laptimeVal = document.getElementById("laptimeVal");
+        if (!timeMs) {
+            laptimeVal.innerHTML = '<div class="header">LAPTIME</div>--:--:---';
+            return;
+        }
+
+        let min = Math.trunc(timeMs / 1000 / 60);
+        let sec = Math.trunc(timeMs / 1000 - min * 60)
+        let ms  = Math.trunc(timeMs - (min * 60 + sec) * 1000);
+
+        laptimeVal.innerHTML = '<div class="header">LAPTIME</div>'+mono(`${format(min, 2)}:${format(sec, 2)}:${format(ms, 3)}`);
+    };
+
+    // White pop-up while a driver setting is changed (TC, ABS, engine map), shown for 1.5 s
+    let popupEl, popupLine, popupLabel, popupValue, popupTimer;
+    function showPopup(p) {
+        if (!popupEl) {
+            popupEl = document.getElementById("popup");
+            popupLine = document.getElementById("popupLine");
+            popupLabel = document.getElementById("popupLabel");
+            popupValue = document.getElementById("popupValue");
+        }
+        popupLabel.textContent = p.label;
+        popupValue.innerHTML = monoPopup(p.value);
+        popupEl.classList.add("show");
+        // scale down only if the line does not fit the box
+        popupLine.style.fontSize = "";
+        let cs = getComputedStyle(popupLine);
+        let fontSize = parseFloat(cs.fontSize);
+        let needed = popupLabel.getBoundingClientRect().width + popupValue.getBoundingClientRect().width
+                   + 0.3 * fontSize + parseFloat(cs.paddingLeft) + parseFloat(cs.paddingRight);
+        let room = popupEl.clientWidth;
+        if (needed > room) {
+            popupLine.style.fontSize = (fontSize * room / needed) + "px";
+        }
+        clearTimeout(popupTimer);
+        popupTimer = setTimeout(() => popupEl.classList.remove("show"), 1500);
+    };
+
+    // Hotlapping timing: d = {active, lapTime (ms), lap, delta (ms, negative = faster)}
+    let deltaEl, lapEl;
+    function setHotlap(d) {
+        if (!deltaEl) {
+            deltaEl = document.getElementById("laptimeDelta");
+            lapEl = document.getElementById("lapVal");
+        }
+        if (!d || !d.active) {
+            showLaptime(0);
+            deltaEl.textContent = "DELTA";
+            deltaEl.classList.remove("deltaFaster", "deltaSlower");
+            lapEl.textContent = "LAP 0";
+            return;
+        }
+        showLaptime(Math.max(Math.round(d.lapTime || 0), 1));
+        if (typeof d.delta === "number") {
+            let text = (d.delta < 0 ? "-" : "+") + (Math.abs(d.delta) / 1000).toFixed(3);
+            deltaEl.innerHTML = mono(text);
+            deltaEl.classList.toggle("deltaFaster", d.delta < 0);
+            deltaEl.classList.toggle("deltaSlower", d.delta > 0);
+        } else {
+            deltaEl.textContent = "DELTA";
+            deltaEl.classList.remove("deltaFaster", "deltaSlower");
+        }
+        lapEl.innerHTML = "LAP " + mono(d.lap);
+    };
+
+    function setPitLimiter(value) {
+        if (!pitLimiter) pitLimiter = document.getElementById("pitLimiter");
+        pitLimiter.style.display = value? "block" : "none";
+    };
+</script>
+</html>

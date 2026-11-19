@@ -1,0 +1,320 @@
+{
+"scintilla_SSC_gt3": {
+        "information":{
+            "authors":"©yborella",
+            "name":"GT3 Electronics",
+            "value":250,
+        },
+        "slotType" : "scintilla_DSE",
+
+        "slots":[
+            ["type", "default", "description"],
+            ["scintilla_SSC_ESC","", "Stability Control"],
+            ["scintilla_SSC_TC","scintilla_SSC_TC", "Electronics"],
+            ["scintilla_SSC_ABS","scintilla_SSC_ABS", "Anti-Lock Braking System"],
+			["scintilla_SSC_pit_limiter","scintilla_SSC_pit_limiter", "Pit Limiter"],
+        ]
+
+        "controller": [
+            ["fileName"],
+            ["drivingDynamics/CMU", {"name":"CMU", "debugSettings": {"peerIP": "127.0.0.1"}}]
+            ["drivingDynamics/sensors/sensorHub" ]
+            ["drivingDynamics/sensors/virtualSensors" {"name":"sensors"}]
+            ["drivingDynamics/sensors/vehicleData" {"name":"vehicleData"}]
+            ["drivingDynamics/supervisors/components/motorTorqueControl" {"name":"motorTorqueControl"}]
+            ["drivingDynamics/supervisors/components/brakeControl" {"name":"brakeControl"}]
+            ["drivingDynamics/supervisors/components/aeroControl" {"name":"aeroControl"}]
+            ["drivingDynamics/supervisors/components/awdControl" {"name":"awdControl", "controlMode":"rearMain"}]
+            ["drivingDynamics/supervisors/components/diffControl" {"name":"diffControl"}]
+
+            ["twoStepLaunch"],
+            ["gt3DriverAids", {}],
+        ],
+        //steering wheel switches: live TC / ABS levels and engine map
+        "gt3DriverAids": {
+            "safetyCarThrottle":0.55,     //maximum throttle in the SAFETY CAR engine map
+            "absSlipBase":0.29,           //ABS slip target at level 0, must match the ABS slider below
+            "absSlipStep":0.015,          //change of the slip target per ABS level
+            "ABSLevel":"$=($abs_slipratiotarget-1)*2",   //starting ABS level = the tuning slider (display value 0..12)
+        },
+        "actionsEnabled": [
+            ["id"],
+            ["gt3_tc_up"],
+            ["gt3_tc_down"],
+            ["gt3_abs_up"],
+            ["gt3_abs_down"],
+            ["gt3_engine_map"],
+        ],
+
+        "vehicleData": {
+            //defaults for when no config specific data exists
+            "skewStiffnessFront": 195000,
+            "skewStiffnessRear": 287000
+        }
+    },
+    "scintilla_SSC_TC": {
+            "information":{
+                "authors":"default0.0player",
+                "name":"Traction Control (Adjustable)",
+                "value":20,
+            },
+            "slotType" : "scintilla_SSC_TC",
+            "variables": [
+                ["name", "type", "unit", "category", "default", "min", "max", "title", "description"],
+                ["$tc_speeddiff", "range", " ", "Electronics", 5, 1, 10, "TC Level",     "Target relative slip of the rear wheels: 10% (level 1) down to 1% (level 10). Higher levels intervene earlier", {"stepDis":1,"minDis":1, "maxDis":10}],
+                ["$tc_throttlecut", "range", " ", "Electronics", 0.4, 0.0, 1.0, "TC Maximum Cut Level",     "Maximum throttle reduction applied by TC", {"stepDis":1,"minDis":0, "maxDis":10}],
+            ],
+            "controller": [
+                ["fileName"],
+                ["gt3TractionControl", {}],
+            ],
+            "gt3TractionControl": {
+                "TCDriveWheel":1,             //0 is FWD 1 is RWD
+                "TCSlipTarget":"$=(11-$tc_speeddiff)/100",    //target relative slip of the rear wheels
+                "TCMinReferenceSpeed":3,       //minimum reference speed (m/s)
+                "TCSpeedMargin":0.5,            //the cut ramps up over 50% more slip than the target
+                "TCMinEngineRPM":1000,        //deactivate TC when engine RPM lower than this
+                "TCThrottleCut":"$tc_throttlecut",           //maximum throttle reduction
+                "TCBrakeSwitch":0.01,           //deactivates TC when brake higher than this
+            },
+        },
+        "scintilla_SSC_ABS": {
+                "information":{
+                    "authors":"©yborella",
+                    "name":"Anti-lock Braking System (Adjustable)",
+                    "value":20,
+                },
+                "slotType" : "scintilla_SSC_ABS",
+                "variables": [
+                    ["name", "type", "unit", "category", "default", "min", "max", "title", "description"],
+                    ["$abs_slipratiotarget", "range", " ", "Electronics", 4, 1, 7, "ABS Level", "Higher levels allow less wheel slip under braking: 29% (display 0) down to 11% (display 12), in steps of 1.5%. Default 20%; go higher in the wet", {"stepDis":1,"minDis":0, "maxDis":12}],
+                ],
+                "pressureWheels": [
+                ["name","hubGroup","group","node1:","node2:","nodeS","nodeArm:","wheelDir"],
+                //brakes
+                    {"enableABS":true},
+                    {"absSlipRatioTarget":"$=0.29 - 0.03*($abs_slipratiotarget - 1)"}, //20% at the default (display 6)
+                ],
+            },
+        "scintilla_SSC_pit_limiter": {
+            "information": {
+                "authors":"_N_S_",
+                "name":"Pit Limiter",
+                "value":20
+            },
+        
+            "slotType": "scintilla_SSC_pit_limiter",
+        
+            "controller": [
+                ["fileName"],
+                ["gt3PitLimiter", {"name":"gt3PitLimiter"}]
+            ],
+        
+            "gt3PitLimiter": {
+                "target": 50,
+                "offset": -0.2,              //holds 49.8 km/h
+                "accelTimeConstant": 1.0,    //s, speed error / this = wanted acceleration
+                "maxAccel": 8,               //m/s^2, full throttle below the limit
+                "kI": 0.4,
+                "kP": 0.04
+            }
+        },
+        "scintilla_SSC_ESC": {
+                "information":{
+                    "authors":"©yborella",
+                    "name":"Slide Slip Control",
+                    "value":20,
+                },
+                "slotType" : "scintilla_SSC_ESC",
+                "slots":[
+                    ["type", "default", "description"],
+                    ["scintilla_SSC_drivemodes_default","scintilla_SSC_drivemodes_default_on", "SSC Default State", {"coreSlot":true}],
+                ],
+        
+                "controller": [
+                    ["fileName"],
+                    ["drivingDynamics/supervisors/yawControl" {"name": "yawControl"}]
+                    //["drivingDynamics/supervisors/yawProviders/STMMeasurements"]
+                    ["drivingDynamics/supervisors/yawProviders/STMEstimate", {"maxLateralAcceleration":25}]
+                    ["driveModes"]
+                ],
+                "driveModes": {
+                    "enabledModes":["on", "off"]
+                    "defaultMode":"off"
+                    "defaultSettings": [
+                        ["type"]
+                        //ESC & TC
+                        ["controller", {"controllerName":"aeroControl",
+                            "yawControl.isEnabled":false,
+                        }],
+        
+                        //Engine & Transmission
+                        ["exhaust" {"name": "mainEngine", "mufflingOffset": 0, "gainOffset": 0}]
+                        ["controller", {"controllerName":"twoStepLaunch", "isEnabled":true, "launchRPM":4000}]
+                        ["transmission", {"defaultForwardMode": "M1"}]
+        
+                        //Suspension
+                        ["controller", {"controllerName":"adaptiveFrontDamper", "damperMode":"hard"}]
+                        ["controller", {"controllerName":"adaptiveRearDamper", "damperMode":"hard"}]
+        
+                        ["controller", {"controllerName":"adaptiveFrontSwayBar", "torsionBarMode":"hard"}]
+                        ["controller", {"controllerName":"adaptiveRearSwayBar", "torsionBarMode":"hard"}]
+                        ["controller", {"controllerName":"axleLift", "mode":"off"}]
+        
+                        //Aero
+                        ["controller", {"controllerName":"spoiler",
+                            "speedThresholdMedium":20,
+                            "speedThresholdHigh":55,
+                            "idleFrontPosition":0.5,
+                            "idleRearPosition":0.5,
+                            "mediumSpeedFrontPosition":0.5,
+                            "mediumSpeedRearPosition":0.5,
+                            "highSpeedFrontPosition":0.5,
+                            "highSpeedRearPosition":0.5,
+                            "highSpeedCorneringFrontPosition":0.5,
+                            "highSpeedCorneringRearPosition":0.5,
+                            "brakingFrontPosition": 0.5,
+                            "brakingRearPosition":0.5
+                        }]
+                    ],
+                    "modes": {
+        
+                        "on": {
+                            "name": "SSC Enabled",
+                            "order": 30,
+                            "settings": [
+                                ["type"]
+                                //ESC & TC
+                                ["controller", {"controllerName":"yawControl", "isEnabled":true}]
+                                ["controller", {"controllerName":"motorTorqueControl",
+                                    "tractionControl.isEnabled":false, //TC is handled by gt3TractionControl
+                                    "tractionControl.wheelGroupSettings.mainEngine.slipThreshold": 0.1,
+                                    "tractionControl.wheelGroupSettings.mainEngine.minimumThrottleLimit": 0.1,
+                                    "yawControl.isEnabled":false,
+                                }],
+                                ["controller", {"controllerName":"brakeControl",
+                                    "tractionControl.isEnabled":false,
+                                    "yawControl.isEnabled":true,
+                                    "yawControl.slipAngleThreshold": 99, //off: the body slip estimate drifts and kept a front wheel braked
+                                    "yawControl.yawAvThreshold": 0.7,
+                                }],
+                                ["controller", {"controllerName":"awdControl",
+                                    "yawControl.isEnabled":true,
+                                    "yawControl.slipAngleThreshold": 99, //off: the body slip estimate drifts and kept a front wheel braked
+                                }],
+                                ["controller", {"controllerName":"diffControl",
+                                    "yawControl.isEnabled":true,
+                                    "yawControl.openRearDiffOversteerThresholdMin":0.05,
+                                    "yawControl.openRearDiffOversteerThresholdMax":0.1,
+        
+                                    "yawControl.lockableFrontDiffOversteerThresholdMin":0.05,
+                                    "yawControl.lockableFrontDiffOversteerThresholdMax":0.2,
+                                    "yawControl.lockableRearDiffOversteerThresholdMin":0.05,
+                                    "yawControl.lockableRearDiffOversteerThresholdMax":0.2,
+                                }],
+                                ["controller", {"controllerName":"aeroControl",
+                                    "yawControl.isEnabled":true,
+                                    "yawControl.slipAngleThreshold": 99, //off: the body slip estimate drifts and kept a front wheel braked
+                                }],
+        
+                                //AWD
+                                ["controller", {"controllerName":"electronicSplitShaftLock", "isEnabled":true, "minimumLock":0.05, "avDiffThreshold": 27}]
+        
+                                //Misc
+                                ["controller", {"controllerName":"adaptiveBrakeLights", "isEnabled":false}]
+        
+                                //UI & Gauges
+                                ["controller", {"controllerName":"gauge",
+                                    "modeName": "CORSE",
+                                    "modeColor": "#fb0003",
+                                    "page": "tires",
+                                    "dseLights":{
+                                        "ESC":"#555555",
+                                        "TC":"#fb0003",
+                                        "powertrain":"#fbc40f",
+                                        "suspension":"#fb0003"
+                                    }
+                                }]
+                                ["simpleControlButton", {"buttonId":"dse", "uiName":"DSE","icon":"powertrain_esc","color":"FB0003", "offColor":"343434", "offColorElectric":"dseWarningPulse"}]
+                            ],
+                        }
+        
+                        "off": {
+                            "name": "SSC Disabled",
+                            "order": 60,
+                            "settings": [
+                                ["type"]
+                                //ESC & TC
+                                ["controller", {"controllerName":"yawControl", "isEnabled":false}]
+        
+                                //AWD
+                                ["controller", {"controllerName":"electronicSplitShaftLock", "isEnabled":true}]
+        
+                                //UI & Gauges
+                                ["controller", {"controllerName":"gauge",
+                                    "modeName": "OFF",
+                                    "modeColor": "#999999",
+                                    "page": "tires",
+                                    "dseLights":{
+                                        "ESC":"#555555",
+                                        "TC":"#555555",
+                                        "powertrain":"#555555",
+                                        "suspension":"#555555"
+                                    }
+                                }]
+                                ["simpleControlButton", {"buttonId":"dse", "uiName":"DSE","icon":"powertrain_esc","color":"999999", "offColor":"343434", "offColorElectric":"dseWarningPulse"}]
+                            ],
+                        },
+                    },
+                },
+                "brakeControl": {
+                    "useForYawControl": true
+                    "yawControl": {
+                        "PIDSettings": [
+                            ["type",        "kP",   "kI",   "kD",   "integralInCoef",   "integralOutCoef"],
+                            ["yawAV",       2.0,    0.5,     0.0,   100,                10,              ]
+                            ["slipAngle",   2.0,    1.0,     0.0,   10,                 1,               ]
+                        ],
+                        "yawAVThreshold": 99
+                        "slipAngleThreshold": 99
+                    }
+                },
+                "motorTorqueControl": {
+                    "useForYawControl": false
+                    "yawControl": {
+                        "yawControlledMotors": ["mainEngine", "frontMotor", "rearMotor"]
+                        "PIDSettings": [
+                            ["type",        "kP",   "kI",   "kD",   "integralInCoef",   "integralOutCoef"],
+                            ["yawAV",       2.0,    0.5,     0.0,   100,                10,              ]
+                            ["slipAngle",   2.0,    1.0,     0.0,   10,                 1,               ]
+                        ],
+                        "yawAVThreshold": 99
+                        "slipAngleThreshold": 99
+                    }
+                }
+            },
+            "scintilla_SSC_drivemodes_default_on": {
+                "information":{
+                    "authors":"©yborella",
+                    "name":"Enabled",
+                    "value":10,
+                },
+                "slotType" : "scintilla_SSC_drivemodes_default",
+        
+                "driveModes": {
+                    "defaultMode":"on"
+                }
+            },
+            "scintilla_SSC_drivemodes_default_off": {
+                "information":{
+                    "authors":"©yborella",
+                    "name":"Disabled",
+                    "value":10,
+                },
+                "slotType" : "scintilla_SSC_drivemodes_default",
+        
+                "driveModes": {
+                    "defaultMode":"off"
+                }
+            },
+}

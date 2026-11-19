@@ -1,0 +1,45 @@
+{
+  "0-100 km/h":3.8,
+  "0-100 mph":7.2,
+  "0-200 km/h":10.7,
+  "0-60 mph":3.7,
+  "100-0 km/h":23.4,
+  "100-200 km/h":6.8,
+  "60-0 mph":71.5,
+  "60-100 mph":3.5,
+  "BoundingBox":[
+    [
+      -0.816,
+      -1.876,
+      -0.1469
+    ],
+    [
+      1.416,
+      2.833957358,
+      1.056724874
+    ]
+  ],
+  "Braking G":1.683,
+  "Config Type":"Custom",
+  "Configuration":"GT3 - Endurance (Sequential)",
+  "Description":"The factory-made racing car entered by Civetta in the 2021 season of the Selecta GT3 championship, setup to be able to tackle a long endurance race on bumpy roads.",
+  "Drivetrain":"RWD",
+  "Fuel Type":"Gasoline",
+  "Induction Type":"NA",
+  "Population":0,
+  "Off-Road Score":20,
+  "Power":454,
+  "PowerPeakRPM":"7000 - 8300",
+  "Propulsion":"ICE",
+  "Top Speed":79.93818333,
+  "Torque":460,
+  "TorquePeakRPM":"5350 - 7150",
+  "Transmission":"Sequential",
+  "Value":710000,
+  "Weight":1375,
+  "Weight/Power":3.028634361,
+  "Years":{
+    "max":2021,
+    "min":2021
+  }
+}

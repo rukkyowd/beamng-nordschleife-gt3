@@ -1,0 +1,100 @@
+{
+"scintilla_windshield_gt3": {
+    "information":{
+        "authors":"Turbo49",
+        "name":"GT3 Polycarbonate Windshield",
+        "value":3200,
+    },
+    "slotType" : "scintilla_windshield",
+    "slots":[
+        ["type", "default", "description"],
+        ["scintilla_lumirank","scintilla_lumirank", "Display"],
+    ],
+    "flexbodies": [
+         ["mesh", "[group]:", "nonFlexMaterials"],
+         {"deformGroup":"windshield_break", "deformMaterialBase":"scintilla_glass", "deformMaterialDamaged":"scintilla_windshield_dmg"},
+         ["scintilla_windshield_gt3", ["scintilla_windshield"],[]],
+         {"deformGroup":"windshield_break", "deformMaterialBase":"scintilla_glass_int", "deformMaterialDamaged":"scintilla_glass_int"},
+         //["scintilla_windshield_int", ["scintilla_windshield"]],
+         {"deformGroup":"windshield_break", "deformMaterialBase":"glass_invisible", "deformMaterialDamaged":"glass_mirror"},
+         ["scintilla_windshield_dmg", ["scintilla_windshield"]],
+         {"deformGroup":""},
+         ["scintilla_sunstrip_gt3", ["scintilla_windshield"]],
+         ["scintilla_vert_wiper", ["scintilla_windshield"]],
+    ],
+    "nodes": [
+         ["id", "posX", "posY", "posZ"],
+         {"selfCollision":true},
+         {"collision":true},
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_PLASTIC"},
+         {"nodeWeight":1.5},
+         {"group":["gps","scintilla_windshield"]},
+         //windshield node
+         ["wi1", 0.0, -0.82, 0.96],
+         {"group":""},
+
+         //--ADD WEIGHT--
+         {"group":"scintilla_body"},
+         {"nodeMaterial":"|NM_METAL"},
+
+         {"nodeWeight":1.8},
+         {"group":["scintilla_body","scintilla_roof","gps","scintilla_windshield"]}
+         ["rf1rr",-0.51,-0.409,1.096],
+         ["rf1",0.0,-0.473,1.143],
+         ["rf1ll",0.51,-0.409,1.096],
+
+         //firewall
+         {"nodeWeight":3.5},
+         {"group":["scintilla_chassis","scintilla_dash","scintilla_windshield"]},
+         ["f6rr",-0.695,-0.847,0.8],
+         ["f6r",-0.285,-1.238,0.8, {"group":["scintilla_chassis","scintilla_dash","scintilla_windshield", "scintilla_frunk"]}],
+         ["f6l",0.285,-1.238,0.8, {"group":["scintilla_chassis","scintilla_dash","scintilla_windshield", "scintilla_frunk"]}],
+         ["f6ll",0.695,-0.847,0.8],
+
+         {"nodeWeight":1.8},
+         //a pillar
+         ["p1r",-0.611,-0.648,0.955, {"group":["scintilla_body","gps","scintilla_windshield"]}]
+         ["p1l",0.611,-0.648,0.955, {"group":["scintilla_body","gps","scintilla_windshield"]}]
+         {"group":""},
+
+    ],
+    "beams": [
+          ["id1:", "id2:"],
+          {"beamType":"|NORMAL", "beamPrecompression":1, "beamLongBound":1.0, "beamShortBound":1.0},
+          //windshield: polycarbonate
+          {"disableMeshBreaking":true,"disableTriangleBreaking":true},
+          {"beamSpring":760400,"beamDamp":49},
+          {"beamDeform":15000,"beamStrength":"FLT_MAX"},
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+          {"deformGroup":"windshield_break","deformationTriggerRatio":0.06},
+          {"deformLimitExpansion":""},
+          ["p1l", "rf1rr"],
+          ["p1r", "rf1ll"],
+          ["p1l", "f6r"],
+          ["p1r", "f6l"],
+          ["f6l", "rf1"],
+          ["rf1", "f6r"],
+          ["wi1", "rf1"],
+          ["wi1", "f6r"],
+          ["wi1", "f6l"],
+          ["wi1", "p1l"],
+          ["wi1", "p1r"],
+          ["wi1", "p2rr"],
+          ["wi1", "p2ll"],
+          ["wi1", "f6ll"],
+          ["wi1", "f6rr"],
+          ["wi1", "p2r"],
+          ["wi1", "p2l"],
+          ["wi1", "rf1rr"],
+          ["wi1", "rf1ll"],
+          {"beamSpring":410400,"beamDamp":51},
+          ["wi1", "fx4l"],
+          ["wi1", "fx4r"],
+          {"breakGroup":""},
+          {"disableMeshBreaking":false,"disableTriangleBreaking":false},
+          {"deformGroup":""},
+          {"deformLimitExpansion":1.2},
+    ],
+},
+}

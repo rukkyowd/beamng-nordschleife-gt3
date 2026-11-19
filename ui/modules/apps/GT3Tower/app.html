@@ -1,0 +1,114 @@
+<div class="gt3tower">
+<style>
+@font-face{font-family:'GT3 Archivo';font-weight:500;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Medium.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:700;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Bold.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:900;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Black.ttf') format('truetype')}
+
+.gt3tower{position:relative;width:100%;height:100%;overflow:hidden;pointer-events:none;
+  --ink:#060709;--panel:rgba(12,15,20,.58);--panel2:rgba(6,8,11,.64);--line:rgba(255,255,255,.14);--line2:rgba(255,255,255,.06);
+  --white:#f4f6f8;--dim:#a7b1ba;--faint:#8b96a0;--orange:#ff4d14;--green:#22e06a;--red:#ff3b30;
+  --yellow:#ffd400;--purple:#c05cff;--blue:#4da6ff;--amber:#ffb347;
+  --font:'GT3 Archivo','Archivo SemiExpanded','Bahnschrift SemiCondensed','Arial Narrow',Arial,sans-serif;
+  font-family:var(--font);color:var(--white);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 3px rgba(0,0,0,.92)}
+.gt3tower *{box-sizing:border-box;margin:0;padding:0}
+.gt3tower .hud{position:absolute;left:0;top:0;transform-origin:0 0}
+.gt3tower .tower-panel{animation:gt3-left .7s .02s cubic-bezier(.2,.85,.25,1) both}
+@keyframes gt3-left{from{opacity:0;transform:translateX(-46px)}to{opacity:1;transform:none}}
+.gt3tower .panel{background:linear-gradient(180deg,var(--panel),var(--panel2));
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-top:3px solid var(--orange);
+  box-shadow:0 12px 32px rgba(0,0,0,.40),inset 0 1px 0 rgba(255,255,255,.12);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%)}
+.gt3tower .tower-head{display:flex;align-items:center;height:58px;padding:0 10px;
+  background:linear-gradient(180deg,rgba(255,255,255,.055),rgba(255,255,255,0) 80%);border-bottom:1px solid var(--line)}
+.gt3tower .flag-icon{width:22px;height:28px;border:1px solid rgba(255,255,255,.30);background:#0b0c0f;display:flex;align-items:center;justify-content:center;flex:none;margin-right:10px}
+.gt3tower .flag-lamp{width:14px;height:16px;background:var(--green);box-shadow:0 0 10px rgba(34,224,106,.65)}
+.gt3tower .flag-icon.yellow .flag-lamp{background:var(--yellow);box-shadow:0 0 10px rgba(255,212,0,.75);animation:gt3-blink .8s steps(2,end) infinite}
+.gt3tower .flag-icon.red .flag-lamp{background:var(--red);box-shadow:0 0 10px rgba(255,59,48,.7);animation:gt3-blink .5s steps(2,end) infinite}
+.gt3tower .flag-icon.cheq .flag-lamp{background:repeating-conic-gradient(#f4f6f8 0% 25%,#08090b 0% 50%) 0/7px 7px;box-shadow:none;outline:1px solid #fff}
+@keyframes gt3-blink{50%{opacity:.28}}
+.gt3tower .lap-box{display:flex;flex-direction:column;justify-content:center;min-width:66px}
+.gt3tower .lap-lab{font-size:8px;font-weight:700;letter-spacing:2.6px;color:var(--faint);line-height:1}
+.gt3tower .lap-line{display:flex;align-items:baseline;margin-top:2px;overflow:hidden}
+.gt3tower .lap-num{font-weight:900;font-size:33px;line-height:.85;letter-spacing:-.5px;display:inline-block}
+.gt3tower .lap-num.roll{animation:gt3-lapRoll .45s cubic-bezier(.2,.9,.2,1)}
+@keyframes gt3-lapRoll{0%{transform:translateY(70%);opacity:0}55%{opacity:1}100%{transform:none;opacity:1}}
+.gt3tower .lap-tot{font-size:13px;font-weight:700;color:var(--faint);margin-left:4px}
+.gt3tower .session{margin-left:auto;text-align:right;line-height:1.15;min-width:0}
+.gt3tower .s-name{display:block;font-weight:900;font-size:12px;letter-spacing:.9px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gt3tower .s-sub{display:block;font-size:8.5px;font-weight:600;letter-spacing:1.5px;color:var(--faint);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gt3tower .lap-progress{position:relative;height:3px;background:rgba(255,255,255,.075)}
+.gt3tower .lap-progress i{display:block;height:100%;background:var(--orange);transition:width .25s linear}
+.gt3tower .lap-progress b{position:absolute;top:0;bottom:0;width:1px;background:rgba(255,255,255,.30)}
+.gt3tower .tower-body{position:relative;overflow:hidden}
+.gt3tower .trow{position:absolute;left:0;right:0;height:28px;display:flex;align-items:center;padding:0 9px 0 0;
+  border-bottom:1px solid var(--line2);transition:top .55s cubic-bezier(.2,.9,.2,1),opacity .3s,background-color .25s}
+.gt3tower .trow.alt{background:rgba(255,255,255,.023)}
+.gt3tower .trow.is-me{background:linear-gradient(90deg,rgba(255,77,20,.38) 0%,rgba(255,77,20,.18) 100%);border-left:3px solid var(--orange)}
+.gt3tower .trow.is-me .r-pos,.gt3tower .trow.is-me .r-name,.gt3tower .trow.is-me .r-gap{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.92)}
+.gt3tower .trow.is-me .r-num{background:var(--orange);color:#08090b}
+.gt3tower .r-pos{position:relative;width:29px;text-align:center;font-weight:900;font-size:13px;color:var(--dim);flex:none}
+.gt3tower .trow.leader .r-pos{color:var(--yellow)}
+.gt3tower .trow.podium .r-pos{color:var(--white)}
+.gt3tower .trow.leader.podium .r-pos{color:var(--yellow)}
+.gt3tower .delta{position:absolute;right:-1px;top:2px;font-size:7.5px;font-weight:900;letter-spacing:0;animation:gt3-delta .45s ease-out}
+.gt3tower .delta.gained{color:var(--green)}
+.gt3tower .delta.lost{color:var(--red)}
+@keyframes gt3-delta{0%{opacity:0;transform:translateY(3px)}100%{opacity:1;transform:none}}
+.gt3tower .r-num{width:28px;height:19px;display:flex;align-items:center;justify-content:center;background:#e7ebee;color:#08090b;
+  font-weight:900;font-size:12px;letter-spacing:.4px;flex:none;margin-right:8px}
+.gt3tower .r-name{flex:1;display:flex;align-items:center;min-width:0;font-weight:700;font-size:12.5px;letter-spacing:.3px;white-space:nowrap;overflow:hidden}
+.gt3tower .r-nm{overflow:hidden;text-overflow:ellipsis}
+.gt3tower .fl-mark{width:5px;height:5px;border-radius:50%;background:var(--purple);flex:none;margin-left:6px}
+.gt3tower .you-tag{background:#08090b;color:var(--orange);font-size:7px;font-weight:900;letter-spacing:1.4px;padding:1px 4px;line-height:1.2;margin-left:6px;flex:none}
+.gt3tower .state-tag{font-size:6.5px;font-weight:900;letter-spacing:1px;line-height:1.25;padding:1px 3px;margin-left:5px;flex:none}
+.gt3tower .state-tag.pit{background:var(--amber);color:#08090b}
+.gt3tower .state-tag.blue{background:var(--blue);color:#04121f}
+.gt3tower .trow.is-me .state-tag.pit{background:#08090b;color:var(--amber)}
+.gt3tower .trow.is-me .state-tag.blue{background:#08090b;color:var(--blue)}
+.gt3tower .r-gap{min-width:62px;text-align:right;font-weight:700;font-size:11.5px;color:var(--dim);flex:none;margin-left:8px}
+.gt3tower .r-gap.leader{font-size:9px;letter-spacing:1.6px;color:var(--faint)}
+.gt3tower .r-gap.lapped{color:var(--amber)}
+.gt3tower .trow.is-me .r-pos,.gt3tower .trow.is-me .r-name{color:#08090b}
+.gt3tower .trow.is-me .fl-mark{background:#08090b}
+.gt3tower .trow.is-me .r-num{background:#08090b;color:var(--orange)}
+.gt3tower .trow.is-me .r-gap{color:#fff}
+.gt3tower .trow.is-me .delta.gained,.gt3tower .trow.is-me .delta.lost{color:#08090b}
+.gt3tower .trow.rowflash:after{content:"";position:absolute;left:0;right:0;top:0;bottom:0;background:rgba(255,255,255,.4);animation:gt3-rowflash .8s ease-out both}
+@keyframes gt3-rowflash{0%{opacity:.85}100%{opacity:0}}
+.gt3tower .tower-foot{display:flex;justify-content:space-between;align-items:center;height:25px;padding:0 10px;border-top:1px solid var(--line);background:rgba(255,255,255,.022);font-size:9px;font-weight:600;letter-spacing:1.7px;color:var(--faint)}
+.gt3tower .tower-foot .series{background:var(--orange);color:#08090b;padding:1px 6px;font-weight:900;letter-spacing:1.1px;font-size:8.5px}
+.gt3tower .status{position:absolute;left:50%;top:50%;margin-left:-90px;width:180px;height:24px;display:flex;align-items:center;justify-content:center;background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--faint);font-size:10px;font-weight:700;letter-spacing:2.2px;color:var(--faint)}
+</style>
+<div class="hud" ng-style="hud.frame">
+
+  <div class="panel tower-panel" ng-if="hud.feed && hud.field.length">
+    <div class="tower-head">
+      <div class="flag-icon" ng-class="hud.flag"><span class="flag-lamp"></span></div>
+      <div class="lap-box">
+        <span class="lap-lab">LAP</span>
+        <div class="lap-line"><span class="lap-num" ng-class="{roll: hud.lapRoll}">{{hud.lap != null ? hud.lap : '&mdash;'}}</span><span class="lap-tot" ng-if="hud.laps">/ {{hud.laps}}</span></div>
+      </div>
+      <div class="session"><span class="s-name">{{hud.trackName}}</span><span class="s-sub">{{hud.raceName}} &middot; {{hud.series}}</span></div>
+    </div>
+    <div class="lap-progress">
+      <i ng-style="{width: (hud.lapFrac != null ? hud.lapFrac * 100 : 0) + '%'}"></i>
+      <b ng-repeat="f in hud.sectorFracs track by $index" ng-style="{left: (f * 100) + '%'}"></b>
+    </div>
+    <div class="tower-body" ng-style="{height: hud.bodyH + 'px'}">
+      <div class="trow" ng-repeat="c in hud.field track by c.id"
+           ng-class="{alt: c.slot % 2 === 1, leader: c.index === 0, podium: c.index < 3, 'is-me': c.isMe, rowflash: c.flash}"
+           ng-style="{top: c.top + 'px', opacity: c.slot >= 0 ? 1 : 0}">
+        <div class="r-pos">{{c.index + 1}}<i class="delta" ng-class="c.deltaCls" ng-if="c.delta">{{c.delta}}</i></div>
+        <div class="r-num">{{c.no != null ? c.no : '&middot;'}}</div>
+        <div class="r-name"><span class="r-nm">{{c.name || ('CAR ' + c.id)}}</span><span class="state-tag pit" ng-if="c.inPit">PIT</span><span class="state-tag blue" ng-if="c.blueFlag">BLUE</span><span class="you-tag" ng-if="c.isMe">YOU</span><span class="fl-mark" ng-if="hud.fl && hud.fl.id === c.id"></span></div>
+        <div class="r-gap" ng-class="{leader: c.index === 0, lapped: c.lapDeficit}">{{c.gapText}}</div>
+      </div>
+    </div>
+    <div class="tower-foot"><span>{{hud.moreCars > 0 ? hud.moreCars + ' MORE CARS' : (hud.total + (hud.total === 1 ? ' CAR' : ' CARS'))}}</span><span class="series">{{hud.series}}</span></div>
+  </div>
+
+  <div class="status" ng-if="!hud.feed || !hud.field.length">AWAITING RACE FEED</div>
+</div>
+</div>

@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GT3 HUD — GT7-style floating chips (mockup)</title>
+<style>
+  *{box-sizing:border-box;margin:0}
+  :root{
+    --chip:rgba(18,20,26,.82); --chip2:rgba(30,33,40,.88);
+    --red:#ff4438; --purple:#a44ee8; --text:#fff; --dim:#b9bfc7; --faint:#8b929b;
+  }
+  body{font-family:"Segoe UI",Arial,sans-serif;color:var(--text)}
+
+  /* ==== simulated gameplay backdrop (not part of the HUD) ==== */
+  .game{position:relative;width:100vw;height:100vh;overflow:hidden;
+    background:linear-gradient(180deg,#7db4d8 0%,#9cc6de 34%,#6f7d64 42%,#5d6b52 55%,#4e5a48 100%)}
+  .game::before{content:"";position:absolute;left:-15%;right:-15%;top:44%;height:56%;
+    background:linear-gradient(180deg,#3a3f3c 0%,#2e3230 100%);transform:perspective(600px) rotateX(58deg);
+    clip-path:polygon(38% 0,62% 0,100% 100%,0 100%)}
+  .game::after{content:"";position:absolute;inset:0;box-shadow:inset 0 -60px 120px rgba(0,0,0,.45)}
+
+  /* ==== DEMO BAR (not in-game) ==== */
+  .demo{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:99;display:flex;gap:6px;
+    background:rgba(0,0,0,.55);padding:6px 10px;border-radius:6px}
+  .demo button{background:#1c2732;border:1px solid #33424f;color:#dfe8ee;border-radius:4px;padding:3px 9px;cursor:pointer;font-size:11px}
+  .demo button:hover{border-color:#fff}
+  .demo span{color:#8b929b;font-size:9px;letter-spacing:1.5px;align-self:center}
+
+  /* ==== GT7-STYLE HUD ==== */
+  .hud{position:absolute;top:18px;left:18px;display:flex;flex-direction:column;gap:6px;width:236px}
+
+  .row1{display:flex;gap:6px;align-items:stretch}
+  .posbox{background:var(--chip);border-radius:8px;padding:5px 12px 6px;display:flex;align-items:baseline;gap:3px}
+  .posbox .big{font-size:34px;font-weight:800;line-height:.9}
+  .posbox .tot{font-size:15px;font-weight:700;color:var(--faint)}
+  .posbox .lab{display:block;font-size:8px;font-weight:700;letter-spacing:1px;color:var(--red);margin-top:1px}
+  .lapchip{background:var(--chip);border-radius:8px;padding:6px 12px;display:flex;flex-direction:column;justify-content:center;margin-left:auto;text-align:right}
+  .lapchip .lab{font-size:8px;font-weight:700;letter-spacing:1px;color:var(--red)}
+  .lapchip .v{font-size:16px;font-weight:800;line-height:1}
+  .lapchip.final{background:var(--red)}
+  .lapchip.final .lab{color:rgba(255,255,255,.85)}
+
+  .tower{display:flex;flex-direction:column;gap:3px}
+  .tr{display:flex;align-items:center;height:26px;border-radius:6px;background:var(--chip);padding:0 4px 0 6px}
+  .tr .n{width:20px;font-size:12px;font-weight:800;color:var(--dim);flex:none}
+  .tr .nm{flex:1;font-size:12.5px;font-weight:700;letter-spacing:.2px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .tr .iv{font-size:10.5px;font-weight:700;background:var(--chip2);color:var(--dim);border-radius:4px;padding:2px 7px;margin:0 4px 0 8px;flex:none}
+  .tr .iv.hot{background:var(--red);color:#fff}
+  .tr .fl{width:16px;height:11px;border-radius:2px;margin-right:6px;flex:none}
+  .tr.me{background:#f4f5f6}
+  .tr.me .n{color:#e03c30}
+  .tr.me .nm{color:#101216}
+  .tr.me .iv{background:var(--red);color:#fff}
+  .tr.gap0 .iv{background:var(--red);color:#fff}
+
+  .flchip{display:flex;align-items:center;gap:0;border-radius:6px;overflow:hidden;width:max-content}
+  .flchip .fl{background:var(--purple);font-size:11px;font-weight:800;padding:5px 8px;letter-spacing:.5px}
+  .flchip .who{background:var(--chip);font-size:10.5px;font-weight:600;color:var(--dim);padding:5px 9px;white-space:nowrap}
+  .flchip .t{background:var(--chip2);font-size:12.5px;font-weight:800;padding:5px 10px;transition:background .3s}
+  .flchip.hot .t{background:var(--purple);color:#fff;animation:flp 1s ease-out 2}
+  @keyframes flp{0%{background:#c77bf5}100%{background:var(--purple)}}
+
+  .flagrow{display:flex;gap:6px}
+  .fchip{font-size:10px;font-weight:800;letter-spacing:1px;padding:4px 10px;border-radius:6px;display:none}
+  .fchip.on{display:block;animation:blink 1s steps(2,end) infinite}
+  .fchip.y{background:#ffd23f;color:#111}
+  .fchip.b{background:#3f9dff;color:#03101d}
+  .fchip.w{background:#e9eff5;color:#111}
+  .fchip.f{background:repeating-conic-gradient(#111 0% 25%,#fff 0% 50%) 0/8px 8px;color:transparent;box-shadow:inset 0 0 0 1px #fff}
+  @keyframes blink{50%{opacity:.35}}
+
+  .mock-note{position:fixed;bottom:8px;left:50%;transform:translateX(-50%);font-size:9px;letter-spacing:2px;color:rgba(255,255,255,.55)}
+</style>
+</head>
+<body>
+<div class="demo">
+  <span>DEMO (NOT IN-GAME)</span>
+  <button onclick="finalLap()">Final lap</button>
+  <button onclick="setFlag('y')">Yellow</button>
+  <button onclick="setFlag('b')">Blue</button>
+  <button onclick="setFlag('f')">Chequered</button>
+  <button onclick="clearFlags()">Clear</button>
+  <button onclick="hotFL()">Fastest lap</button>
+</div>
+
+<div class="game">
+  <div class="hud">
+    <div class="row1">
+      <div class="posbox"><span class="big">3</span><span class="tot">/10</span><span class="lab">POSITION</span></div>
+      <div class="lapchip" id="lapchip"><span class="lab">LAP</span><span class="v" id="lapv">2/4</span></div>
+    </div>
+
+    <div class="flagrow">
+      <div class="fchip y" id="fy">YELLOW</div>
+      <div class="fchip b" id="fb">BLUE</div>
+      <div class="fchip f" id="fc">FINISH</div>
+    </div>
+
+    <div class="tower" id="tower"></div>
+
+    <div class="flchip" id="flchip">
+      <div class="fl">FL</div><div class="who" id="flwho">fastestlap</div><div class="t mono" id="flt" style="font-family:Consolas,monospace">7:04.213</div>
+    </div>
+  </div>
+</div>
+<div class="mock-note">UI MOCKUP · FAKE DATA · GT7-STYLE FLOATING CHIPS · TRANSPARENT BG</div>
+
+<script>
+const CARS=[
+ {n:1,nm:'jogRieux',iv:'—',cc:'#2f7de1'},
+ {n:2,nm:'GTP_daan',iv:'+1.590',cc:'#f2a900'},
+ {n:3,nm:'VRS_Racing',iv:'+3.907',cc:'#e63946',me:true},
+ {n:4,nm:'limerock525',iv:'+5.142',cc:'#00b389'},
+ {n:5,nm:'Bruna_uK77',iv:'+8.371',cc:'#c08cff'},
+ {n:6,nm:'MrBimPamPOU',iv:'+11.09',cc:'#ff8c42'},
+ {n:7,nm:'Viole_TheCoupe',iv:'+15.54',cc:'#4da6ff'},
+ {n:8,nm:'MonAm79',iv:'+19.21',cc:'#9aa7b0'},
+];
+function tower(){
+  document.getElementById('tower').innerHTML=CARS.map(c=>`
+   <div class="tr ${c.me?'me':''} ${c.iv==='—'?'gap0':''}">
+     <div class="n">${c.n}</div>
+     <div class="fl" style="background:${c.cc}"></div>
+     <div class="nm">${c.nm}</div>
+     <div class="iv ${c.iv==='—'||c.me?'hot':''}">${c.iv}</div>
+   </div>`).join('');
+}
+tower();
+function finalLap(){
+  const l=document.getElementById('lapchip');l.classList.add('final');
+  document.getElementById('lapv').textContent='4/4';
+  document.querySelector('.lapchip .lab').textContent='FINAL LAP';
+}
+function setFlag(f){
+  clearFlags();
+  document.getElementById({y:'fy',b:'fb',f:'fc'}[f]).classList.add('on');
+}
+function clearFlags(){document.querySelectorAll('.fchip').forEach(e=>e.classList.remove('on'));}
+function hotFL(){
+  document.getElementById('flwho').textContent='fastestlap — VRS_Racing';
+  const c=document.getElementById('flchip');c.classList.remove('hot');void c.offsetWidth;c.classList.add('hot');
+}
+</script>
+</body>
+</html>

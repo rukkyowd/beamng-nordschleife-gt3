@@ -1,0 +1,13 @@
+{
+	"fileversion": 2,
+	"actions": {
+		"gt3_timer_pause_resume": {"order": 1, "title": "Stop/Resume Timer", "desc": "Stops and resumes timing", "onDown": "controller.getControllerSafe('gt3Timer').gt3_timer_pause_resume()"},
+		"gt3_timer_reset": {"order": 2, "title": "Reset Timer", "desc": "Resets timer", "onDown": "controller.getControllerSafe('gt3Timer').gt3_timer_reset()"},
+		"gt3_pitLimiter_on_off": {"order": 3, "title": "Pit Limiter on/off", "desc": "Pit Limiter on/off", "onDown": "controller.getControllerSafe('gt3PitLimiter').pitLimiter_on_off()"},
+		"gt3_tc_up": {"order": 4, "title": "TC Level Up", "desc": "More traction control intervention (10 = most)", "onDown": "controller.getControllerSafe('gt3DriverAids').tcUp()"},
+		"gt3_tc_down": {"order": 5, "title": "TC Level Down", "desc": "Less traction control intervention (0 = off)", "onDown": "controller.getControllerSafe('gt3DriverAids').tcDown()"},
+		"gt3_abs_up": {"order": 6, "title": "ABS Level Up", "desc": "Less wheel slip under braking (12 = most stable)", "onDown": "controller.getControllerSafe('gt3DriverAids').absUp()"},
+		"gt3_abs_down": {"order": 7, "title": "ABS Level Down", "desc": "More wheel slip under braking (0 = most aggressive)", "onDown": "controller.getControllerSafe('gt3DriverAids').absDown()"},
+		"gt3_engine_map": {"order": 8, "title": "Engine Map (Race / Safety Car)", "desc": "Cycles between the RACE and SAFETY CAR engine maps", "onDown": "controller.getControllerSafe('gt3DriverAids').nextEngineMap()"}
+	}
+}

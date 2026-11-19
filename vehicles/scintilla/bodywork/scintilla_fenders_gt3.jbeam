@@ -1,0 +1,1082 @@
+{
+"scintilla_fender_gt3_R": {
+    "information":{
+        "authors":"Turbo49",
+        "name":"GT3 Front Right Fender",
+        "value":1580,
+    },
+
+    "slotType" : "scintilla_fender_R",
+
+    "slots":[
+        ["type", "default", "description"],
+        ["scintilla_fenderflare_FR","", "Front Right Fender Flare"],
+        ["scintilla_innerfender_FR_gt3","scintilla_innerfender_FR_gt3", "Front Right Inner Fender"],
+        ["scintilla_headlight_R","scintilla_headlight_R", "Right Headlight"],
+        ["scintilla_fender_cover_R","scintilla_fender_cover_R", "Right Fender Trim", {"coreSlot":true}],
+    ],
+    "flexbodies": [
+         ["mesh", "[group]:", "nonFlexMaterials"],
+         ["scintilla_fender_R_gt3", ["scintilla_fender_R"]],
+         ["scintilla_fender_R_gt3_vents", ["scintilla_fender_R"]],
+    ],
+    "nodes": [
+         ["id", "posX", "posY", "posZ"],
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_METAL"},
+         //--FENDER--
+         {"collision":true},
+         {"selfCollision":true},
+         {"nodeWeight":0.4},
+         {"group":"scintilla_fender_R"},
+         ["fe1r",-0.483,-2.202,0.507],
+
+         ["fe2r",-0.435,-2.024,0.601],
+         ["fe2rr",-0.788,-2.008,0.52],
+
+         ["fe3r",-0.39,-1.723,0.719],
+         ["fe3rr",-0.839,-1.732,0.715],
+         ["fe3rrr",-0.967,-1.671,0.514, {"group":["scintilla_fender_R", "scintilla_innerfender_FR"]}],
+
+         ["fe4r",-0.453,-1.378,0.783],
+         ["fe4rr",-0.86,-1.419,0.819],
+         ["fe4rrr",-0.967,-1.407,0.713, {"group":["scintilla_fender_R", "scintilla_innerfender_FR"]}],
+
+         ["fe5rr",-0.78,-0.881,0.814],
+         ["fe5rrr",-0.967,-1.117,0.654, {"group":["scintilla_fender_R", "scintilla_innerfender_FR"]}],
+
+         //rigidifier
+         {"selfCollision":false, "collision":false},
+         {"nodeWeight":1.0},
+         ["fe6r",-0.718,-1.415,0.553, {"group":""}],
+    ],
+    "beams": [
+          ["id1:", "id2:"],
+          //--FENDER--
+          {"beamType":"|NORMAL", "beamPrecompression":1, "beamLongBound":1.0, "beamShortBound":1.0},
+          {"beamSpring":401000,"beamDamp":20},
+          {"beamDeform":43750,"beamStrength":70000},
+          //main shape
+          {"deformLimitExpansion":1.2},
+          {"deformGroup":"headlightglass_R_break", "deformationTriggerRatio":0.01}
+          ["fe1r", "fe2rr"],
+          ["fe2rr", "fe3rr"],
+          ["fe3rr", "fe2r"],
+          ["fe2r", "fe1r"],
+          ["fe3rr", "fe4rr"],
+          ["fe3r", "fe2r"],
+          ["fe4rr", "fe3r"],
+          {"deformGroup":""}
+          ["fe2rr", "fe3rrr"],
+          ["fe3rrr", "fe4rrr"],
+          ["fe4rrr", "fe4rr"],
+          ["fe3rr", "fe4rrr"],
+          ["fe3r", "fe4r"],
+          ["fe4rr", "fe5rr"],
+          ["fe5rr", "fe4r"],
+          ["fe4rrr", "fe5rrr"],
+          ["fe5rrr", "fe5rr"],
+
+          //cross
+          {"deformLimitExpansion":""},
+          {"beamDeform":19000,"beamStrength":30400},
+          {"deformGroup":"headlightglass_R_break", "deformationTriggerRatio":0.01}
+          ["fe2rr", "fe2r"],
+          ["fe1r", "fe3rr"],
+          ["fe3rr", "fe3r"],
+          ["fe2r", "fe4rr"],
+          {"deformGroup":""}
+          ["fe2rr", "fe4rrr"],
+          ["fe3rrr", "fe3rr"],
+          ["fe3rrr", "fe4rr"],
+          ["fe4rr", "fe4r"],
+          ["fe3r", "fe5rr"],
+          ["fe4rr", "fe5rrr"],
+          ["fe4rrr", "fe5rr"],
+
+          //rigids
+          {"beamDeform":20700,"beamStrength":33120},
+          //vertical/corner
+          ["fe3rrr", "fe3r"],
+          ["fe4rrr", "fe4r"],
+          ["fe5rrr", "fe4r"],
+
+          //lengthwise
+          {"beamDeform":13200,"beamStrength":21120}
+          ["fe2rr", "fe4rr"],
+          ["fe3rr", "fe5rr"],
+          ["fe3rrr", "fe5rrr"],
+          ["fe1r", "fe3r", {"deformGroup":"headlightglass_R_break", "deformationTriggerRatio":0.01}],
+          ["fe2r", "fe4r"],
+
+          //rigidifier
+          {"beamDeform":8200,"beamStrength":13120}
+          ["fe6r", "fe4rrr"],
+          ["fe6r", "fe4rr"],
+          ["fe6r", "fe4r"],
+          ["fe6r", "fe5rrr"],
+          ["fe6r", "fe5rr"],
+          ["fe6r", "fe3rrr"],
+          {"deformGroup":"headlightglass_R_break", "deformationTriggerRatio":0.01}
+          ["fe6r", "fe3rr"],
+          ["fe6r", "fe3r"],
+          ["fe6r", "fe2rr"],
+          ["fe6r", "fe2r"],
+          ["fe6r", "fe1r"],
+          {"deformGroup":""}
+
+          //attach
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+          {"beamDeform":25500,"beamStrength":30000},
+          {"breakGroup":"fender_a_R"},
+          ["fe5rr", "f5rr"],
+          ["f5rr", "fe5rrr"],
+          ["f6rrr", "fe5rrr"],
+          ["f6rrr", "fe5rr"],
+          ["fe5rr", "f6rr"],
+          ["fe4r", "f6rr"],
+          ["fe4r", "f6r"],
+          ["f6r", "fe5rr"],
+          ["fe4r", "fx4r"],
+          ["fe5rr", "fx4r"],
+          {"breakGroup":"fender_b_R"},
+          {"beamDeform":12750,"beamStrength":15000},
+          {"deformGroup":"headlightglass_R_break", "deformationTriggerRatio":0.01}
+          ["fe1r", "bbf2r"],
+          ["fe2r", "bbf2r"],
+          ["fe2rr", "bbf2r"],
+          ["fe1r", "bbf1r"],
+          {"deformGroup":""}
+          {"breakGroup":"fender_c_R"},
+          ["fe3rr", "f13rr"],
+          ["fe3rrr", "f13rr"],
+          ["fe4rrr", "f13rr"],
+          ["f13rr", "fe3r"],
+          {"breakGroup":"fender_d_R"},
+          {"optional":true},
+          ["fe3rrr", "fbs4rrr"],
+          ["fbs4rrr", "fe2rr"],
+          ["fe3rr", "fbs4rrr"],
+          {"optional":false},
+          {"breakGroup":""},
+
+          //fender support beams
+          {"beamType":"|SUPPORT","beamLongBound":10},
+          {"beamSpring":101000,"beamDamp":10},
+          {"beamDeform":15080,"beamStrength":178000},
+          ["fe5rr", "f5rr"],
+          ["fe5rrr", "f5rr"],
+          ["fe4r", "f6r"],
+          ["fe4r", "fx4r"],
+          ["fe4r", "fx3r"],
+          ["fe3r", "fx3r"],
+          ["fe2r", "bbf2r"],
+          ["fe2r", "fx3r"],
+          ["fe1r", "bbf2r"],
+          ["fe1r", "bbf2"],
+          ["fe3rr", "f13rr"],
+          ["fe5rr", "f6rr"],
+          ["fe5rr", "f6r"],
+          //to hood
+          {"beamLongBound":35},
+          {"optional":true},
+          ["fe1r", "h4r"],
+          ["fe2r", "h3r"],
+          ["fe3r", "h2r"],
+          ["fe4r", "h1"],
+          {"beamLongBound":10},
+          ["fe2rr", "h4r"],
+          ["fe3rr", "h3r"],
+          ["fx4r", "h2r"],
+          ["fe5rr", "h1r"],
+          //to front bumper support
+          ["fbs2rrr", "fe3rrr"],
+          ["fbs1rr", "fe2rr"],
+          ["fe2rr", "fbs2rrr"],
+          ["fbs1rr", "fe3rrr"],
+          ["fe1r", "fbs1r"],
+          ["fbs1r", "fe2rr"],
+          ["fbs1rr", "fe1r"],
+          ["fe2r", "fbs1r"],
+          ["fe2r", "fbs1rr"],
+          ["fe3rr", "fbs1rr"],
+          ["fe3rr", "fbs2rrr"],
+          //to door
+          {"beamPrecompression":0.7},
+          ["fe4rrr", "d4r"],
+          ["fe4rr", "d7r"],
+          {"beamLongBound":25},
+          ["fe5rr", "d7r"],
+          ["fe5rrr", "d4r"],
+          {"optional":false},
+
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+          {"deformLimitExpansion":1.2},
+    ],
+    "triangles": [
+            ["id1:","id2:","id3:"],
+            //right fender
+            {"groundModel":"metal"},
+            {"group":"scintilla_fender_R"},
+            {"dragCoef":5.8404, "liftCoef":4.5877},
+            ["fe2rr",  "fe1r",   "fe3rr", {"liftCoef":18.3508}],
+            ["fe2r",   "fe3rr",  "fe1r", {"liftCoef":18.3508}],
+            ["fe3rr",  "fe2r",   "fe3r", {"liftCoef":18.3508}],
+            ["fe3rr",  "fe3r",   "fe4rr", {"liftCoef":18.3508}],
+            ["fe4rr",  "fe3r",   "fe4r", {"liftCoef":18.3508}],
+            ["fe5rr",  "fe4rr",  "fe4r"],
+            ["fe4rrr", "fe4rr",  "fe5rr"],
+            ["fe5rrr", "fe4rrr", "fe5rr"],
+            ["fe4rrr", "fe3rr",  "fe4rr"],
+            ["fe3rrr", "fe3rr",  "fe4rrr"],
+            ["fe3rrr", "fe2rr",  "fe3rr"],
+            {"group":""},
+    ],
+},
+"scintilla_fender_gt3_L": {
+    "information":{
+        "authors":"Turbo49",
+        "name":"GT3 Front Left Fender",
+        "value":1580,
+    },
+
+    "slotType" : "scintilla_fender_L",
+
+    "slots":[
+        ["type", "default", "description"],
+        ["scintilla_fenderflare_FL","", "Front Left Fender Flare"],
+        ["scintilla_innerfender_FL_gt3","scintilla_innerfender_FL_gt3", "Front Left Inner Fender"],
+        ["scintilla_headlight_L","scintilla_headlight_L", "Left Headlight"],
+        ["scintilla_fender_cover_L","scintilla_fender_cover_L", "Left Fender Trim", {"coreSlot":true}],
+    ],
+    "flexbodies": [
+         ["mesh", "[group]:", "nonFlexMaterials"],
+         ["scintilla_fender_L_gt3", ["scintilla_fender_L"]],
+         ["scintilla_fender_L_gt3_vents", ["scintilla_fender_L"]],
+    ],
+    "nodes": [
+         ["id", "posX", "posY", "posZ"],
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_METAL"},
+         //--FENDER--
+         {"collision":true},
+         {"selfCollision":true},
+         {"nodeWeight":0.4},
+         {"group":"scintilla_fender_L"},
+         ["fe1l",0.483,-2.202,0.507],
+
+         ["fe2l",0.435,-2.024,0.601],
+         ["fe2ll",0.788,-2.008,0.52],
+
+         ["fe3l",0.39,-1.723,0.719],
+         ["fe3ll",0.839,-1.732,0.715],
+         ["fe3lll",0.967,-1.671,0.514, {"group":["scintilla_fender_L", "scintilla_innerfender_FL"]}],
+
+         ["fe4l",0.453,-1.378,0.783],
+         ["fe4ll",0.86,-1.419,0.819],
+         ["fe4lll",0.967,-1.407,0.713, {"group":["scintilla_fender_L", "scintilla_innerfender_FL"]}],
+
+         ["fe5ll",0.78,-0.881,0.814],
+         ["fe5lll",0.967,-1.117,0.654, {"group":["scintilla_fender_L", "scintilla_innerfender_FL"]}],
+
+         //rigidifier
+         {"selfCollision":false, "collision":false},
+         {"nodeWeight":1.0},
+         ["fe6l",0.718,-1.415,0.553, {"group":""}],
+    ],
+    "beams": [
+          ["id1:", "id2:"],
+          //--FENDER--
+          {"beamType":"|NORMAL", "beamPrecompression":1, "beamLongBound":1.0, "beamShortBound":1.0},
+          {"beamSpring":401000,"beamDamp":20},
+          {"beamDeform":43750,"beamStrength":70000},
+          //main shape
+          {"deformLimitExpansion":1.2},
+          {"deformGroup":"headlightglass_L_break", "deformationTriggerRatio":0.01}
+          ["fe1l", "fe2ll"],
+          ["fe2ll", "fe3ll"],
+          ["fe3ll", "fe2l"],
+          ["fe2l", "fe1l"],
+          ["fe3ll", "fe4ll"],
+          ["fe3l", "fe2l"],
+          ["fe4ll", "fe3l"],
+          {"deformGroup":""}
+          ["fe2ll", "fe3lll"],
+          ["fe3lll", "fe4lll"],
+          ["fe4lll", "fe4ll"],
+          ["fe3ll", "fe4lll"],
+          ["fe3l", "fe4l"],
+          ["fe4ll", "fe5ll"],
+          ["fe5ll", "fe4l"],
+          ["fe4lll", "fe5lll"],
+          ["fe5lll", "fe5ll"],
+
+          //cross
+          {"deformLimitExpansion":""},
+          {"beamDeform":19000,"beamStrength":30400},
+          {"deformGroup":"headlightglass_L_break", "deformationTriggerRatio":0.01}
+          ["fe2ll", "fe2l"],
+          ["fe1l", "fe3ll"],
+          ["fe3ll", "fe3l"],
+          ["fe2l", "fe4ll"],
+          {"deformGroup":""}
+          ["fe2ll", "fe4lll"],
+          ["fe3lll", "fe3ll"],
+          ["fe3lll", "fe4ll"],
+          ["fe4ll", "fe4l"],
+          ["fe3l", "fe5ll"],
+          ["fe4ll", "fe5lll"],
+          ["fe4lll", "fe5ll"],
+
+          //rigids
+          {"beamDeform":20700,"beamStrength":33120},
+          //vertical/corner
+          ["fe3lll", "fe3l"],
+          ["fe4lll", "fe4l"],
+          ["fe5lll", "fe4l"],
+
+          //lengthwise
+          {"beamDeform":13200,"beamStrength":21120}
+          ["fe2ll", "fe4ll"],
+          ["fe3ll", "fe5ll"],
+          ["fe3lll", "fe5lll"],
+          ["fe1l", "fe3l", {"deformGroup":"headlightglass_L_break", "deformationTriggerRatio":0.01}],
+          ["fe2l", "fe4l"],
+
+          //rigidifier
+          {"beamDeform":8200,"beamStrength":13120}
+          ["fe6l", "fe4lll"],
+          ["fe6l", "fe4ll"],
+          ["fe6l", "fe4l"],
+          ["fe6l", "fe5lll"],
+          ["fe6l", "fe5ll"],
+          ["fe6l", "fe3lll"],
+          {"deformGroup":"headlightglass_L_break", "deformationTriggerRatio":0.01}
+          ["fe6l", "fe3ll"],
+          ["fe6l", "fe3l"],
+          ["fe6l", "fe2ll"],
+          ["fe6l", "fe2l"],
+          ["fe6l", "fe1l"],
+          {"deformGroup":""}
+
+          //attach
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+          {"beamDeform":25500,"beamStrength":30000},
+          {"breakGroup":"fender_a_L"},
+          ["fe5ll", "f5ll"],
+          ["f5ll", "fe5lll"],
+          ["f6lll", "fe5lll"],
+          ["f6lll", "fe5ll"],
+          ["fe5ll", "f6ll"],
+          ["fe4l", "f6ll"],
+          ["fe4l", "f6l"],
+          ["f6l", "fe5ll"],
+          ["fe4l", "fx4l"],
+          ["fe5ll", "fx4l"],
+          {"breakGroup":"fender_b_L"},
+          {"beamDeform":12750,"beamStrength":15000},
+          {"deformGroup":"headlightglass_L_break", "deformationTriggerRatio":0.01}
+          ["fe1l", "bbf2l"],
+          ["fe2l", "bbf2l"],
+          ["fe2ll", "bbf2l"],
+          ["fe1l", "bbf1l"],
+          {"deformGroup":""}
+          {"breakGroup":"fender_c_L"},
+          ["fe3ll", "f13ll"],
+          ["fe3lll", "f13ll"],
+          ["fe4lll", "f13ll"],
+          ["f13ll", "fe3l"],
+          {"breakGroup":"fender_d_L"},
+          {"optional":true},
+          ["fe3lll", "fbs4lll"],
+          ["fbs4lll", "fe2ll"],
+          ["fe3ll", "fbs4lll"],
+          {"optional":false},
+          {"breakGroup":""},
+
+          //fender support beams
+          {"beamType":"|SUPPORT","beamLongBound":10},
+          {"beamSpring":101000,"beamDamp":10},
+          {"beamDeform":15080,"beamStrength":178000},
+          ["fe5ll", "f5ll"],
+          ["fe5lll", "f5ll"],
+          ["fe4l", "f6l"],
+          ["fe4l", "fx4l"],
+          ["fe4l", "fx3l"],
+          ["fe3l", "fx3l"],
+          ["fe2l", "bbf2l"],
+          ["fe2l", "fx3l"],
+          ["fe1l", "bbf2l"],
+          ["fe1l", "bbf2"],
+          ["fe3ll", "f13ll"],
+          ["fe5ll", "f6ll"],
+          ["fe5ll", "f6l"],
+          //to hood
+          {"beamLongBound":35},
+          {"optional":true},
+          ["fe1l", "h4l"],
+          ["fe2l", "h3l"],
+          ["fe3l", "h2l"],
+          ["fe4l", "h1"],
+          {"beamLongBound":10},
+          ["fe2ll", "h4l"],
+          ["fe3ll", "h3l"],
+          ["fx4l", "h2l"],
+          ["fe5ll", "h1l"],
+          //to front bumper support
+          ["fbs2lll", "fe3lll"],
+          ["fbs1ll", "fe2ll"],
+          ["fe2ll", "fbs2lll"],
+          ["fbs1ll", "fe3lll"],
+          ["fe1l", "fbs1l"],
+          ["fbs1l", "fe2ll"],
+          ["fbs1ll", "fe1l"],
+          ["fe2l", "fbs1l"],
+          ["fe2l", "fbs1ll"],
+          ["fe3ll", "fbs1ll"],
+          ["fe3ll", "fbs2lll"],
+          //to door
+          {"beamPrecompression":0.7},
+          ["fe4lll", "d4l"],
+          ["fe4ll", "d7l"],
+          {"beamLongBound":25},
+          ["fe5ll", "d7l"],
+          ["fe5lll", "d4l"],
+          {"optional":false},
+
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+          {"deformLimitExpansion":1.2},
+    ],
+    "triangles": [
+            ["id1:","id2:","id3:"],
+            //left fender
+            {"groundModel":"metal"},
+            {"group":"scintilla_fender_L"},
+            {"dragCoef":5.8404, "liftCoef":4.5877},
+            ["fe1l",   "fe2ll",  "fe3ll", {"liftCoef":18.3508}],
+            ["fe3ll",  "fe2l",   "fe1l", {"liftCoef":18.3508}],
+            ["fe2l",   "fe3ll",  "fe3l", {"liftCoef":18.3508}],
+            ["fe3l",   "fe3ll",  "fe4ll", {"liftCoef":18.3508}],
+            ["fe3l",   "fe4ll",  "fe4l", {"liftCoef":18.3508}],
+            ["fe4ll",  "fe5ll",  "fe4l"],
+            ["fe4ll",  "fe4lll", "fe5ll"],
+            ["fe4lll", "fe5lll", "fe5ll"],
+            ["fe3ll",  "fe4lll", "fe4ll"],
+            ["fe3ll",  "fe3lll", "fe4lll"],
+            ["fe2ll",  "fe3lll", "fe3ll"],
+            {"group":""},
+    ],
+},
+"scintilla_innerfender_FR_gt3":
+{
+    "information":{
+        "authors":"Turbo49",
+        "name":"Front Right Inner Fender",
+        "value":150,
+    },
+    "slotType" : "scintilla_innerfender_FR_gt3",
+    "flexbodies":[
+        ["mesh", "[group]:","nonFlexMaterials"],
+        ["scintilla_front_wheelhouse_R_gt3", ["scintilla_innerfender_FR", "scintilla_fender_R"]],
+    ],
+
+    "nodes":[
+         ["id", "posX", "posY", "posZ"],
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_PLASTIC"},
+
+         //--INNER FENDER--
+         {"selfCollision":false},
+         {"collision":true},
+         {"nodeWeight":0.2},
+         {"group":"scintilla_innerfender_FR"}
+         ["fif1r",-0.515,-1.67,0.149],
+         ["fif1rr",-0.911,-1.696,0.149],
+         ["fif2r",-0.5,-1.087,0.149],
+         ["fif2rr",-0.911,-0.941,0.149],
+         ["fif3r",-0.5,-1.584,0.51],
+         ["fif4r",-0.5,-1.14,0.51],
+         {"group":"none"},
+        ],
+    "beams":[
+          ["id1:", "id2:"],
+          //--INNER FENDER--
+
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1, "beamShortBound":1},
+
+          //inner fender main shape
+          {"deformLimitExpansion":1.2},
+          {"beamSpring":100100,"beamDamp":50},
+          {"beamDeform":35000,"beamStrength":56000},
+          ["fe3rrr", "fif1rr"],
+          ["fif3r", "fif1r"],
+          ["fif4r", "fif2r"],
+          ["fe5rrr", "fif2rr"],
+          ["fif2rr", "fif2r"],
+          ["fif1r", "fif1rr"],
+          ["fe3rrr", "fif3r"],
+          ["fe5rrr", "fif4r"],
+          ["fif4r", "fif3r"],
+
+          //surficial crossing
+          {"deformLimitExpansion":""},
+          {"beamDeform":15000,"beamStrength":24000},
+          ["fif2r", "fe5rrr"],
+          ["fif4r", "fif2rr"],
+          ["fif1r", "fe3rrr"],
+          ["fif1rr", "fif3r"],
+          ["fif2r", "fif1r"],
+          ["fif1r", "fif4r"],
+          ["fif2r", "fif3r"],
+          ["fe5rrr", "fif3r"],
+          ["fe3rrr", "fif4r"],
+          ["fe4rrr", "fif4r"],
+          ["fe4rrr", "fif3r"],
+
+          //rigids
+          {"beamDeform":10000,"beamStrength":16000},
+          ["fif2r", "fe3rrr"],
+          ["fif1r", "fe5rrr"],
+          ["fif2rr", "fif3r"],
+          ["fif1rr", "fif4r"],
+          ["fif4r", "fe5rr"],
+          ["fif3r", "fe4rr"],
+          ["fif4r", "fe4rr"],
+          ["fif3r", "fe3rr"],
+          ["fif2rr", "fe5rr"],
+          ["fif2r", "fe5rr"],
+          ["fif1rr", "fe2rr"],
+          ["fif1r", "fe2rr"],
+          ["fif3r", "fe2rr"],
+
+          //attach to subframe
+          {"deformLimitExpansion":""},
+          {"beamSpring":245000,"beamDamp":50},
+          {"beamDeform":8500,"beamStrength":8000},
+          {"breakGroup":"innerfender_FL_a"},
+          ["fif1r", "fx1r"],
+          ["fif1r", "fx2r"],
+          ["fif2r", "fx2r"],
+          ["fif2r", "fx1r"],
+          ["fif1rr", "fx1r"],
+          ["fif2rr", "fx2r"],
+          ["fif2rr", "f1rr"],
+          ["fif2rr", "f5rr"],
+          {"breakGroup":"innerfender_FL_b"},
+          ["fif3r", "fx3r"],
+          ["fif3r", "fx4r"],
+          ["fif4r", "fx4r"],
+          ["fif4r", "fx3r"],
+          ["fif3r", "fx1r"],
+          ["fif4r", "fx2r"],
+          {"breakGroup":"innerfender_FL_c"},
+          {"optional":true}
+          ["fif1rr", "fbs2rrr"],
+          ["fif1rr", "fbs4rrr"],
+          ["fif1rr", "fbs1rr"],
+          ["fif1rr", "fbs2rr"],
+          {"optional":false}
+          {"breakGroup":""},
+
+          //fender support beams
+          {"beamType":"|SUPPORT","beamLongBound":10},
+          {"beamSpring":101000,"beamDamp":10},
+          {"beamDeform":8080,"beamStrength":178000},
+          ["fif1r", "fx1r"],
+          ["fif2r", "fx2r"],
+          ["fif4r", "fx4r"],
+          ["fif3r", "fx3r"],
+          ["fif2r", "f2r"],
+          ["fif2rr", "f2rr"],
+          ["fif4r", "f7r"],
+          ["fx4r", "f7rr"],
+          ["fif2r", "f2rr"],
+          //to front bumper support
+          {"optional":true}
+          ["fif1rr", "fbs2rrr"],
+          ["fif1rr", "fbs1rr"],
+          ["fif1r", "fbs1rr"],
+          {"optional":false},
+
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+          {"deformLimitExpansion":1.2},
+
+    ],
+    "triangles": [
+         ["id1:","id2:","id3:"],
+         //inner fender
+         {"groundModel":"metal"},
+         {"group":"scintilla_innerfender_FR"},
+         {"dragCoef":2.3362, "liftCoef":2.0972},
+         {"triangleType":"NONCOLLIDABLE"},
+         ["fif3r",  "fe3rrr", "fe4rrr"],
+         ["fif4r",  "fe4rrr", "fe5rrr"],
+         ["fif3r",  "fe4rrr", "fif4r"],
+         ["fif1rr", "fe3rrr", "fif3r"],
+         ["fif1rr", "fif3r",  "fif1r"],
+         ["fif2rr", "fif4r",  "fe5rrr"],
+         ["fif2r",  "fif4r",  "fif2rr"],
+         {"triangleType":"NORMALTYPE"},
+         {"group":""},
+    ],
+},
+"scintilla_innerfender_FL_gt3":
+{
+    "information":{
+        "authors":"Turbo49",
+        "name":"Front Left Inner Fender",
+        "value":150,
+    },
+    "slotType" : "scintilla_innerfender_FL_gt3",
+    "flexbodies":[
+        ["mesh", "[group]:","nonFlexMaterials"],
+        ["scintilla_front_wheelhouse_L_gt3", ["scintilla_innerfender_FL", "scintilla_fender_L"]],
+    ],
+
+    "nodes":[
+         ["id", "posX", "posY", "posZ"],
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_PLASTIC"},
+
+         //--INNER FENDER--
+         {"selfCollision":false},
+         {"collision":true},
+         {"nodeWeight":0.4},
+         {"group":"scintilla_innerfender_FL"}
+         ["fif1l",0.515,-1.67,0.149],
+         ["fif1ll",0.911,-1.696,0.149],
+         ["fif2l",0.5,-1.087,0.149],
+         ["fif2ll",0.911,-0.941,0.149],
+         ["fif3l",0.5,-1.584,0.51],
+         ["fif4l",0.5,-1.14,0.51],
+         {"group":"none"},
+        ],
+    "beams":[
+          ["id1:", "id2:"],
+          //--INNER FENDER--
+
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1, "beamShortBound":1},
+
+          //inner fender main shape
+          {"deformLimitExpansion":1.2},
+          {"beamSpring":100100,"beamDamp":50},
+          {"beamDeform":35000,"beamStrength":56000},
+          ["fe3lll", "fif1ll"],
+          ["fif3l", "fif1l"],
+          ["fif4l", "fif2l"],
+          ["fe5lll", "fif2ll"],
+          ["fif2ll", "fif2l"],
+          ["fif1l", "fif1ll"],
+          ["fe3lll", "fif3l"],
+          ["fe5lll", "fif4l"],
+          ["fif4l", "fif3l"],
+
+          //surficial crossing
+          {"deformLimitExpansion":""},
+          {"beamDeform":15000,"beamStrength":24000},
+          ["fif2l", "fe5lll"],
+          ["fif4l", "fif2ll"],
+          ["fif1l", "fe3lll"],
+          ["fif1ll", "fif3l"],
+          ["fif2l", "fif1l"],
+          ["fif1l", "fif4l"],
+          ["fif2l", "fif3l"],
+          ["fe5lll", "fif3l"],
+          ["fe3lll", "fif4l"],
+          ["fe4lll", "fif4l"],
+          ["fe4lll", "fif3l"],
+
+          //rigids
+          {"beamDeform":10000,"beamStrength":16000},
+          ["fif2l", "fe3lll"],
+          ["fif1l", "fe5lll"],
+          ["fif2ll", "fif3l"],
+          ["fif1ll", "fif4l"],
+          ["fif4l", "fe5ll"],
+          ["fif3l", "fe4ll"],
+          ["fif4l", "fe4ll"],
+          ["fif3l", "fe3ll"],
+          ["fif2ll", "fe5ll"],
+          ["fif2l", "fe5ll"],
+          ["fif1ll", "fe2ll"],
+          ["fif1l", "fe2ll"],
+          ["fif3l", "fe2ll"],
+
+          //attach to subframe
+          {"deformLimitExpansion":""},
+          {"beamSpring":245000,"beamDamp":50},
+          {"beamDeform":8500,"beamStrength":8000},
+          {"breakGroup":"innerfender_FL_a"},
+          ["fif1l", "fx1l"],
+          ["fif1l", "fx2l"],
+          ["fif2l", "fx2l"],
+          ["fif2l", "fx1l"],
+          ["fif1ll", "fx1l"],
+          ["fif2ll", "fx2l"],
+          ["fif2ll", "f1ll"],
+          ["fif2ll", "f5ll"],
+          {"breakGroup":"innerfender_FL_b"},
+          ["fif3l", "fx3l"],
+          ["fif3l", "fx4l"],
+          ["fif4l", "fx4l"],
+          ["fif4l", "fx3l"],
+          ["fif3l", "fx1l"],
+          ["fif4l", "fx2l"],
+          {"breakGroup":"innerfender_FL_c"},
+          {"optional":true}
+          ["fif1ll", "fbs2lll"],
+          ["fif1ll", "fbs4lll"],
+          ["fif1ll", "fbs1ll"],
+          ["fif1ll", "fbs2ll"],
+          {"optional":false}
+          {"breakGroup":""},
+
+          //fender support beams
+          {"beamType":"|SUPPORT","beamLongBound":10},
+          {"beamSpring":101000,"beamDamp":10},
+          {"beamDeform":8080,"beamStrength":178000},
+          ["fif1l", "fx1l"],
+          ["fif2l", "fx2l"],
+          ["fif4l", "fx4l"],
+          ["fif3l", "fx3l"],
+          ["fif2l", "f2l"],
+          ["fif2ll", "f2ll"],
+          ["fif4l", "f7l"],
+          ["fx4l", "f7ll"],
+          ["fif2l", "f2ll"],
+          //to front bumper support
+          {"optional":true}
+          ["fif1ll", "fbs2lll"],
+          ["fif1ll", "fbs1ll"],
+          ["fif1l", "fbs1ll"],
+          {"optional":false},
+
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+          {"deformLimitExpansion":1.2},
+
+    ],
+    "triangles": [
+         ["id1:","id2:","id3:"],
+         //inner fender
+         {"groundModel":"metal"},
+         {"group":"scintilla_innerfender_FL"},
+         {"dragCoef":2.3362, "liftCoef":2.0972},
+         {"triangleType":"NONCOLLIDABLE"},
+         ["fe3lll", "fif3l",  "fe4lll"],
+         ["fe4lll", "fif4l",  "fe5lll"],
+         ["fe4lll", "fif3l",  "fif4l"],
+         ["fe3lll", "fif1ll", "fif3l"],
+         ["fif3l",  "fif1ll", "fif1l"],
+         ["fif4l",  "fif2ll", "fe5lll"],
+         ["fif4l",  "fif2l",  "fif2ll"],
+         {"triangleType":"NORMALTYPE"},
+         {"group":""},
+    ],
+},
+"scintilla_innerfender_RR_gt3":
+{
+    "information":{
+        "authors":"Turbo49",
+        "name":"GT3 Rear Right Inner Fender",
+        "value":170,
+    },
+    "slotType" : "scintilla_innerfender_RR",
+    "flexbodies":[
+        ["mesh", "[group]:","nonFlexMaterials"],
+        ["scintilla_rear_wheelhouse_R_gt3", ["scintilla_innerfender_RR"]],
+    ],
+
+    "nodes":[
+         ["id", "posX", "posY", "posZ"],
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_PLASTIC"},
+
+         //--INNER FENDER--
+         {"selfCollision":false},
+         {"collision":true},
+         {"nodeWeight":0.4},
+         {"group":"scintilla_innerfender_RR"}
+         ["rif1r",-0.803,0.469,0.143],
+         ["rif2r",-0.416,1.089,0.143],
+         ["rif3r",-0.503,1.189,0.584],
+         ["rif4r",-0.503,1.519,0.584],
+         ["rif5r",-0.503,1.66,0.205],
+         ["rif6r",-0.78,1.743,0.25],
+         {"group":"none"},
+        ],
+    "beams":[
+          ["id1:", "id2:"],
+          //--INNER FENDER--
+
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1, "beamShortBound":1},
+
+          //inner fender main shape
+          {"deformLimitExpansion":1.2},
+          {"beamSpring":100100,"beamDamp":50},
+          {"beamDeform":35000,"beamStrength":56000},
+          ["rif2r", "rif3r"],
+          ["rif3r", "rif4r"],
+          ["rif4r", "rif5r"],
+          ["rif5r", "rif6r"],
+          ["rif6r", "q6r"],
+          ["rif4r", "q6r"],
+          ["rif3r", "q4r"],
+          ["rif2r", "q2r"],
+          ["q2r", "rif1r"],
+          ["rif1r", "rif2r"],
+
+          //surficial crossing
+          {"deformLimitExpansion":""},
+          {"beamDeform":15000,"beamStrength":24000},
+          ["q4r", "rif2r"],
+          ["q2r", "rif3r"],
+          ["rif3r", "rif5r"],
+          ["rif4r", "rif2r"],
+          ["rif4r", "rif6r"],
+          ["rif5r", "q6r"],
+          ["rif4r", "q5r"],
+          ["q5r", "rif3r"],
+          ["q4r", "rif4r"],
+          ["q6r", "rif3r"],
+
+          //rigids
+          {"beamDeform":10000,"beamStrength":16000},
+          ["rif5r", "q4r"],
+          ["rif6r", "rif3r"],
+          ["q2r", "rif4r"],
+          ["rif2r", "q6r"],
+          ["rif1r", "q4r"],
+          ["rif1r", "rif3r"],
+          ["rif1r", "q3r"],
+
+          //attach to subframe
+          {"deformLimitExpansion":""},
+          {"beamSpring":245000,"beamDamp":50},
+          {"beamDeform":8500,"beamStrength":8000},
+          {"breakGroup":"innerfender_RR_a"},
+          ["rif1r", "rx10rr"],
+          ["rif1r", "rx1rr"],
+          ["rif1r", "rx2r"],
+          ["rif1r", "rx5rr"],
+          {"breakGroup":"innerfender_RR_b"},
+          ["rif3r", "rx6r"],
+          ["rif3r", "rx3r"],
+          ["rif3r", "rx7r"],
+          ["rif2r", "rx3r"],
+          ["rif2r", "rx2r"],
+          ["rif2r", "rx6r"],
+          {"breakGroup":"innerfender_RR_c"},
+          ["rif5r", "rx4r"],
+          ["rif4r", "rx7r"],
+          ["rif4r", "rx6r"],
+          ["rif4r", "rx4r"],
+          ["rif5r", "rx7r"],
+          ["rif5r", "rx3r"],
+          //to rear bumper
+          {"breakGroup":"innerfender_RR_d"},
+          {"optional":true}
+          ["rif6r", "rb3rrr"],
+          ["rif6r", "rb4r"],
+          ["rif5r", "rb4r"],
+          ["rif5r", "rb3rrr"],
+          ["rif6r", "rb3rr"],
+          ["rif5r", "rb3r"],
+          ["rif6r", "rb2rrr"],
+          {"optional":false}
+          {"breakGroup":""},
+
+          //fender support beams
+          {"beamType":"|SUPPORT","beamLongBound":10},
+          {"beamDeform":8080,"beamStrength":178000},
+          ["rif1r", "rx2r"],
+          ["rif1r", "rx1rr"],
+          ["rif1r", "rx1r"],
+          ["rif1r", "rx5rr"],
+          ["q10r", "rx4"],
+          ["rif4r", "rx7"],
+          ["q9r", "rx6l"],
+          ["rif2r", "rx3l"],
+
+          //to rear bumper
+          {"optional":true}
+          ["rif5r", "rb3r"],
+          ["rif6r", "rb3rr"],
+          {"optional":false},
+
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+          {"deformLimitExpansion":1.2},
+
+    ],
+    "triangles": [
+         ["id1:","id2:","id3:"],
+         //inner fender
+         {"groundModel":"metal"},
+         {"group":"scintilla_innerfender_RR"},
+         {"dragCoef":2.3362, "liftCoef":2.0972},
+         {"triangleType":"NONCOLLIDABLE"},
+         ["rif3r", "q4r",   "q5r"],
+         ["rif3r", "q5r",   "rif4r"],
+         ["q6r",   "rif4r", "q5r"],
+         ["rif4r", "q6r",   "rif5r"],
+         ["rif6r", "rif5r", "q6r"],
+         ["q2r",   "q4r",   "rif2r"],
+         ["rif3r", "rif2r", "q4r"],
+         ["rif1r", "q2r",   "rif2r"],
+         {"triangleType":"NORMALTYPE"},
+         {"group":""},
+    ],
+},
+"scintilla_innerfender_RL_gt3":
+{
+    "information":{
+        "authors":"Turbo49",
+        "name":"GT3 Rear Left Inner Fender",
+        "value":170,
+    },
+    "slotType" : "scintilla_innerfender_RL",
+    "flexbodies":[
+        ["mesh", "[group]:","nonFlexMaterials"],
+        ["scintilla_rear_wheelhouse_L_gt3", ["scintilla_innerfender_RL"]],
+    ],
+
+    "nodes":[
+         ["id", "posX", "posY", "posZ"],
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_PLASTIC"},
+
+         //--INNER FENDER--
+         {"selfCollision":false},
+         {"collision":true},
+         {"nodeWeight":0.4},
+         {"group":"scintilla_innerfender_RL"}
+         ["rif1l",0.803,0.469,0.143],
+         ["rif2l",0.416,1.089,0.143],
+         ["rif3l",0.503,1.189,0.584],
+         ["rif4l",0.503,1.519,0.584],
+         ["rif5l",0.503,1.66,0.205],
+         ["rif6l",0.78,1.743,0.25],
+         {"group":"none"},
+        ],
+    "beams":[
+          ["id1:", "id2:"],
+          //--INNER FENDER--
+
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1, "beamShortBound":1},
+
+          //inner fender main shape
+          {"deformLimitExpansion":1.2},
+          {"beamSpring":100100,"beamDamp":50},
+          {"beamDeform":35000,"beamStrength":56000},
+          ["rif2l", "rif3l"],
+          ["rif3l", "rif4l"],
+          ["rif4l", "rif5l"],
+          ["rif5l", "rif6l"],
+          ["rif6l", "q6l"],
+          ["rif4l", "q6l"],
+          ["rif3l", "q4l"],
+          ["rif2l", "q2l"],
+          ["q2l", "rif1l"],
+          ["rif1l", "rif2l"],
+
+          //surficial crossing
+          {"deformLimitExpansion":""},
+          {"beamDeform":15000,"beamStrength":24000},
+          ["q4l", "rif2l"],
+          ["q2l", "rif3l"],
+          ["rif3l", "rif5l"],
+          ["rif4l", "rif2l"],
+          ["rif4l", "rif6l"],
+          ["rif5l", "q6l"],
+          ["rif4l", "q5l"],
+          ["q5l", "rif3l"],
+          ["q4l", "rif4l"],
+          ["q6l", "rif3l"],
+
+          //rigids
+          {"beamDeform":10000,"beamStrength":16000},
+          ["rif5l", "q4l"],
+          ["rif6l", "rif3l"],
+          ["q2l", "rif4l"],
+          ["rif2l", "q6l"],
+          ["rif1l", "q4l"],
+          ["rif1l", "rif3l"],
+          ["rif1l", "q3l"],
+
+          //attach to subframe
+          {"deformLimitExpansion":""},
+          {"beamSpring":245000,"beamDamp":50},
+          {"beamDeform":8500,"beamStrength":8000},
+          {"breakGroup":"innerfender_RL_a"},
+          ["rif1l", "rx10ll"],
+          ["rif1l", "rx1ll"],
+          ["rif1l", "rx2l"],
+          ["rif1l", "rx5ll"],
+          {"breakGroup":"innerfender_RL_b"},
+          ["rif3l", "rx6l"],
+          ["rif3l", "rx3l"],
+          ["rif3l", "rx7l"],
+          ["rif2l", "rx3l"],
+          ["rif2l", "rx2l"],
+          ["rif2l", "rx6l"],
+          {"breakGroup":"innerfender_RL_c"},
+          ["rif5l", "rx4l"],
+          ["rif4l", "rx7l"],
+          ["rif4l", "rx6l"],
+          ["rif4l", "rx4l"],
+          ["rif5l", "rx7l"],
+          ["rif5l", "rx3l"],
+          //to rear bumper
+          {"breakGroup":"innerfender_RL_d"},
+          {"optional":true}
+          ["rif6l", "rb3lll"],
+          ["rif6l", "rb4l"],
+          ["rif5l", "rb4l"],
+          ["rif5l", "rb3lll"],
+          ["rif6l", "rb3ll"],
+          ["rif5l", "rb3l"],
+          ["rif6l", "rb2lll"],
+          {"optional":false}
+          {"breakGroup":""},
+
+          //fender support beams
+          {"beamType":"|SUPPORT","beamLongBound":10},
+          {"beamDeform":8080,"beamStrength":178000},
+          ["rif1l", "rx2l"],
+          ["rif1l", "rx1ll"],
+          ["rif1l", "rx1l"],
+          ["rif1l", "rx5ll"],
+          ["q10l", "rx4"],
+          ["rif4l", "rx7"],
+          ["q9l", "rx6r"],
+          ["rif2l", "rx3r"],
+
+          //to rear bumper
+          {"optional":true}
+          ["rif5l", "rb3l"],
+          ["rif6l", "rb3ll"],
+          {"optional":false},
+
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+          {"deformLimitExpansion":1.2},
+
+    ],
+    "triangles": [
+         ["id1:","id2:","id3:"],
+         //inner fender
+         {"groundModel":"metal"},
+         {"group":"scintilla_innerfender_RL"},
+         {"dragCoef":2.3362, "liftCoef":2.0972},
+         {"triangleType":"NONCOLLIDABLE"},
+         ["q4l",   "rif3l", "q5l"],
+         ["q5l",   "rif3l", "rif4l"],
+         ["rif4l", "q6l",   "q5l"],
+         ["q6l",   "rif4l", "rif5l"],
+         ["rif5l", "rif6l", "q6l"],
+         ["q4l",   "q2l",   "rif2l"],
+         ["rif2l", "rif3l", "q4l"],
+         ["q2l",   "rif1l", "rif2l"],
+         {"triangleType":"NORMALTYPE"},
+         {"group":""},
+    ],
+},
+}

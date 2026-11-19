@@ -1,0 +1,19 @@
+{
+  "name": "GT3 AI Pilot",
+  "author": "Scintilla GT3 Races",
+  "version": "3.0",
+  "description": "AI pilot diagnostics: zone, racecraft tactic, throttle/brake/steering bars and telemetry for the focused AI car. Click the PILOT chip to open.",
+  "directive": "gt3Pilot",
+  "domElement": "<gt3-pilot></gt3-pilot>",
+  "css": {
+    "width": "330px",
+    "height": "430px",
+    "bottom": "60px",
+    "left": "50%",
+    "marginLeft": "-165px"
+  },
+  "preserveAspectRatio": false,
+  "types": [
+    "ui.apps.categories.racing"
+  ]
+}

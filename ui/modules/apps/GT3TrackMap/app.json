@@ -1,0 +1,18 @@
+{
+  "name": "GT3 Track Map",
+  "author": "Scintilla GT3 Races",
+  "version": "3.0",
+  "description": "Broadcast track map: circuit outline with live dots for the whole field, player highlighted, sector ticks and lap progress.",
+  "directive": "gt3TrackMap",
+  "domElement": "<gt3-track-map></gt3-track-map>",
+  "css": {
+    "width": "240px",
+    "height": "220px",
+    "bottom": "20px",
+    "left": "20px"
+  },
+  "preserveAspectRatio": false,
+  "types": [
+    "ui.apps.categories.racing"
+  ]
+}

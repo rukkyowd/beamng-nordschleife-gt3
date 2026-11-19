@@ -1,0 +1,108 @@
+<div class="gt3rel">
+<style>
+@font-face{font-family:'GT3 Archivo';font-weight:500;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Medium.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:700;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Bold.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:900;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Black.ttf') format('truetype')}
+
+.gt3rel{position:relative;width:100%;height:100%;overflow:hidden;pointer-events:none;contain:layout style;
+  --panel:rgba(12,15,20,.58);--panel2:rgba(6,8,11,.64);--line:rgba(255,255,255,.14);--line2:rgba(255,255,255,.06);
+  --white:#f4f6f8;--dim:#a7b1ba;--faint:#8b96a0;--orange:#ff4d14;--green:#22e06a;--red:#ff3b30;
+  --yellow:#ffd400;--purple:#c05cff;--amber:#ffb347;
+  --font:'GT3 Archivo','Archivo SemiExpanded','Bahnschrift SemiCondensed','Arial Narrow',Arial,sans-serif;
+  font-family:var(--font);color:var(--white);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 3px rgba(0,0,0,.92)}
+.gt3rel *{box-sizing:border-box;margin:0;padding:0}
+.gt3rel .hud{position:absolute;left:0;top:0;transform-origin:0 0}
+.gt3rel .panel{background:linear-gradient(180deg,var(--panel),var(--panel2));
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-top:3px solid var(--green);
+  box-shadow:0 12px 32px rgba(0,0,0,.40),inset 0 1px 0 rgba(255,255,255,.12);
+  clip-path:polygon(0 0,100% 0,100% calc(100% - 12px),calc(100% - 12px) 100%,0 100%);
+  animation:gt3rel-in .5s .12s cubic-bezier(.2,.85,.25,1) both}
+@keyframes gt3rel-in{from{opacity:0;transform:translateY(26px)}to{opacity:1;transform:none}}
+
+.gt3rel .rel-head{display:flex;align-items:center;height:22px;padding:0 8px;border-bottom:1px solid var(--line);
+  background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,0) 85%)}
+.gt3rel .title{font-size:9px;font-weight:900;letter-spacing:2.2px;color:var(--white)}
+.gt3rel .legend{margin-left:auto;display:flex;font-size:7.5px;font-weight:700;letter-spacing:1.3px;color:var(--faint)}
+.gt3rel .legend span{margin-left:9px;display:flex;align-items:center}
+.gt3rel .legend i{width:5px;height:5px;border-radius:50%;margin-right:4px}
+.gt3rel .legend .a i{background:var(--green);box-shadow:0 0 5px rgba(34,224,106,.6)}
+.gt3rel .legend .b i{background:var(--red);box-shadow:0 0 5px rgba(255,59,48,.6)}
+
+.gt3rel .rel-body{position:relative}
+.gt3rel .rrow{display:flex;align-items:center;height:22px;padding:0 8px;border-bottom:1px solid var(--line2)}
+.gt3rel .rrow.alt{background:rgba(255,255,255,.025)}
+.gt3rel .rrow.me{background:linear-gradient(90deg,rgba(255,77,20,.38) 0%,rgba(255,77,20,.18) 100%);border-left:3px solid var(--orange)}
+.gt3rel .rrow.me.posflash{animation:gt3rel-posflash .9s ease-out}
+@keyframes gt3rel-posflash{0%{background:rgba(255,122,69,.55);box-shadow:inset 0 0 0 1px #fff}100%{background:linear-gradient(90deg,rgba(255,77,20,.38) 0%,rgba(255,77,20,.18) 100%)}}
+.gt3rel .rrow.me .r-pos,.gt3rel .rrow.me .r-name,.gt3rel .rrow.me .r-gap{color:#fff;text-shadow:0 1px 3px rgba(0,0,0,.92)}
+.gt3rel .rrow.me .r-no{background:var(--orange);color:#08090b}
+.gt3rel .rrow.me .you{background:var(--orange);color:#08090b}
+.gt3rel .r-pos{width:20px;flex:none;font-size:9.5px;font-weight:900;color:var(--faint)}
+.gt3rel .r-no{width:24px;height:14px;flex:none;display:flex;align-items:center;justify-content:center;margin-right:7px;
+  background:#e7ebee;color:#08090b;font-size:9px;font-weight:900;text-shadow:none}
+.gt3rel .r-name{flex:1;min-width:0;display:flex;align-items:center;gap:5px;font-size:11px;font-weight:700;letter-spacing:.3px}
+.gt3rel .r-nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gt3rel .you{flex:none;font-size:6.5px;font-weight:900;letter-spacing:1.2px;background:rgba(8,9,11,.9);color:var(--orange);padding:1px 3px;text-shadow:none}
+.gt3rel .state-tag{flex:none;font-size:6px;font-weight:900;letter-spacing:1px;line-height:1.3;padding:1px 3px;text-shadow:none}
+.gt3rel .state-tag.pit{background:var(--amber);color:#08090b}
+.gt3rel .state-tag.blue{background:var(--blue);color:#04121f}
+.gt3rel .rrow.me .state-tag.pit{background:var(--amber);color:#08090b}
+.gt3rel .rrow.me .state-tag.blue{background:var(--blue);color:#04121f}
+.gt3rel .pdelta{flex:none;font-size:8px;font-weight:900;letter-spacing:0;color:var(--green)}
+.gt3rel .pdelta.dn{color:var(--red)}
+.gt3rel .rrow.me .pdelta{color:var(--green)}
+.gt3rel .r-gap{width:74px;flex:none;text-align:right;font-size:11px;font-weight:700;letter-spacing:.2px;color:var(--dim)}
+.gt3rel .r-gap.ahead{color:var(--green);text-shadow:0 0 6px rgba(34,224,106,.4)}
+.gt3rel .r-gap.behind{color:var(--red);text-shadow:0 0 6px rgba(255,59,48,.4)}
+.gt3rel .r-gap.lapped{color:var(--amber)}
+.gt3rel .r-gap.me{color:var(--faint);font-size:9px;letter-spacing:1.4px}
+
+/* driver aids strip */
+.gt3rel .aids{display:flex;align-items:center;height:30px;padding:0 14px 0 8px;border-top:1px solid var(--line);background:rgba(255,255,255,.03)}
+.gt3rel .chip{display:flex;align-items:baseline;margin-right:8px;font-size:7.5px;font-weight:700;letter-spacing:1.2px;color:var(--faint);
+  padding:2px 5px;border:1px solid rgba(255,255,255,.10);background:rgba(0,0,0,.32);transition:background .15s,color .15s,border-color .15s}
+.gt3rel .chip i{font-style:normal;margin-right:3px;color:var(--faint)}
+.gt3rel .chip b{font-size:11px;font-weight:900;color:var(--white);letter-spacing:0}
+.gt3rel .chip em{font-style:normal;font-size:8px;margin-left:1px;color:var(--faint)}
+.gt3rel .chip.live{border-color:var(--green);background:rgba(34,224,106,.20)}
+.gt3rel .chip.live b{color:var(--green);text-shadow:0 0 6px rgba(34,224,106,.5)}
+.gt3rel .chip.pit.off b{color:var(--faint)}
+.gt3rel .chip.pit.on{border-color:var(--yellow);background:rgba(255,212,0,.22)}
+.gt3rel .chip.pit.on b{color:var(--yellow);text-shadow:0 0 6px rgba(255,212,0,.6)}
+.gt3rel .chip.fuel{margin-left:auto;margin-right:0}
+.gt3rel .chip.fuel.low b{color:var(--amber);text-shadow:0 0 6px rgba(255,179,71,.5)}
+.gt3rel .chip.fuel.critical b{color:var(--red);text-shadow:0 0 6px rgba(255,59,48,.6)}
+.gt3rel .status{position:absolute;left:8px;right:8px;top:50%;height:26px;margin-top:-13px;display:flex;align-items:center;justify-content:center;
+  background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--faint);
+  font-size:9.5px;font-weight:700;letter-spacing:2px;color:var(--faint)}
+</style>
+
+<div class="hud" ng-style="hud.frame">
+  <div class="panel" ng-if="hud.feed && hud.rows.length">
+    <div class="rel-head">
+      <span class="title">RELATIVE</span>
+      <span class="legend"><span class="a"><i></i>AHEAD</span><span class="b"><i></i>BEHIND</span></span>
+    </div>
+    <div class="rel-body">
+      <div class="rrow" ng-repeat="c in hud.rows track by c.id"
+           ng-class="{alt: $index % 2 === 1, me: c.isMe, posflash: c.isMe && hud.posChanged}">
+        <span class="r-pos">{{c.pos || '&mdash;'}}</span>
+        <span class="r-no">{{c.no != null ? c.no : '&middot;'}}</span>
+        <span class="r-name"><span class="r-nm">{{c.name || ('CAR ' + c.id)}}</span><span class="pdelta" ng-class="hud.posDeltaCls" ng-if="c.isMe && hud.posDelta">{{hud.posDelta}}</span><span class="state-tag pit" ng-if="c.inPit">PIT</span><span class="state-tag blue" ng-if="c.blueFlag">BLUE</span><span class="you" ng-if="c.isMe">YOU</span></span>
+        <span class="r-gap" ng-class="c.gapCls">{{c.gapText}}</span>
+      </div>
+    </div>
+    <div class="aids">
+      <span class="chip" ng-class="{live: hud.aids.absOn}" ng-if="hud.aids.hasAbs"><i>ABS</i><b>{{hud.aids.abs}}</b></span>
+      <span class="chip" ng-class="{live: hud.aids.tcOn}" ng-if="hud.aids.hasTc"><i>TC</i><b>{{hud.aids.tc}}</b></span>
+      <span class="chip" ng-if="hud.aids.hasMap"><i>MAP</i><b>{{hud.aids.map}}</b></span>
+      <span class="chip pit" ng-class="{on: hud.limiter, off: !hud.limiter}"><i>PIT</i><b>{{hud.limiter ? 'ON' : 'OFF'}}</b></span>
+      <span class="chip fuel" ng-class="{low: hud.fuelLow, critical: hud.fuelCritical}"><i>FUEL</i><b>{{hud.fuel}}</b><em>L</em></span>
+    </div>
+  </div>
+
+  <div class="status" ng-if="!hud.feed || !hud.rows.length">AWAITING RACE FEED &middot; RELATIVE</div>
+</div>
+</div>

@@ -1,0 +1,123 @@
+{
+  "inputs": [
+    [
+      "20261107T180036Z_462458",
+      38073,
+      "reference"
+    ],
+    [
+      "20261109T045742Z_394395",
+      38069,
+      "reference"
+    ],
+    [
+      "20261109T155006Z_166198",
+      38069,
+      "normal"
+    ],
+    [
+      "20261109T161513Z_280525",
+      38065,
+      "normal"
+    ],
+    [
+      "20261109T165704Z_361685",
+      38081,
+      "normal"
+    ]
+  ],
+  "method": "same-node stable wheel-loaded passages, .25m estimated clearance, .75m tracking, +/-5s exclusion around >8deg slip; >=2 controlled normal runs; >=8km/h observed reference margin; neighboring candidate nodes required",
+  "limits": "Candidates are not certified safe speed limits. Prior damage, grade, set-speed transitions and physical edge validity remain uncontrolled.",
+  "nodes": [
+    {
+      "node": 240,
+      "sector": "Poststrasse Plunge",
+      "referenceMedianKph": 261.9796812203,
+      "normalMedianKph": 239.55973290155,
+      "deltaKph": 22.419948318749988,
+      "referenceSamples": 13,
+      "normalSamples": 21,
+      "normalRuns": 3
+    },
+    {
+      "node": 241,
+      "sector": "Poststrasse Plunge",
+      "referenceMedianKph": 263.208570602805,
+      "normalMedianKph": 231.43546386586,
+      "deltaKph": 31.77310673694504,
+      "referenceSamples": 8,
+      "normalSamples": 23,
+      "normalRuns": 3
+    },
+    {
+      "node": 439,
+      "sector": "Breidscheid Bridge",
+      "referenceMedianKph": 226.1223732562,
+      "normalMedianKph": 191.18269702156,
+      "deltaKph": 34.93967623464002,
+      "referenceSamples": 15,
+      "normalSamples": 29,
+      "normalRuns": 3
+    },
+    {
+      "node": 799,
+      "sector": "Bruennchen Double Rights",
+      "referenceMedianKph": 213.24451989659002,
+      "normalMedianKph": 187.036113688905,
+      "deltaKph": 26.208406207685016,
+      "referenceSamples": 8,
+      "normalSamples": 28,
+      "normalRuns": 3
+    },
+    {
+      "node": 800,
+      "sector": "Bruennchen Double Rights",
+      "referenceMedianKph": 214.96999282821,
+      "normalMedianKph": 189.03426085693,
+      "deltaKph": 25.935731971280006,
+      "referenceSamples": 9,
+      "normalSamples": 28,
+      "normalRuns": 3
+    },
+    {
+      "node": 996,
+      "sector": "Doettinger Hoehe Straight",
+      "referenceMedianKph": 277.29242602505,
+      "normalMedianKph": 257.23908488746,
+      "deltaKph": 20.053341137589996,
+      "referenceSamples": 7,
+      "normalSamples": 21,
+      "normalRuns": 3
+    },
+    {
+      "node": 1015,
+      "sector": "Antoniusbuche",
+      "referenceMedianKph": 281.9955821083,
+      "normalMedianKph": 251.74601591989,
+      "deltaKph": 30.24956618841003,
+      "referenceSamples": 7,
+      "normalSamples": 23,
+      "normalRuns": 3
+    },
+    {
+      "node": 1016,
+      "sector": "Antoniusbuche",
+      "referenceMedianKph": 281.478082045,
+      "normalMedianKph": 243.41589894007,
+      "deltaKph": 38.06218310493,
+      "referenceSamples": 3,
+      "normalSamples": 19,
+      "normalRuns": 3
+    },
+    {
+      "node": 1017,
+      "sector": "Antoniusbuche",
+      "referenceMedianKph": 279.34533867827497,
+      "normalMedianKph": 236.653994391185,
+      "deltaKph": 42.691344287089976,
+      "referenceSamples": 4,
+      "normalSamples": 16,
+      "normalRuns": 3
+    }
+  ]
+}

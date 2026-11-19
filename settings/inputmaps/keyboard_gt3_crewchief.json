@@ -1,0 +1,12 @@
+{
+  "bindings": [
+    {
+      "control": "p",
+      "action": "gt3_crewchief_talk"
+    },
+    {
+      "control": "0",
+      "action": "gt3_crewchief_talk"
+    }
+  ]
+}

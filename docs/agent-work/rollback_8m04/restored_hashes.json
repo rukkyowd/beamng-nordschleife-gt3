@@ -1,0 +1,6 @@
+{
+  "lua/vehicle/gt3/nativeAi.lua": "2b594e4f0c9c857cf19fe40b20553fbfbd82700124aad0500107c657e5a39f11",
+  "lua/common/gt3/nativeGripPlanner.lua": "308d17d5a7adcbd07c8511c5024b3f03c0044166c7c0559557b9703d4dcc9df9",
+  "lua/common/gt3/nativeRoadGuard.lua": "883e469a1fab4e577c9794687011a4249bbaaa9016872f35d0f89b2b7358444f",
+  "gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/script.lua": "eb57fcab2b982366d96524821a224156fdda8eb9354d00ae74e90d1d2b16ba8c"
+}

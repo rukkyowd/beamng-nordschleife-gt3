@@ -1,0 +1,210 @@
+{
+  "sourceRun": "20261107T204154Z_305530",
+  "method": "Replay targets on unchanged measured position/speed/grip; not a dynamics or lap-time validation",
+  "sectors": {
+    "Hohenrain Final Chicane": {
+      "samples": 17,
+      "oldRestrictingPct": 0.0,
+      "newRestrictingPct": 0.0,
+      "meanEnvelopeIncreaseKph": 0.0
+    },
+    "T13 Straight Launch": {
+      "samples": 292,
+      "oldRestricting": 164,
+      "newRestricting": 0,
+      "targetIncreaseKphSum": 2652.0385638387183,
+      "oldRestrictingPct": 56.16438356164384,
+      "newRestrictingPct": 0.0,
+      "meanEnvelopeIncreaseKph": 9.082323848762734
+    },
+    "Nordkehre T1": {
+      "samples": 217,
+      "oldRestricting": 130,
+      "newRestricting": 0,
+      "targetIncreaseKphSum": 2403.5371501918153,
+      "oldRestrictingPct": 59.90783410138249,
+      "newRestrictingPct": 0.0,
+      "meanEnvelopeIncreaseKph": 11.07620806540007
+    },
+    "Hatzenbach S-Curves": {
+      "samples": 733,
+      "oldRestricting": 599,
+      "newRestricting": 1,
+      "targetIncreaseKphSum": 9548.042802684315,
+      "oldRestrictingPct": 81.71896316507504,
+      "newRestrictingPct": 0.1364256480218281,
+      "meanEnvelopeIncreaseKph": 13.025979266963594
+    },
+    "Hocheichen Bridge": {
+      "samples": 238,
+      "oldRestricting": 158,
+      "newRestricting": 4,
+      "targetIncreaseKphSum": 1583.5073410085784,
+      "oldRestrictingPct": 66.38655462184875,
+      "newRestrictingPct": 1.680672268907563,
+      "meanEnvelopeIncreaseKph": 6.653392189111674
+    },
+    "Quiddelbacher Crest": {
+      "samples": 258,
+      "oldRestricting": 232,
+      "newRestricting": 9,
+      "targetIncreaseKphSum": 5355.001989835934,
+      "oldRestrictingPct": 89.92248062015504,
+      "newRestrictingPct": 3.488372093023256,
+      "meanEnvelopeIncreaseKph": 20.75582166603075
+    },
+    "Flugplatz Fast Sweeps": {
+      "samples": 405,
+      "oldRestricting": 388,
+      "newRestricting": 12,
+      "targetIncreaseKphSum": 6508.816408785074,
+      "oldRestrictingPct": 95.80246913580247,
+      "newRestrictingPct": 2.962962962962963,
+      "meanEnvelopeIncreaseKph": 16.071151626629813
+    },
+    "Kottenborn": {
+      "samples": 219,
+      "oldRestricting": 191,
+      "newRestricting": 0,
+      "targetIncreaseKphSum": 6103.0250972625645,
+      "oldRestrictingPct": 87.21461187214612,
+      "newRestrictingPct": 0.0,
+      "meanEnvelopeIncreaseKph": 27.86769450804824
+    },
+    "Schwedenkreuz Blind Sweep": {
+      "samples": 407,
+      "oldRestricting": 343,
+      "newRestricting": 62,
+      "targetIncreaseKphSum": 4564.065376959372,
+      "oldRestrictingPct": 84.27518427518427,
+      "newRestrictingPct": 15.233415233415233,
+      "meanEnvelopeIncreaseKph": 11.213919845109022
+    },
+    "Aremberg Heavy Braking": {
+      "samples": 237,
+      "oldRestricting": 215,
+      "newRestricting": 0,
+      "targetIncreaseKphSum": 5067.240295464375,
+      "oldRestrictingPct": 90.71729957805907,
+      "newRestrictingPct": 0.0,
+      "meanEnvelopeIncreaseKph": 21.380760740356013
+    },
+    "Poststrasse Plunge": {
+      "samples": 194,
+      "oldRestricting": 187,
+      "newRestricting": 14,
+      "targetIncreaseKphSum": 3804.4599494754157,
+      "oldRestrictingPct": 96.3917525773196,
+      "newRestrictingPct": 7.216494845360825,
+      "meanEnvelopeIncreaseKph": 19.61061829626503
+    },
+    "Fuchsroehre Compression Dip": {
+      "samples": 671,
+      "oldRestricting": 598,
+      "newRestricting": 38,
+      "targetIncreaseKphSum": 9212.0523682976,
+      "oldRestrictingPct": 89.12071535022355,
+      "newRestrictingPct": 5.663189269746646,
+      "meanEnvelopeIncreaseKph": 13.728841085391355
+    },
+    "Adenauer Forst Chicane": {
+      "samples": 438,
+      "oldRestricting": 313,
+      "newRestricting": 15,
+      "targetIncreaseKphSum": 4964.390046718019,
+      "oldRestrictingPct": 71.46118721461187,
+      "newRestrictingPct": 3.4246575342465753,
+      "meanEnvelopeIncreaseKph": 11.334223850954382
+    },
+    "Metzgesfeld Flowing Curves": {
+      "samples": 440,
+      "oldRestricting": 348,
+      "newRestricting": 0,
+      "targetIncreaseKphSum": 4965.918935983909,
+      "oldRestrictingPct": 79.0909090909091,
+      "newRestrictingPct": 0.0,
+      "meanEnvelopeIncreaseKph": 11.28617939996343
+    },
+    "Kallenhard Triple Right": {
+      "samples": 719,
+      "oldRestricting": 470,
+      "newRestricting": 1,
+      "targetIncreaseKphSum": 8520.833744993672,
+      "oldRestrictingPct": 65.36856745479832,
+      "newRestrictingPct": 0.13908205841446453,
+      "meanEnvelopeIncreaseKph": 11.850950966611505
+    },
+    "Wehrseifen Hairpin": {
+      "samples": 291,
+      "oldRestricting": 234,
+      "newRestricting": 2,
+      "targetIncreaseKphSum": 4536.463930915997,
+      "oldRestrictingPct": 80.41237113402062,
+      "newRestrictingPct": 0.6872852233676976,
+      "meanEnvelopeIncreaseKph": 15.58922313029552
+    },
+    "Breidscheid Bridge": {
+      "samples": 219,
+      "oldRestricting": 216,
+      "newRestricting": 0,
+      "targetIncreaseKphSum": 3972.500477455573,
+      "oldRestrictingPct": 98.63013698630137,
+      "newRestrictingPct": 0.0,
+      "meanEnvelopeIncreaseKph": 18.13927158655513
+    },
+    "Ex-Muehle Uphill Climb": {
+      "samples": 269,
+      "oldRestricting": 223,
+      "newRestricting": 0,
+      "targetIncreaseKphSum": 3858.5173228506887,
+      "oldRestrictingPct": 82.8996282527881,
+      "newRestrictingPct": 0.0,
+      "meanEnvelopeIncreaseKph": 14.343930568218173
+    },
+    "Lauda-Linksknick Full Throttle": {
+      "samples": 282,
+      "oldRestricting": 224,
+      "newRestricting": 31,
+      "targetIncreaseKphSum": 5011.826130122319,
+      "oldRestrictingPct": 79.43262411347517,
+      "newRestrictingPct": 10.99290780141844,
+      "meanEnvelopeIncreaseKph": 17.77243308554014
+    },
+    "Bergwerk Blind Right": {
+      "samples": 257,
+      "oldRestricting": 221,
+      "newRestricting": 0,
+      "targetIncreaseKphSum": 4930.577352606765,
+      "oldRestrictingPct": 85.99221789883268,
+      "newRestrictingPct": 0.0,
+      "meanEnvelopeIncreaseKph": 19.185125885629436
+    },
+    "Kesselchen 3km Uphill Power": {
+      "samples": 981,
+      "oldRestricting": 842,
+      "newRestricting": 94,
+      "targetIncreaseKphSum": 14481.566010169072,
+      "oldRestrictingPct": 85.83078491335372,
+      "newRestrictingPct": 9.582059123343527,
+      "meanEnvelopeIncreaseKph": 14.762044862557667
+    },
+    "Mutkurve Fast Blind Sweep": {
+      "samples": 437,
+      "oldRestricting": 385,
+      "newRestricting": 38,
+      "targetIncreaseKphSum": 5115.614419822068,
+      "oldRestrictingPct": 88.10068649885584,
+      "newRestrictingPct": 8.695652173913043,
+      "meanEnvelopeIncreaseKph": 11.706211487007021
+    },
+    "Klostertal S-Curves": {
+      "samples": 331,
+      "oldRestricting": 289,
+      "newRestricting": 2,
+      "targetIncreaseKphSum": 4634.258523083734,
+      "oldRestrictingPct": 87.31117824773413,
+      "newRestrictingPct": 0.6042296072507553,
+      "meanEnvelopeIncreaseKph": 14.00078103650675
+    }
+  }
+}

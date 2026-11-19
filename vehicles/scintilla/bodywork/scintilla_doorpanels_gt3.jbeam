@@ -1,0 +1,27 @@
+{
+//vanilla scintilla_doorpanel_R_lightweight has the inner handle trigger but no triggerEventLinks2, so it does nothing; this copy adds the link
+"scintilla_doorpanel_R_lightweight_gt3": {
+    "information":{
+        "authors":"BeamNG, GT3 mod",
+        "name":"Lightweight Right Door Panel (GT3)",
+        "value":450,
+    },
+    "slotType" : "scintilla_doorpanel_R",
+    "flexbodies": [
+        ["mesh", "[group]:", "nonFlexMaterials"],
+        ["scintilla_door_panel_race_R", ["scintilla_door_R"]],
+        ["scintilla_grp_doorstrap_R", ["scintilla_door_R"]],
+    ],
+    "sounds": {
+        "$+cabinFilterCoef": 0.01
+    }
+    "triggers2":[
+        ["id", "idRef:", "idX:", "idY:", "type", "size", "baseRotation", "rotation", "translation", "baseTranslation"],
+        ["door_R_int", "d18r","d17r","d7r", "box", {"x":0.09, "y":0.04, "z":0.04}, {"x":30, "y":-30, "z":12}, {"x":0, "y":0, "z":0}, {"x":0, "y":0, "z":0}, {"x":0.3, "y":-0.01, "z":0.07}],
+    ],
+    "triggerEventLinks2":[
+        ["triggerId:triggers2", "triggerInput", "inputAction"],
+        ["door_R_int", "action0", "door_R"],
+    ],
+},
+}

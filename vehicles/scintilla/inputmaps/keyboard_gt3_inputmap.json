@@ -1,0 +1,21 @@
+{
+	"devicetype":"keyboard",
+	"guid":"{6F1D2B61-D5A0-11CF-BFC7-444553540000}",
+	"name":"Keyboard",
+	"version":1,
+	"vidpid":"6F1D2B61",
+	"bindings":[
+		{"control":"t", "action":"gt3_timer_pause_resume"},
+		{"control":"y", "action":"gt3_timer_reset"},
+		{"control":"ralt", "action":"gt3_pitLimiter_on_off"},
+		{"control":"u", "action":"gt3_tc_down"},
+		{"control":"i", "action":"gt3_tc_up"},
+		{"control":"j", "action":"gt3_abs_down"},
+		{"control":"k", "action":"gt3_abs_up"},
+		{"control":"m", "action":"gt3_engine_map"},
+		{"control":"[", "action":"gt3_bias_rear"},
+		{"control":"]", "action":"gt3_bias_fwd"},
+		{"control":"p", "action":"gt3_crewchief_talk"},
+		{"control":"0", "action":"gt3_crewchief_talk"}
+	]
+}

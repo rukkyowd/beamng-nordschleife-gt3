@@ -1,0 +1,97 @@
+{
+	"gt3_timer_pause/resume":{
+		"order": 1,
+		"title": "Stop/Resume Timer",
+		"desc": "Stops and resumes timing",
+		"onDown": "controller.getControllerSafe(\"gt3Timer\").gt3_timer_pause_resume()"
+	},
+	"gt3_timer_reset":{
+		"order": 2,
+		"title": "Reset Timer",
+		"desc": "Resets timer",
+		"onDown":"controller.getControllerSafe(\"gt3Timer\").gt3_timer_reset()"
+	},
+	"gt3_pitLimiter_on/off":{
+		"order": 3,
+		"title": "Pit Limiter on/off",
+		"desc": "Pit Limiter on/off",
+		"onDown":"controller.getControllerSafe(\"gt3PitLimiter\").pitLimiter_on_off()"
+	},
+	"gt3_tc_up":{
+		"order": 4,
+		"title": "GT3: Traction Control Up",
+		"desc": "Increases traction control intervention level",
+		"onDown": "local a = controller.getControllerSafe(\"gt3DriverAids\"); if a and a.tcUp then a.tcUp() end"
+	},
+	"gt3_tc_down":{
+		"order": 5,
+		"title": "GT3: Traction Control Down",
+		"desc": "Decreases traction control intervention level",
+		"onDown": "local a = controller.getControllerSafe(\"gt3DriverAids\"); if a and a.tcDown then a.tcDown() end"
+	},
+	"gt3_abs_up":{
+		"order": 6,
+		"title": "GT3: ABS Up",
+		"desc": "Increases ABS intervention level",
+		"onDown": "local a = controller.getControllerSafe(\"gt3DriverAids\"); if a and a.absUp then a.absUp() end"
+	},
+	"gt3_abs_down":{
+		"order": 7,
+		"title": "GT3: ABS Down",
+		"desc": "Decreases ABS intervention level",
+		"onDown": "local a = controller.getControllerSafe(\"gt3DriverAids\"); if a and a.absDown then a.absDown() end"
+	},
+	"gt3_engine_map":{
+		"order": 8,
+		"title": "GT3: Engine Map Switch",
+		"desc": "Cycles engine fuel/ignition maps (Race / Safety Car)",
+		"onDown": "local a = controller.getControllerSafe(\"gt3DriverAids\"); if a and a.nextEngineMap then a.nextEngineMap() end"
+	},
+	"gt3_bias_fwd":{
+		"order": 9,
+		"title": "GT3: Brake Bias Forward",
+		"desc": "Shifts brake bias toward front axle",
+		"onDown": "local a = controller.getControllerSafe(\"gt3DriverAids\"); if a and a.biasFwd then a.biasFwd() end"
+	},
+	"gt3_bias_rear":{
+		"order": 10,
+		"title": "GT3: Brake Bias Rearward",
+		"desc": "Shifts brake bias toward rear axle",
+		"onDown": "local a = controller.getControllerSafe(\"gt3DriverAids\"); if a and a.biasRear then a.biasRear() end"
+	},
+	"gt3_crewchief_mute":{
+		"order": 11,
+		"title": "Crew Chief: Clear, no coaching",
+		"desc": "Mutes coaching calls (pace, traffic, aids) for 20 seconds",
+		"ctx": "elua",
+		"onDown":"if extensions.gt3CrewChief then extensions.gt3CrewChief.mute(20) end guihooks.trigger('GT3CrewChief', {cmd='mute', seconds=20})"
+	},
+	"gt3_crewchief_test":{
+		"order": 12,
+		"title": "Crew Chief: Test radio",
+		"desc": "Plays one radio line so you can confirm the crew chief is audible",
+		"ctx": "elua",
+		"onDown":"if extensions.gt3CrewChief then extensions.gt3CrewChief.queryRadio('hold') end guihooks.trigger('GT3CrewChief', {cmd='test'})"
+	},
+	"gt3_crewchief_panel":{
+		"order": 13,
+		"title": "Crew Chief: Diagnostics panel",
+		"desc": "Shows or hides the radio diagnostics panel (clips, queue, errors)",
+		"ctx": "elua",
+		"onDown":"guihooks.trigger('GT3CrewChief', {cmd='debug'})"
+	},
+	"gt3_crewchief_status":{
+		"order": 14,
+		"title": "Crew Chief: Report status",
+		"desc": "Writes the current radio state to the console log",
+		"ctx": "elua",
+		"onDown":"guihooks.trigger('GT3CrewChief', {cmd='status'})"
+	},
+	"gt3_crewchief_talk":{
+		"order": 15,
+		"title": "Crew Chief: Talk to Engineer (Push to Talk)",
+		"desc": "Tap for race status, double-tap for vehicle health, triple-tap for pace delta, hold for radio check",
+		"ctx": "elua",
+		"onChange":"if extensions.gt3CrewChief then extensions.gt3CrewChief.onRadioQueryInput(VALUE ~= 0) end"
+	}
+}

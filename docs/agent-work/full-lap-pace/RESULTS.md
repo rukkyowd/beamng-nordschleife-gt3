@@ -1,0 +1,9 @@
+# Full-lap pace profile
+
+Expanded per user request from3exit sectors to39 sectors (all except initial launch). Positive-error taper .20 target instead of.25; only within original taper and with lateral speed below max(1m/s,5% of speed). Existing traction/stability cuts retained. This raises requested acceleration toward existing targets rather than commanding permanent full throttle.
+
+25sectors receive planner demand gain1.03, never above native estimated grip. Selected by max moving slip<=3.5deg and zero negative native road clearance in both controlled laps; crest/jump/banked/launch labels excluded from corner uplift. Exact static profile and evidence in sector_profile.json. Excluded sectors still receive settled exit uplift except T13. No claimed full physical grip calibration; road bounds and grip remain estimates.
+
+Native source propagates gt3CornerPaceGain into both planning branches and diagnostic getter. Mission sends explicit per-sector gain/exit flag so they reset at boundaries. Braking reserve fraction, corner geometry, steering preview, actual tire properties, aggression values and road margins not increased. Higher planning demand can change braking onset/entry speeds; it is not a promise of unchanged braking behavior. Source backups preserve previous profile; original controlled source snapshot remains in reports/fulltelemetry/20261109T155006Z_166198/source_snapshot/.
+
+Checks passed: source LuaJIT/native speed solver, all1039 governor nodes, telemetry sampler, bounded grip policy, actual acceleration-window call and every sector assignment, steering preview, retirement entry. Slip gate checked separately. Native MCP refused connection at application check, so this profile is not loaded/validated live. Requires fresh mission/vehicle AI load. No lap-time gain claimed. Compare next lap to8:05.84/8:07.08, inspect25corner-uplift sectors individually, and revert any treatment with worse tracking/slip or no useful pace gain.

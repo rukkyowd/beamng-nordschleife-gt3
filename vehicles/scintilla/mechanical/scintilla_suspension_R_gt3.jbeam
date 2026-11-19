@@ -1,0 +1,129 @@
+{
+"scintilla_coilover_R_gt3": {
+    "information":{
+        "authors":"Turbo49",
+        "name":"GT3 Rear Coilovers",
+        "value":3400,
+    },
+    "slotType" : "scintilla_coilover_R",
+    "flexbodies": [
+        ["mesh", "[group]:", "nonFlexMaterials"],
+        ["scintilla_coilover_R", ["scintilla_shock_R"]],
+    ],
+    "variables": [
+        ["name", "type", "unit", "category", "default", "min", "max", "title", "description"],
+        ["$springheight_R_gt3", "range", "+m", "Suspension", -0.010, -0.04, 0.03, "Spring Height", "Raise or lower the suspension height", {"stepDis":0.005, "subCategory":"Rear"}],
+        ["$spring_R_gt3", "range", "N/m", "Suspension", 396000, 170000, 520000, "Spring Rate", "Spring stiffness (motion ratio 0.702: wheel rate = 0.493 x spring rate)", {"stepDis":500, "subCategory":"Rear"}]
+        ["$damp_bump_R_gt3", "range", "N/m/s", "Suspension", 21300, 8000, 40000, "Bump Damping", "Damper rate in compression", {"stepDis":100, "subCategory":"Rear"}]
+        ["$damp_bump_R_fast_gt3", "range", "N/m/s", "Suspension", 9700, 3000, 20000, "Fast Bump Damping", "Damper rate in fast compression", {"stepDis":100, "subCategory":"Rear"}]
+        ["$damp_rebound_R_gt3", "range", "N/m/s", "Suspension", 25100, 8000, 40000, "Rebound Damping", "Damper rate in extension", {"stepDis":100, "subCategory":"Rear"}]
+        ["$damp_rebound_R_fast_gt3", "range", "N/m/s", "Suspension", 10700, 3000, 20000, "Fast Rebound Damping", "Damper rate in fast extension", {"stepDis":100,"subCategory":"Rear"}]
+        ["$bump_R_gt3", "range", "N", "Suspension", 750, 100, 2000, "Bump Stop Rate", "Bump stop stiffness once touching (linear, measured): about value x 0.54 N/mm at the damper = value x 0.33 N/mm at the wheel (310 = 100 N/mm)", {"stepDis":10,"subCategory":"Rear"}]
+        ["$bumprange_R_gt3", "range", "", "Suspension", 82, 40, 100, "Bump Stop Range", "Bump stop gap, measured from the unloaded damper length: value x 0.55 mm. At static ride height the damper is already ~19 mm compressed, so the stop touches after about (value x 0.55 - 19) / 0.78 mm of wheel travel (65 = 22 mm, 82 = 34 mm). Hard limit at 55 mm (about 47 mm of wheel travel)", {"stepDis":1,"subCategory":"Rear"}]
+    ],
+    "nodes": [
+        ["id", "posX", "posY", "posZ"],
+        {"collision":true},
+        {"selfCollision":false},
+        {"nodeMaterial":"|NM_METAL"},
+        {"frictionCoef":0.5},
+        {"group":""},
+        //rear hub
+        {"nodeWeight":12.0},
+        {"group":["scintilla_hub_R", "scintilla_lowerarm_R"]},
+        ["rh1r", -0.78,  1.32, 0.20],
+        ["rh1l",  0.78,  1.32, 0.20],
+        //rear upper shock mount
+        {"nodeWeight":12.0},
+        {"group":["scintilla_subframe_R","scintilla_shock_R"]}
+        ["rs1r",-0.482,1.412,0.596, {"selfCollision":false}],
+        ["rs1l",0.482,1.412,0.596, {"selfCollision":false}],
+        {"group":""},
+
+    ],
+    "beams": [
+        ["id1:", "id2:"],
+        {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+        {"beamSpring":0, "beamDamp":100},
+        //rear springs
+        {"beamType":"|NORMAL"},
+        {"beamDeform":25000,"beamStrength":250000},
+        {"beamSpring":"$spring_R_gt3","beamDamp":0},
+        //MR 0.702 (calculated from the suspension geometry)
+        ["rs2r", "rs1r",
+            {
+            "name":"spring_RR"
+            "precompressionRange":"$=($springheight_R_gt3 + 0.001) * 0.702",
+            "soundFile":"event:>Vehicle>Suspension>car_sports_01>spring_compress_01",
+            "colorFactor":0.15,
+            "attackFactor":20,
+            "volumeFactor":5,
+            "decayFactor":75,
+            "pitchFactor":1.8,
+            "noiseFactor":0.01,
+            "maxStress":4600,
+            },
+        ],
+        ["rs2l", "rs1l"
+            {
+            "name":"spring_RL"
+            "precompressionRange":"$=($springheight_R_gt3 + 0.001) * 0.702",
+            "soundFile":"event:>Vehicle>Suspension>car_sports_01>spring_compress_01",
+            "colorFactor":0.15,
+            "attackFactor":20,
+            "volumeFactor":5,
+            "decayFactor":75,
+            "pitchFactor":1.8,
+            "noiseFactor":0.01,
+            "maxStress":4600,
+            },
+        ],
+        //dampers
+        //MR 0.763 (calculated from the suspension geometry)
+        {"beamPrecompression":1, "beamType":"|BOUNDED", "beamLongBound":1.0, "beamShortBound":1.0},
+        {"beamLimitSpring":0,"beamLimitDamp":0},
+        {"beamSpring":0},
+        ["rh1l", "rs1l",
+            {
+            "name":"damper_RL",
+            "beamDamp":"$=$damp_bump_R_gt3"
+            "beamDampRebound":"$=$damp_rebound_R_gt3",
+            "beamDampVelocitySplit":0.03,
+            "beamDampVelocitySplitRebound":0.04,
+            "beamDampFast":"$=$damp_bump_R_fast_gt3",
+            "beamDampReboundFast":"$=$damp_rebound_R_fast_gt3",
+            "dampCutoffHz":400
+            }
+        ],
+        ["rh1r", "rs1r",
+            {
+            "name":"damper_RR",
+            "beamDamp":"$=$damp_bump_R_gt3"
+            "beamDampRebound":"$=$damp_rebound_R_gt3",
+            "beamDampVelocitySplit":0.03,
+            "beamDampVelocitySplitRebound":0.04,
+            "beamDampFast":"$=$damp_bump_R_fast_gt3",
+            "beamDampReboundFast":"$=$damp_rebound_R_fast_gt3",
+            "dampCutoffHz":400
+            }
+        ],
+        {"beamSpring":0, "beamDamp":1000},
+        ["rh2l", "rx6l", {"beamDampRebound":4000, "beamDampVelocitySplit":0.03, "beamDampVelocitySplitRebound":0.04, "beamDampFast":1000, "beamDampReboundFast":4000, "dampCutoffHz":400}],
+        ["rh2l", "rx7l", {"beamDampRebound":4000, "beamDampVelocitySplit":0.03, "beamDampVelocitySplitRebound":0.04, "beamDampFast":1000, "beamDampReboundFast":4000, "dampCutoffHz":400}],
+        ["rh2r", "rx6r", {"beamDampRebound":4000, "beamDampVelocitySplit":0.03, "beamDampVelocitySplitRebound":0.04, "beamDampFast":1000, "beamDampReboundFast":4000, "dampCutoffHz":400}],
+        ["rh2r", "rx7r", {"beamDampRebound":4000, "beamDampVelocitySplit":0.03, "beamDampVelocitySplitRebound":0.04, "beamDampFast":1000, "beamDampReboundFast":4000, "dampCutoffHz":400}],
+        //rubber bump stop
+        {"beamPrecompression":1, "beamType":"|BOUNDED"},
+        {"beamSpring":0,"beamDamp":0},
+        {"beamLimitSpring":"$=$bump_R_gt3*1000","beamLimitDamp":12000},
+        ["rh1r","rs1r", {"longBoundRange":1,"shortBoundRange":"$=$bumprange_R_gt3*0.00055","boundZone":0.1,"beamLimitDampRebound":1000,"dampCutoffHz":500}],
+        ["rh1l","rs1l", {"longBoundRange":1,"shortBoundRange":"$=$bumprange_R_gt3*0.00055","boundZone":0.1,"beamLimitDampRebound":1000,"dampCutoffHz":500}],
+        //harder limit
+        {"beamSpring":0,"beamDamp":0},
+        {"beamLimitSpring":1401000,"beamLimitDamp":12000},
+        ["rh1r","rs1r", {"longBoundRange":0.02,"shortBoundRange":0.055,"boundZone":0.01,"beamLimitDampRebound":0,"dampCutoffHz":500}],
+        ["rh1l","rs1l", {"longBoundRange":0.02,"shortBoundRange":0.055,"boundZone":0.01,"beamLimitDampRebound":0,"dampCutoffHz":500}],
+        {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+    ],
+},
+}

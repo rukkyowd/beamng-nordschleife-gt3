@@ -1,0 +1,282 @@
+[
+  {
+    "sector": "T13 Straight Launch",
+    "cornerGain": 1.0,
+    "exitPace": false,
+    "evidenceMaxSlipDeg": 52.223207856512,
+    "maxEstimatedOverrunSeconds": 1.240000058896839
+  },
+  {
+    "sector": "Nordkehre T1",
+    "cornerGain": 1.0,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 2.6658504845338,
+    "maxEstimatedOverrunSeconds": 0.6800000322982662
+  },
+  {
+    "sector": "Hatzenbach S-Curves",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 2.5498870325674,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Hocheichen Bridge",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 3.3891483357713,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Quiddelbacher Crest",
+    "cornerGain": 1.0,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 1.9612220239581,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Flugplatz Fast Sweeps",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 2.7524040998099,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Kottenborn",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 1.4023369062744,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Schwedenkreuz Blind Sweep",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 2.8384739482377,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Aremberg Heavy Braking",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 1.9047412895307,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Poststrasse Plunge",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 1.4175804429599,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Fuchsroehre Compression Dip",
+    "cornerGain": 1.0,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 2.6443247684141,
+    "maxEstimatedOverrunSeconds": 0.20000000949948998
+  },
+  {
+    "sector": "Adenauer Forst Chicane",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 3.4865932425284,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Metzgesfeld Flowing Curves",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 1.6382710928684,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Kallenhard Triple Right",
+    "cornerGain": 1.0,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 5.960888896171,
+    "maxEstimatedOverrunSeconds": 0.9200000436976545
+  },
+  {
+    "sector": "Wehrseifen Hairpin",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 1.4035816019477,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Breidscheid Bridge",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 1.7617272080832,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Ex-Muehle Uphill Climb",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 1.8051128732908,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Lauda-Linksknick Full Throttle",
+    "cornerGain": 1.0,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 2.3979825213258,
+    "maxEstimatedOverrunSeconds": 0.8800000417977565
+  },
+  {
+    "sector": "Bergwerk Blind Right",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 1.5817800957278,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Kesselchen 3km Uphill Power",
+    "cornerGain": 1.0,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 4.3336060455291,
+    "maxEstimatedOverrunSeconds": 0.160000007599592
+  },
+  {
+    "sector": "Mutkurve Fast Blind Sweep",
+    "cornerGain": 1.0,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 6.70155894964,
+    "maxEstimatedOverrunSeconds": 1.4800000702962273
+  },
+  {
+    "sector": "Klostertal S-Curves",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 2.14773974163,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Steilstrecke Braking",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 2.4356660563688,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Caracciola-Karussell Banked",
+    "cornerGain": 1.0,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 2.8026347172097,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Hohe Acht Apex",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 2.1484927298648,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Hedwigshoehe Crest Flow",
+    "cornerGain": 1.0,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 1.917538813435,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Wippermann Curb Chicane",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 2.9421959987036,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Eschbach Downhill",
+    "cornerGain": 1.0,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 3.6418740134495,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Bruennchen Double Rights",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 2.9515846740371,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Eiskurve Off-Camber",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 1.2279074448291,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Pflanzgarten 1 Fast",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 2.1372106923219,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Sprunghuegel Airborne Jump",
+    "cornerGain": 1.0,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 1.296112020696,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Pflanzgarten 2 Technical",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 1.8650721219297,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Schwalbenschwanz Uphill",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 0.35974635031089,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Kleines Karussell Banked",
+    "cornerGain": 1.0,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 0.35510336010466,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Galgenkopf Launch Sweeper",
+    "cornerGain": 1.0,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 0.46189471919157,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Doettinger Hoehe Straight",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 1.9120500087562,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Antoniusbuche",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 1.8914326673741,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Tiergarten 290km/h Braking",
+    "cornerGain": 1.03,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 2.2478706751864,
+    "maxEstimatedOverrunSeconds": 0
+  },
+  {
+    "sector": "Hohenrain Final Chicane",
+    "cornerGain": 1.0,
+    "exitPace": true,
+    "evidenceMaxSlipDeg": 4.2308328830967,
+    "maxEstimatedOverrunSeconds": 0
+  }
+]

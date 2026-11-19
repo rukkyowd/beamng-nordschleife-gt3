@@ -1,0 +1,102 @@
+<div class="gt3cluster">
+<style>
+@font-face{font-family:'GT3 Archivo';font-weight:500;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Medium.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:700;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Bold.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:900;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Black.ttf') format('truetype')}
+
+.gt3cluster{position:relative;width:100%;height:100%;overflow:hidden;pointer-events:none;contain:layout style;
+  --panel:rgba(12,15,20,.58);--panel2:rgba(6,8,11,.64);--line:rgba(255,255,255,.14);--line2:rgba(255,255,255,.06);
+  --white:#f4f6f8;--dim:#a7b1ba;--faint:#8b96a0;--orange:#ff4d14;--green:#22e06a;--red:#ff3b30;
+  --yellow:#ffd400;--purple:#c05cff;
+  --font:'GT3 Archivo','Archivo SemiExpanded','Bahnschrift SemiCondensed','Arial Narrow',Arial,sans-serif;
+  font-family:var(--font);color:var(--white);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 3px rgba(0,0,0,.92)}
+.gt3cluster *{box-sizing:border-box;margin:0;padding:0}
+.gt3cluster .hud{position:absolute;left:0;top:0;transform-origin:0 0}
+.gt3cluster .cluster{position:relative;background:linear-gradient(180deg,var(--panel),var(--panel2));
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-top:2px solid var(--orange);
+  box-shadow:0 12px 32px rgba(0,0,0,.40),inset 0 1px 0 rgba(255,255,255,.12);padding:6px 10px 4px;
+  clip-path:polygon(0 0,100% 0,100% 100%,12px 100%,0 calc(100% - 12px));
+  animation:gt3-up .65s .1s cubic-bezier(.2,.85,.25,1) both}
+@keyframes gt3-up{from{opacity:0;transform:translateY(30px)}to{opacity:1;transform:none}}
+
+.gt3cluster .shift{display:flex;height:6px;margin-bottom:4px}
+.gt3cluster .shift i{flex:1;margin-right:3px;background:rgba(255,255,255,.09);transform:skewX(-20deg);transition:background .08s}
+.gt3cluster .shift i.l1{background:var(--green);box-shadow:0 0 8px rgba(34,224,106,.65)}
+.gt3cluster .shift i.l2{background:var(--yellow);box-shadow:0 0 8px rgba(255,212,0,.7)}
+.gt3cluster .shift i.l3{background:var(--red);box-shadow:0 0 9px rgba(255,59,48,.8)}
+
+.gt3cluster .main{display:flex;align-items:center;height:56px}
+.gt3cluster .gauge{position:relative;width:56px;height:56px;flex:none}
+.gt3cluster .gauge svg{display:block;width:56px;height:56px;transform:rotate(-90deg)}
+.gt3cluster .ring{fill:none;stroke:rgba(255,255,255,.10);stroke-width:5}
+.gt3cluster .arc{fill:none;stroke-width:5;stroke-linecap:round;transition:stroke-dashoffset .12s linear,stroke .2s}
+.gt3cluster .speed .arc{stroke:var(--green);filter:drop-shadow(0 0 3px rgba(34,224,106,.5))}
+.gt3cluster .rpm .arc{stroke:var(--orange);filter:drop-shadow(0 0 3px rgba(255,77,20,.5))}
+.gt3cluster .rpm.hot .arc{stroke:var(--red);filter:drop-shadow(0 0 4px rgba(255,59,48,.7))}
+.gt3cluster .gv{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);text-align:center;line-height:1}
+.gt3cluster .gv b{display:block;font-size:16px;font-weight:900;letter-spacing:-.3px;color:#fff}
+.gt3cluster .gv small{display:block;font-size:6.5px;font-weight:700;letter-spacing:1.4px;color:var(--faint);margin-top:2px}
+.gt3cluster .rpm .gv b{font-size:13.5px}
+
+.gt3cluster .gear-col{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:0}
+.gt3cluster .gear{font-size:38px;font-weight:900;line-height:.84;letter-spacing:-1px;background:#eef1f3;color:#08090b;
+  min-width:48px;text-align:center;padding:1px 8px 0;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%);
+  text-shadow:none;box-shadow:0 3px 8px rgba(0,0,0,.4)}
+.gt3cluster .gear.pulse{animation:gt3-gearshift .3s ease-out}
+@keyframes gt3-gearshift{0%{background:var(--orange);transform:translateY(-2px);color:#fff}100%{background:#eef1f3;transform:none;color:#08090b}}
+.gt3cluster .gear-lab{font-size:7px;font-weight:700;letter-spacing:1.8px;color:var(--faint);margin-top:3px}
+
+.gt3cluster .aids{display:flex;align-items:center;height:20px;margin-top:3px;border-top:1px solid var(--line2);padding-top:2px}
+.gt3cluster .chip{display:flex;align-items:baseline;margin-right:8px;font-size:7px;font-weight:700;letter-spacing:1.1px;color:var(--faint);
+  background:rgba(255,255,255,.03);padding:1px 4px;border-radius:2px;border:1px solid rgba(255,255,255,.05)}
+.gt3cluster .chip b{font-size:10px;font-weight:900;color:var(--white);letter-spacing:0;margin-left:3px}
+.gt3cluster .chip.fuel{margin-left:auto}
+.gt3cluster .chip.fuel.low b{color:var(--yellow);text-shadow:0 0 6px rgba(255,212,0,.5)}
+.gt3cluster .chip.fuel.critical b{color:var(--red);text-shadow:0 0 6px rgba(255,59,48,.6)}
+.gt3cluster .chip.pit b{color:var(--faint)}
+.gt3cluster .chip.pit.on b{color:var(--yellow);text-shadow:0 0 6px rgba(255,212,0,.5)}
+.gt3cluster .chip.pit.on{color:var(--yellow)}
+.gt3cluster .fuelbar{position:absolute;left:0;right:0;bottom:0;height:2px;background:rgba(255,255,255,.08);overflow:hidden}
+.gt3cluster .fuelbar i{display:block;height:100%;background:var(--green);transition:width .25s linear,background .2s}
+.gt3cluster .fuelbar i.low{background:var(--yellow)}
+.gt3cluster .fuelbar i.critical{background:var(--red)}
+</style>
+
+<div class="hud" ng-style="hud.frame">
+  <div class="cluster">
+    <div class="shift"><i ng-repeat="l in hud.lights track by $index" ng-class="l ? 'l' + l : ''"></i></div>
+    <div class="main">
+      <div class="gauge speed">
+        <svg viewBox="0 0 60 60" aria-hidden="true">
+          <circle class="ring" cx="30" cy="30" r="25"></circle>
+          <circle class="arc" cx="30" cy="30" r="25"
+                  ng-attr-stroke-dasharray="{{hud.circ}}" ng-attr-stroke-dashoffset="{{hud.speedArc}}"></circle>
+        </svg>
+        <div class="gv"><b>{{hud.speed}}</b><small>KM/H</small></div>
+      </div>
+      <div class="gear-col">
+        <div class="gear" ng-class="{pulse: hud.gearPulse}">{{hud.gear}}</div>
+        <div class="gear-lab">GEAR</div>
+      </div>
+      <div class="gauge rpm" ng-class="{hot: hud.rpmPct > 92}">
+        <svg viewBox="0 0 60 60" aria-hidden="true">
+          <circle class="ring" cx="30" cy="30" r="25"></circle>
+          <circle class="arc" cx="30" cy="30" r="25"
+                  ng-attr-stroke-dasharray="{{hud.circ}}" ng-attr-stroke-dashoffset="{{hud.rpmArc}}"></circle>
+        </svg>
+        <div class="gv"><b>{{hud.rpm}}</b><small>RPM</small></div>
+      </div>
+    </div>
+    <div class="aids">
+      <span class="chip">ABS<b>{{hud.aids.abs}}</b></span>
+      <span class="chip">TC<b>{{hud.aids.tc}}</b></span>
+      <span class="chip">MAP<b>{{hud.aids.map}}</b></span>
+      <span class="chip fuel" ng-class="{low: hud.fuelLow, critical: hud.fuelCritical}">FUEL<b>{{hud.fuel}} L</b></span>
+      <span class="chip pit" ng-class="{on: hud.limiter}">PIT<b>{{hud.limiter ? 'ON' : 'OFF'}}</b></span>
+    </div>
+    <div class="fuelbar" ng-if="hud.fuelPct != null"><i ng-style="{width: (hud.fuelPct * 100) + '%'}" ng-class="{low: hud.fuelLow, critical: hud.fuelCritical}"></i></div>
+  </div>
+</div>
+</div>

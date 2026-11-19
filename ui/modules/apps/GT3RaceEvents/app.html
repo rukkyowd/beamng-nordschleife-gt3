@@ -1,0 +1,147 @@
+<div class="gt3events">
+<style>
+@font-face{font-family:'GT3 Archivo';font-weight:500;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Medium.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:700;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Bold.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:900;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Black.ttf') format('truetype')}
+
+.gt3events{position:relative;width:100%;height:100%;overflow:hidden;pointer-events:none;
+  --line:rgba(255,255,255,.10);
+  --white:#f4f6f8;--dim:#a7b1ba;--faint:#6f7982;--orange:#ff4d14;--green:#22e06a;
+  --purple:#c05cff;--red:#ff3b30;--yellow:#ffd400;--blue:#4da6ff;
+  --cond:'GT3 Archivo','Archivo SemiExpanded','Bahnschrift SemiCondensed','Arial Narrow',Arial,sans-serif;
+  --body:var(--cond);
+  font-family:var(--cond);color:var(--white);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums}
+.gt3events *{box-sizing:border-box;margin:0;padding:0}
+.gt3events .hud{position:absolute;left:0;top:0;transform-origin:0 0}
+.gt3events .wipe{position:absolute;left:0;top:0;right:0;bottom:0;z-index:40;overflow:hidden;pointer-events:none}
+.gt3events .wipe-band{
+  position:absolute;left:50%;top:24px;width:auto;min-width:440px;max-width:760px;height:44px;
+  display:flex;align-items:center;
+  background:linear-gradient(180deg,rgba(11,13,17,.95),rgba(5,6,8,.97));
+  border:1px solid rgba(255,255,255,.20);border-top:3px solid var(--orange);
+  box-shadow:0 10px 28px rgba(0,0,0,.55);
+  clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%);
+  transform:translate(-50%,-60px);
+  animation:gt3-wipeSlide 2.7s cubic-bezier(.22,.82,.25,1) both
+}
+@keyframes gt3-wipeSlide{
+  0%{opacity:0;transform:translate(-50%,-60px)}
+  12%,76%{opacity:1;transform:translate(-50%,0)}
+  100%{opacity:0;transform:translate(-50%,-50px)}
+}
+.gt3events .wipe-inner{width:100%;height:100%;margin:0 auto;padding:0 16px;display:flex;align-items:center}
+.gt3events .wb-tag{
+  background:var(--orange);color:#08090b;font-family:var(--cond);font-weight:800;font-size:9.5px;
+  letter-spacing:1.5px;padding:4px 10px;clip-path:polygon(0 0,100% 0,calc(100% - 7px) 100%,0 100%);
+  white-space:nowrap;margin-right:14px;flex:none
+}
+.gt3events .wb-change{display:flex;align-items:baseline;font-family:var(--cond);font-weight:800;line-height:1;margin-right:14px;flex:none}
+.gt3events .wb-old{font-size:16px;color:var(--faint)}
+.gt3events .wb-arrow{width:0;height:0;border-top:5px solid transparent;border-bottom:5px solid transparent;border-left:8px solid var(--orange);margin:0 8px;align-self:center}
+.gt3events .wb-new{font-size:20px;line-height:1;font-variant-numeric:tabular-nums}
+.gt3events .wb-copy{display:flex;flex-direction:row;align-items:baseline;line-height:1;min-width:0;gap:8px}
+.gt3events .wb-verdict{font-family:var(--cond);font-weight:800;font-size:14px;letter-spacing:1px;white-space:nowrap}
+.gt3events .wb-verdict.gain{color:var(--green)}
+.gt3events .wb-verdict.loss{color:var(--red)}
+.gt3events .wb-sub{font-family:var(--cond);font-size:10px;font-weight:600;letter-spacing:1.2px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gt3events .wb-tail{margin-left:auto;display:flex;height:24px;flex:none;align-items:center}
+.gt3events .wb-tail i{width:4px;height:18px;margin-left:3px;background:var(--orange);transform:skewX(-20deg);opacity:.9}
+.gt3events .wb-tail i:nth-child(n+2){opacity:.5}
+.gt3events .wb-tail i:nth-child(n+4){opacity:.24}
+.gt3events .pos-band{border-top-color:var(--orange)}
+.gt3events .fl-band{border-top-color:var(--purple)}
+.gt3events .fl-band .wb-tag{background:var(--purple);color:#fff}
+.gt3events .fl-big{font-family:var(--cond);font-weight:800;font-size:18px;line-height:1;font-variant-numeric:tabular-nums;margin-right:14px;flex:none}
+.gt3events .fl-band .wb-tail i{background:var(--purple)}
+.gt3events .final-band{border-top-color:var(--orange);background:linear-gradient(180deg,rgba(16,13,10,.95),rgba(7,6,5,.97))}
+.gt3events .final-band:before{content:"";position:absolute;left:0;top:0;bottom:0;width:24px;background:repeating-linear-gradient(45deg,var(--orange) 0 6px,#0a0b0d 6px 12px);opacity:.8}
+.gt3events .final-main{font-family:var(--cond);font-weight:800;font-size:15px;line-height:1;letter-spacing:1.5px;margin-right:12px;white-space:nowrap}
+.gt3events .flag-band{--fc:var(--yellow);border-top-color:var(--fc)}
+.gt3events .flag-band.green{--fc:var(--green)}
+.gt3events .flag-band.red{--fc:var(--red)}
+.gt3events .flag-band.blue{--fc:var(--blue)}
+.gt3events .flag-band .wb-tag{background:var(--fc);color:#08090b}
+.gt3events .flag-band .wb-tail i{background:var(--fc)}
+.gt3events .flag-main{font-family:var(--cond);font-weight:800;font-size:14px;line-height:1;letter-spacing:1px;white-space:nowrap}
+.gt3events .finish{position:absolute;left:0;top:0;right:0;bottom:0;z-index:50;display:flex;align-items:center;justify-content:center;background:rgba(3,4,6,.62);pointer-events:auto;cursor:pointer}
+.gt3events .finish-card{width:640px;background:#090a0d;border:1px solid rgba(255,255,255,.22);clip-path:polygon(0 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%);animation:gt3-finishIn .5s cubic-bezier(.2,.9,.2,1) both}
+@keyframes gt3-finishIn{from{opacity:0;transform:translateY(38px) scale(.985)}to{opacity:1;transform:none}}
+.gt3events .fc-check{height:18px;background:repeating-conic-gradient(#f4f6f8 0% 25%,#08090b 0% 50%) 0/14px 14px;border-bottom:1px solid #fff}
+.gt3events .fc-body{padding:18px 24px 16px;display:flex;align-items:flex-end}
+.gt3events .fc-pos{font-family:var(--cond);font-weight:800;font-size:96px;line-height:.78;letter-spacing:-2px;font-variant-numeric:tabular-nums;margin-right:22px}
+.gt3events .fc-pos small{font-size:20px;color:var(--faint);font-weight:600;letter-spacing:0}
+.gt3events .fc-meta{padding-bottom:4px}
+.gt3events .fc-title{font-family:var(--cond);font-weight:800;font-size:32px;letter-spacing:4px;line-height:1}
+.gt3events .fc-sub{font-family:var(--cond);font-size:10.5px;font-weight:600;letter-spacing:2.2px;color:var(--faint);margin-top:7px}
+.gt3events .fc-driver{font-family:var(--cond);font-size:12px;font-weight:700;letter-spacing:1.5px;margin-top:5px}
+.gt3events .fc-row{display:flex;border-top:1px solid var(--line);margin:16px 24px 18px;padding-top:10px}
+.gt3events .fc-row div{font-family:var(--cond);font-size:9px;font-weight:600;letter-spacing:1.8px;color:var(--faint);margin-right:24px;white-space:nowrap}
+.gt3events .fc-row b{display:block;font-size:17px;font-weight:700;letter-spacing:.5px;color:var(--white);margin-top:2px;font-variant-numeric:tabular-nums}
+.gt3events .fc-row .fc-hint{margin:0 0 0 auto;align-self:center;font-size:8.5px;letter-spacing:1.5px}
+.gt3events .intro{position:absolute;left:0;top:0;right:0;bottom:0;z-index:80;pointer-events:none;overflow:hidden}
+.gt3events .intro-black{display:none !important}
+.gt3events .intro-panel{display:none !important}
+.gt3events .intro-num{display:none !important}
+.gt3events .intro-title{
+  position:absolute;left:50%;top:24px;transform:translate(-50%,0);z-index:2;
+  display:flex;align-items:center;gap:14px;padding:7px 22px;
+  background:linear-gradient(180deg,rgba(11,13,17,.95),rgba(5,6,8,.97));
+  border:1px solid rgba(255,255,255,.20);border-top:3px solid var(--orange);
+  box-shadow:0 10px 28px rgba(0,0,0,.55);
+  clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%);
+  animation:gt3-introBanner 3.4s cubic-bezier(.22,.82,.25,1) both
+}
+@keyframes gt3-introBanner{
+  0%{opacity:0;transform:translate(-50%,-50px)}
+  12%,76%{opacity:1;transform:translate(-50%,0)}
+  100%{opacity:0;transform:translate(-50%,-40px)}
+}
+.gt3events .it-kicker{font-family:var(--cond);font-size:9.5px;font-weight:800;letter-spacing:2px;color:var(--orange);white-space:nowrap}
+.gt3events .it-main{font-family:var(--cond);font-weight:800;font-size:16px;line-height:1;letter-spacing:1.2px;white-space:nowrap}
+.gt3events .it-sub{font-family:var(--cond);font-size:10.5px;font-weight:600;letter-spacing:1.6px;color:var(--dim);white-space:nowrap}
+.gt3events .it-rule{width:1px;height:16px;background:rgba(255,255,255,.22);margin:0 2px}
+.gt3events .status{position:absolute;left:50%;top:20px;margin-left:-120px;width:240px;height:24px;display:flex;align-items:center;justify-content:center;background:rgba(8,9,12,.92);border:1px solid var(--line);border-top:2px solid var(--faint);font-family:var(--cond);font-size:10px;font-weight:700;letter-spacing:2.2px;color:var(--faint)}
+</style>
+<div class="hud" ng-style="hud.frame">
+
+  <div class="status" ng-if="!hud.feed">AWAITING RACE FEED &middot; RACE EVENTS</div>
+
+  <div class="wipe" ng-repeat="w in hud.wipes track by w.seq" ng-switch="w.kind">
+    <div class="wipe-band pos-band" ng-switch-when="pos"><div class="wipe-inner">
+      <div class="wb-tag">POSITION</div>
+      <div class="wb-change"><span class="wb-old">{{w.oldPos}}</span><span class="wb-arrow"></span><span class="wb-new">{{w.newPos}}</span></div>
+      <div class="wb-copy"><span class="wb-verdict" ng-class="w.gain ? 'gain' : 'loss'">{{w.verdict}}</span><span class="wb-sub" ng-if="w.sub">{{w.sub}}</span></div>
+      <div class="wb-tail"><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+    <div class="wipe-band fl-band" ng-switch-when="fl"><div class="wipe-inner">
+      <div class="wb-tag">FASTEST LAP</div><div class="fl-big">{{w.time}}</div>
+      <div class="wb-copy"><span class="wb-verdict">{{w.who}}</span><span class="wb-sub">{{w.sub}}</span></div>
+      <div class="wb-tail"><i></i><i></i><i></i></div></div></div>
+    <div class="wipe-band final-band" ng-switch-when="final"><div class="wipe-inner">
+      <div class="wb-tag">{{w.tag}}</div><div class="final-main">FINAL LAP</div>
+      <div class="wb-copy"><span class="wb-verdict" style="color:var(--orange)">ONE TO GO</span><span class="wb-sub">PUSH TO THE LINE</span></div>
+      <div class="wb-tail"><i></i><i></i><i></i><i></i><i></i><i></i></div></div></div>
+    <div class="wipe-band flag-band" ng-class="w.color" ng-switch-when="flag"><div class="wipe-inner">
+      <div class="wb-tag">{{w.tag}}</div>
+      <div class="wb-copy"><span class="flag-main">{{w.main}}</span><span class="wb-sub">{{w.sub}}</span></div>
+      <div class="wb-tail"><i></i><i></i><i></i><i></i></div></div></div>
+  </div>
+
+  <div class="finish" ng-if="hud.finish" ng-click="dismissFinish()">
+    <div class="finish-card">
+      <div class="fc-check"></div>
+      <div class="fc-body">
+        <div class="fc-pos">{{hud.finish.pos != null ? hud.finish.pos : '&mdash;'}}<small ng-if="hud.finish.total">/{{hud.finish.total}}</small></div>
+        <div class="fc-meta"><div class="fc-title">FINISH</div><div class="fc-sub">{{hud.finish.sub}}</div><div class="fc-driver">{{hud.finish.driver}}</div></div>
+      </div>
+      <div class="fc-row"><div>BEST LAP<b>{{hud.finish.best}}</b></div><div>LAST LAP<b>{{hud.finish.last}}</b></div><div>RACE TIME<b>{{hud.finish.totalTime}}</b></div><div>LAPS<b>{{hud.finish.laps}}</b></div><div class="fc-hint">CLICK TO DISMISS</div></div>
+    </div>
+  </div>
+
+  <div class="intro" ng-if="hud.intro">
+    <div class="intro-black"></div>
+    <div class="intro-title"><div class="it-kicker">{{hud.intro.kicker}}</div><div class="it-main">{{hud.intro.title}}</div><div class="it-sub">{{hud.intro.sub}}</div><div class="it-rule"></div></div>
+    <div class="intro-num">{{hud.intro.num}}</div>
+    <div class="intro-panel ip-white"></div><div class="intro-panel ip-orange"></div>
+  </div>
+</div>
+</div>

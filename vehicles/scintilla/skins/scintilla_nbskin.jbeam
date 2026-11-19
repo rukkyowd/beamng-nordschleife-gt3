@@ -1,0 +1,11 @@
+{
+"scintilla_skin_exblue": {
+    "information":{
+        "authors":"Exchy",
+        "name":"GoNoob",
+        "value":1350
+    },
+    "slotType" : "paint_design",
+    "globalSkin" : "nbskin"
+  },
+}

@@ -1,0 +1,18 @@
+{
+  "name": "GT3 Position Tower",
+  "author": "Scintilla GT3 Races",
+  "version": "3.0",
+  "description": "Broadcast position tower: flag lamp, lap counter, track progress bar, live running order with the player highlighted.",
+  "directive": "gt3Tower",
+  "domElement": "<gt3-tower></gt3-tower>",
+  "css": {
+    "width": "300px",
+    "height": "318px",
+    "top": "20px",
+    "left": "20px"
+  },
+  "preserveAspectRatio": false,
+  "types": [
+    "ui.apps.categories.racing"
+  ]
+}

@@ -1,0 +1,61 @@
+{
+  "Configuration": "SRO GT3 (Sequential)",
+  "Description": "The factory-made racing car entered by Civetta in the 2021 season of the Selecta GT3 championship, set up to SRO GT3 specification.",
+  "Config Type": "Custom",
+  "Drivetrain": "RWD",
+  "Fuel Type": "Gasoline",
+  "Induction Type": "NA",
+  "Propulsion": "ICE",
+  "Transmission": "Sequential",
+  "Population": 0,
+  "Value": 700000,
+  "Years": {
+    "min": 2021,
+    "max": 2021
+  },
+  "defaultMultiPaintSetup": {
+    "name": "SRO GT3 Multi Paint Setup",
+    "paint1": {
+      "baseColor": [
+        0,
+        0,
+        0,
+        2
+      ],
+      "class": "hidden",
+      "clearcoat": 0.5,
+      "clearcoatRoughness": 0.200000003,
+      "metallic": 0.5,
+      "name": "SRO GT3 Paint 1",
+      "roughness": 0.5
+    },
+    "paint2": {
+      "baseColor": [
+        0.63999998569489,
+        1,
+        0,
+        2
+      ],
+      "class": "hidden",
+      "clearcoat": 0.5,
+      "clearcoatRoughness": 0.200000003,
+      "metallic": 0.5,
+      "name": "SRO GT3 Paint 2",
+      "roughness": 0.5
+    },
+    "paint3": {
+      "baseColor": [
+        0.61000001430511,
+        0.61000001430511,
+        0.62999999523163,
+        2
+      ],
+      "class": "hidden",
+      "clearcoat": 0,
+      "clearcoatRoughness": 0.0500000007,
+      "metallic": 1,
+      "name": "SRO GT3 Paint 3",
+      "roughness": 0.499000013
+    }
+  }
+}

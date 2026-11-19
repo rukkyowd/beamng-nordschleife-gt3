@@ -1,0 +1,477 @@
+{
+"scintilla_engine_5.2_v10_racing": {
+    "information":{
+        "authors":"©yborella",
+        "name":"5.2L V10 GT3 Engine",
+        "value":24000,
+    },
+    "slotType" : "scintilla_engine",
+    "slots": [
+        ["type", "default", "description"],
+        ["scintilla_exhaust","scintilla_exhaust_gt3", "Exhaust"],
+        ["scintilla_restrictor_5.2_v10_racing","scintilla_restrictor_5.2_v10_racing_full", "Restrictor Plate (BoP)", {"coreSlot":true}],
+        ["scintilla_lubrication_5.2_v10_racing","scintilla_lubrication_5.2_v10_racing_dry", "Lubrication", {"coreSlot":true}],
+        ["scintilla_transaxle","scintilla_transaxle_6M_SQ_gt3", "Transaxle"],
+        ["scintilla_enginemounts","scintilla_enginemounts", "Engine Mounts"],
+    ],
+    "powertrain": [
+        ["type", "name", "inputName", "inputIndex"],
+        ["combustionEngine", "mainEngine", "dummy", 0],
+    ],
+    "mainEngine":{
+        "torque":[
+            ["rpm", "torque"],
+            //NA race V10: torque plateau ~4500-7000 rpm, ~585 hp @ ~8250 rpm
+            [0,    39],
+            [500,  136],
+            [1000, 238],
+            [1500, 325],
+            [2000, 393],
+            [2500, 447],
+            [3000, 488],
+            [3500, 521],
+            [4000, 545],
+            [4500, 557],
+            [5000, 562],
+            [5500, 564],
+            [6000, 566],
+            [6500, 566],
+            [7000, 565],
+            [7500, 561],
+            [8000, 550],
+            [8250, 539],
+            [8500, 523],
+            [9000, 486],
+            [9500, 439],
+            [9900, 398],
+        ],
+        "idleRPM":1260,
+        "idleRPMRoughness":350,
+        "revLimiterRPM":8300,
+        "maxRPM":9900,
+        "inertia":0.12,
+        "friction":12.5,
+        "dynamicFriction":0.025,
+        "engineBrakeTorque":68.3,
+        "burnEfficiency":0.50,
+		"starterMaxRPM":830,
+		"starterTorque":226,
+        "energyStorage": ["fueltank_R", "fueltank_L"],
+        "requiredEnergyType":"gasoline",
+
+        //exhaust
+        "instantAfterFireSound": "event:>Vehicle>Afterfire>i5_01>single",
+        "sustainedAfterFireSound": "event:>Vehicle>Afterfire>i5_01>multi",
+        "shiftAfterFireSound": "event:>Vehicle>Afterfire>i5_01>shift",
+        "particulates":0.02,
+        "instantAfterFireCoef": 0.75,
+        "sustainedAfterFireCoef": 0.75,
+        //afterfire volumes raised to 1.5x
+        "instantAfterFireVolumeCoef": 1.35,
+        "sustainedAfterFireVolumeCoef": 1.05,
+        "shiftAfterFireVolumeCoef": 1.2,
+
+        //cooling and oil system
+        "thermalsEnabled":true,
+        "engineBlockMaterial":"aluminum",
+        "engineBlockAirCoolingEfficiency":52,
+        "oilVolume":5,
+
+        //engine durability
+        "cylinderWallTemperatureDamageThreshold":125,
+        "headGasketDamageThreshold":1250000,
+        "pistonRingDamageThreshold":1250000,
+        "connectingRodDamageThreshold":1250000,
+        "maxTorqueRating": 820,
+        "maxOverTorqueDamage": 605,
+
+        //node beam interface
+        "torqueReactionNodes:":["e1l","e2l","e4r"],
+        "waterDamage": {"[engineGroup]:":["engine_intake"]},
+        "radiator": {"[engineGroup]:":["radiator"]},
+        "engineBlock": {"[engineGroup]:":["engine_block"]},
+        "breakTriggerBeam":"engine",
+        "uiName":"Engine",
+        "soundConfig": "soundConfig",
+        "soundConfigExhaust": "soundConfigExhaust",
+
+        //engine deform groups
+        "deformGroups":["mainEngine", "mainEngine_intake", "mainEngine_accessories"]
+        "deformGroups_oilPan":["oilpan_damage"]
+
+        //starter motor
+        "starterSample":"event:>Engine>Starter>v8flat_1986_eng",
+        "starterVolume":0.76,
+        "starterThrottleKillTime":0.96,
+        "idleRPMStartRate":2,
+        "idleRPMStartCoef":2,
+    },
+	"soundConfig":{
+		//Engine Sound Selection
+		"sampleName":"Cbr_G_V10NM_European_Sport_3_Eng",
+		//General
+		"mainGain":7.5,
+		//On/Off-Load
+		"onLoadGain":1.0,
+		"offLoadGain":1.0,
+		//Fundamental Frequency
+		"eqFundamentalGain":6.5,
+		"fundamentalFrequencyCylinderCount":10, //V10
+		//EQ: fuller low end, slightly softer top end
+		"lowShelfGain":6,
+		"lowShelfFreq":200,
+		"highShelfGain":-2,
+		"highShelfFreq":6000,
+	},
+	"soundConfigExhaust":{
+		//Engine Sound Selection
+		"sampleName":"Cbr_G_V10NM_European_Sport_3_Exh",
+		//General
+		"mainGain":10.0,
+		//On/Off-Load
+		"onLoadGain":1.0,
+		"offLoadGain":1.0,
+		//Fundamental Frequency
+		"eqFundamentalGain":6.5,
+		"fundamentalFrequencyCylinderCount":10, //V10
+		//EQ: fuller low end, slightly softer top end
+		"lowShelfGain":4,
+		"lowShelfFreq":200,
+		"highShelfGain":-2,
+		"highShelfFreq":6000,
+	},
+    "vehicleController": {
+        "highShiftDownRPM":[0,0,0,3500,4200,4400,4500,4600],
+        "highShiftUpRPM":8000,
+        "revMatchThrottle":0.85,
+    },
+    "flexbodies": [
+         ["mesh", "[group]:", "nonFlexMaterials"],
+         ["scintilla_intake", ["scintilla_engine", "scintilla_engine_intake"]],
+         ["scintilla_header_gt3", ["scintilla_engine", "scintilla_headers"]],
+         ["scintilla_airbox_gt3", ["scintilla_airbox", "scintilla_engine"]],
+         ["scintilla_engtank_gt3", ["scintilla_engine"]],
+         ["scintilla_intake_pipe_na", ["scintilla_airbox", "scintilla_engine_intake"]],
+         ["scintilla_engine", ["scintilla_engine"]],
+         {"deformGroup":"radhose_R_damage", "deformMaterialBase":"scintilla_engine", "deformMaterialDamaged":"invis"},
+         ["scintilla_radhose_R", ["scintilla_chassis","scintilla_engine"]],
+         {"deformGroup":""},
+    ],
+    "nodes": [
+         ["id", "posX", "posY", "posZ"],
+         {"selfCollision":false},
+         {"collision":true},
+         //engine box
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_METAL"},
+         {"group":"scintilla_engine"},
+         {"engineGroup":"engine_block"},
+         {"nodeWeight":15},
+         {"chemEnergy":500,"burnRate":0.39,"flashPoint":800,"specHeat": 0.2,"selfIgnitionCoef":false,"smokePoint":650,"baseTemp":"thermals","conductionRadius":0.12},
+         ["e1r",-0.143,0.605,0.154, {"isExhaust":"mainEngine"}],
+         ["e1l",0.143,0.605,0.154, {"isExhaust":"mainEngine"}],
+         ["e2r",-0.143,1.198,0.154],
+         ["e2l",0.143,1.198,0.154],
+         {"engineGroup":["engine_block","engine_intake"]},
+         {"selfCollision":true},
+         ["e3r",-0.31,0.605,0.535],
+         ["e3l",0.31,0.605,0.535],
+         ["e4r",-0.31,1.198,0.535],
+         ["e4l",0.31,1.198,0.535],
+         {"chemEnergy":false,"burnRate":false,"flashPoint":false, "specHeat": false,"selfIgnitionCoef":false,"smokePoint":false,"baseTemp":false,"conductionRadius":false},
+         {"engineGroup":""},
+
+         //engine mount nodes
+         {"group":["scintilla_enignemounts", "scintilla_enginemounts"]},
+         ["em1r",-0.29,0.768,0.199, {"nodeWeight":3}],
+         ["em1l",0.29,0.768,0.199, {"nodeWeight":3}],
+         {"group":""},
+    ],
+    "beams": [
+          ["id1:", "id2:"],
+          {"beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+          {"beamSpring":11200800,"beamDamp":258},
+          {"beamDeform":1120000,"beamStrength":"FLT_MAX"},
+          //engine
+          {"deformLimitExpansion":1.2},
+          {"deformGroup":"mainEngine", "deformationTriggerRatio":0.001}
+          ["e1r","e1l"],
+          ["e2r","e2l"],
+          ["e3r","e3l"],
+          ["e4r","e4l"],
+          ["e1r","e2r"],
+          ["e1l","e2l"],
+          ["e3r","e4r"],
+          ["e3l","e4l"],
+          ["e1r","e3r"],
+          ["e1l","e3l"],
+          ["e2r","e4r"],
+          ["e2l","e4l"],
+          ["e2r","e3r"],
+          ["e2l","e3l"],
+          ["e2r","e3l"],
+          ["e2l","e3r"],
+          ["e1r","e4r"],
+          ["e1l","e4l"],
+          ["e1r","e4l"],
+          ["e1l","e4r"],
+          ["e1r","e2l"],
+          ["e1l","e2r"],
+          ["e3r","e4l"],
+          ["e3l","e4r"],
+          ["e1r","e3l"],
+          ["e1l","e3r"],
+          ["e2r","e4l"],
+          ["e2l","e4r"],
+          {"deformGroup":""}
+
+          //engine mount nodes
+          {"beamSpring":2956300,"beamDamp":130.43},
+          {"beamDeform":63000,"beamStrength":"FLT_MAX"},
+          ["em1r","e3l"],
+          ["em1r","e3r"],
+          ["em1r","e4l"],
+          ["em1r","e4r"],
+          ["em1r", "e1r"],
+          ["em1r", "e1l"],
+          ["em1r", "e2l"],
+          ["em1r", "e2r"],
+
+          ["em1l","e3l"],
+          ["em1l","e3r"],
+          ["em1l","e4l"],
+          ["em1l","e4r"],
+          ["em1l", "e1r"],
+          ["em1l", "e1l"],
+          ["em1l", "e2l"],
+          ["em1l", "e2r"],
+
+          //radhose
+          {"beamSpring":15000,"beamDamp":300},
+          {"beamDeform":1450,"beamStrength":3600},
+          {"deformGroup":"radhose_damage","deformationTriggerRatio":0.1},
+          {"optional":true}
+
+          ["e1r", "f3r"],
+          ["e3r", "f3r"],
+          ["e1r", "f3l"],
+          ["e1l", "f3l"],
+          ["e1l", "f3r"],
+          ["e1l", "f9l"],
+          ["e1r", "f9r"],
+          ["e3l", "f3l"],
+          {"optional":false}
+          {"deformGroup":""},
+
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+    ],
+},
+"scintilla_restrictor_5.2_v10_racing_full": {
+    "information":{
+        "authors":"©yborella",
+        "name":"SRO GT3 Restrictor Plate (BoP)",
+        "value":4000,
+    },
+    "slotType" : "scintilla_restrictor_5.2_v10_racing",
+    "mainEngine":{
+        "torqueModMult":[
+            ["rpm", "torque"],
+            //SRO GT3 BoP air restrictor: net power capped at 410 kW (550 hp)
+            [0, 1.000],
+            [500, 1.000],
+            [1000, 1.000],
+            [1500, 1.000],
+            [2000, 1.000],
+            [2500, 1.000],
+            [3000, 1.000],
+            [3500, 1.000],
+            [4000, 1.000],
+            [4500, 1.000],
+            [5000, 1.000],
+            [5500, 1.000],
+            [6000, 1.000],
+            [6500, 1.000],
+            [7000, 1.000],
+            [7500, 0.978],
+            [8000, 0.951],
+            [8250, 0.934],
+            [8500, 0.937],
+            [9000, 0.970],
+            [9500, 1.000],
+            [9900, 1.000],
+        ],
+    },
+},
+"scintilla_restrictor_5.2_v10_racing_lmgt3": {
+    "information":{
+        "authors":"©yborella",
+        "name":"LMGT3 Restrictor Plate (BoP)",
+        "value":4000,
+    },
+    "slotType" : "scintilla_restrictor_5.2_v10_racing",
+    "mainEngine":{
+        "torqueModMult":[
+            ["rpm", "torque"],
+            //WEC LMGT3 BoP: 85% of the unrestricted engine, net power capped at 371 kW (497 hp)
+            [0, 1.000],
+            [500, 1.000],
+            [1000, 1.000],
+            [1500, 1.000],
+            [2000, 1.000],
+            [2500, 1.000],
+            [3000, 1.000],
+            [3500, 1.000],
+            [4000, 1.000],
+            [4500, 1.000],
+            [5000, 1.000],
+            [5500, 1.000],
+            [6000, 1.000],
+            [6500, 1.000],
+            [7000, 0.950],
+            [7500, 0.899],
+            [8000, 0.865],
+            [8250, 0.859],
+            [8500, 0.863],
+            [9000, 0.884],
+            [9500, 0.934],
+            [9900, 0.995],
+        ],
+    },
+},
+"scintilla_restrictor_5.2_v10_racing_half": {
+    "information":{
+        "authors":"©yborella",
+        "name":"No Restrictor Plate (~585 hp)",
+        "value":8700,
+    },
+    "slotType" : "scintilla_restrictor_5.2_v10_racing",
+    "mainEngine":{
+    },
+},
+"scintilla_lubrication_5.2_v10_racing_dry": {
+    "information":{
+        "authors":"©yborella",
+        "name":"Dry Sump Oil System",
+        "value":250,
+    },
+    "slotType" : "scintilla_lubrication_5.2_v10_racing",
+    "mainEngine": {
+
+        //engine durability
+        "oilpanMaximumSafeG": 2.6
+        "oilVolume":5,
+
+        //node beam interface
+        "oilpanNodes:":["oilpan","oilref"],
+
+        //engine deform groups
+        "deformGroups_oilPan":["oilpan_damage"]
+    },
+    "nodes": [
+         ["id", "posX", "posY", "posZ"],
+         {"selfCollision":false},
+         {"collision":true},
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_METAL"},
+
+         //oil pan node
+         {"group":""},
+         {"nodeWeight":2},
+         ["oilpan", 0.0, 0.8, 0.13],
+         ["oilref", 0.0, 0.8, 0.57, {"nodeWeight":1, "collision":false}],
+    ],
+    "beams": [
+          ["id1:", "id2:"],
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+
+          //oilpan node
+          {"beamSpring":1001000,"beamDamp":100},
+          {"beamDeform":8000,"beamStrength":"FLT_MAX"},
+          {"deformGroup":"oilpan_damage","deformationTriggerRatio":0.005},
+          ["oilpan", "e1r"],
+          ["oilpan", "e1l"],
+          ["oilpan", "e2r"],
+          ["oilpan", "e2l"],
+          ["oilpan", "e3r"],
+          ["oilpan", "e3l"],
+          ["oilpan", "e4r"],
+          ["oilpan", "e4l"],
+          {"deformGroup":""},
+
+          //oil ref
+          {"beamDeform":25000,"beamStrength":"FLT_MAX"},
+          ["oilref", "e1r"],
+          ["oilref", "e1l"],
+          ["oilref", "e2r"],
+          ["oilref", "e2l"],
+          ["oilref", "e3r"],
+          ["oilref", "e3l"],
+          ["oilref", "e4r"],
+          ["oilref", "e4l"],
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+    ],
+},
+"scintilla_lubrication_5.2_v10_racing_wet": {
+    "information":{
+        "authors":"©yborella",
+        "name":"Wet Sump Oil System",
+        "value":250,
+    },
+    "slotType" : "scintilla_lubrication_5.2_v10_racing",
+    "mainEngine": {
+
+        //engine durability
+        "oilpanMaximumSafeG": 1.3
+        "oilVolume":10,
+
+        //node beam interface
+        "oilpanNodes:":["oilpan","oilref"],
+
+        //engine deform groups
+        "deformGroups_oilPan":["oilpan_damage"]
+    },
+    "nodes": [
+         ["id", "posX", "posY", "posZ"],
+         {"selfCollision":false},
+         {"collision":true},
+         {"frictionCoef":0.5},
+         {"nodeMaterial":"|NM_METAL"},
+
+         //oil pan node
+         {"group":""},
+         {"nodeWeight":2},
+         ["oilpan", 0.0, 0.8, 0.13],
+         ["oilref", 0.0, 0.8, 0.57, {"nodeWeight":1, "collision":false}],
+    ],
+    "beams": [
+          ["id1:", "id2:"],
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+
+          //oilpan node
+          {"beamSpring":1001000,"beamDamp":100},
+          {"beamDeform":8000,"beamStrength":"FLT_MAX"},
+          {"deformGroup":"oilpan_damage","deformationTriggerRatio":0.005},
+          ["oilpan", "e1r"],
+          ["oilpan", "e1l"],
+          ["oilpan", "e2r"],
+          ["oilpan", "e2l"],
+          ["oilpan", "e3r"],
+          ["oilpan", "e3l"],
+          ["oilpan", "e4r"],
+          ["oilpan", "e4l"],
+          {"deformGroup":""},
+
+          //oil ref
+          {"beamDeform":25000,"beamStrength":"FLT_MAX"},
+          ["oilref", "e1r"],
+          ["oilref", "e1l"],
+          ["oilref", "e2r"],
+          ["oilref", "e2l"],
+          ["oilref", "e3r"],
+          ["oilref", "e3l"],
+          ["oilref", "e4r"],
+          ["oilref", "e4l"],
+          {"beamPrecompression":1, "beamType":"|NORMAL", "beamLongBound":1.0, "beamShortBound":1.0},
+    ],
+},
+}

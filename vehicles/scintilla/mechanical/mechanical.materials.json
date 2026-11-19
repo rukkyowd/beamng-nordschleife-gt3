@@ -1,0 +1,26 @@
+{
+  "scintilla_engine_gt3": {
+    "name": "scintilla_engine_gt3",
+    "mapTo": "scintilla_engine_gt3",
+    "class": "Material",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/mechanical/scintilla_engine_gt3_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/mechanical/scintilla_engine_gt3_b.color.png",
+        "metallicMap": "/vehicles/scintilla/mechanical/scintilla_engine_gt3_m.data.png",
+        "metallicFactor": 1,
+        "roughnessMap": "/vehicles/scintilla/mechanical/scintilla_engine_gt3_r.data.png",
+        "roughnessFactor": 1,
+        "normalMap": "/vehicles/scintilla/mechanical/scintilla_engine_gt3_nm.normal.png"
+      },
+      {},
+      {},
+      {}
+    ],
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "translucentBlendOp": "None",
+    "version": 1.5
+  }
+}

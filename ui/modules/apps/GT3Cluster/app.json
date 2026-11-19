@@ -1,0 +1,18 @@
+{
+  "name": "GT3 Instrument Cluster",
+  "author": "Scintilla GT3 Races",
+  "version": "4.0",
+  "description": "Race-panel instrument cluster: gear, speed and RPM arcs, shift lights, live driver aids (ABS / TC / map), fuel and pit limiter. Reads the electrics stream, no race Lua needed.",
+  "directive": "gt3Cluster",
+  "domElement": "<gt3-cluster></gt3-cluster>",
+  "css": {
+    "width": "400px",
+    "height": "106px",
+    "bottom": "20px",
+    "right": "20px"
+  },
+  "preserveAspectRatio": false,
+  "types": [
+    "ui.apps.categories.racing"
+  ]
+}

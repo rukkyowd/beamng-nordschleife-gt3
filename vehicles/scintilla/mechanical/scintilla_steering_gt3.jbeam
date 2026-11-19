@@ -1,0 +1,155 @@
+{
+"scintilla_steering_gt3": {
+    "information":{
+        "authors":"Turbo49",
+        "name":"GT3 Steering",
+        "value":150,
+    },
+    "slotType" : "scintilla_steering",
+    "slots": [
+        ["type", "default", "description"],
+        ["scintilla_power_steering","", "Power Steering"],
+    ],
+    "flexbodies": [
+        ["mesh", "[group]:", "nonFlexMaterials"],
+        ["scintilla_tierod_F", ["scintilla_tierod_F", "scintilla_flexbody_anchor_F"]],
+        ["scintilla_steeringrack_boot", ["scintilla_steeringrack_boot_F", "scintilla_flexbody_anchor_F"]],
+        ["scintilla_steeringrack", ["scintilla_chassis", "scintilla_steeringrack_F"]],
+    ],
+    "rails": {
+        "steeringrack":{"links:":["st2r", "st2l"], "broken:":[], "looped":false, "capped":true},
+    },
+    "slidenodes": [
+        ["id:", "railName", "attached", "fixToRail", "tolerance", "spring", "strength", "capStrength"],
+        ["st1r", "steeringrack", true, true, 0.0, 15001000, "FLT_MAX", "FLT_MAX"],
+        ["st1l", "steeringrack", true, true, 0.0, 15001000, "FLT_MAX", "FLT_MAX"],
+        ["st3r", "steeringrack", true, true, 0.0, 501000, "FLT_MAX", "FLT_MAX"],
+        ["st3l", "steeringrack", true, true, 0.0, 501000, "FLT_MAX", "FLT_MAX"],
+    ],
+    "variables": [
+        ["name", "type", "unit", "category", "default", "min", "max", "title", "description"],
+        ["$toe_F", "range", "", "Wheel Alignment", 0.9812, 1.03, 0.97, "Toe Adjust", "Adjusts the wheel toe-in angle", {"subCategory":"Front"}],
+        ["$steer_center_F", "range", "", "Wheel Alignment", 0, -0.002, 0.002, "Toe Left/Right Trim", "Fine tunes the centerpoint of the steering", {"subCategory":"Front"}]
+    ],
+    "nodes": [
+        ["id", "posX", "posY", "posZ"],
+        //steering rack
+        {"selfCollision":false},
+        {"collision":true},
+        {"nodeMaterial":"|NM_METAL"},
+        {"frictionCoef":0.5},
+
+        //tie rod
+        {"nodeWeight":6.0},
+        {"group":["scintilla_tierod_F", "scintilla_steeringrack_boot_F"]},
+        ["st2r", -0.45, -1.44, 0.36],
+        ["st2l",  0.45, -1.44, 0.36],
+
+        //steering rack
+        {"nodeWeight":8.0},
+        {"group":"scintilla_steeringrack_F"},
+        ["st1r", -0.38, -1.44, 0.36],
+        ["st1l",  0.38, -1.44, 0.36],
+
+        //tierod boot flexbody
+        {"nodeWeight":0.5},
+        {"selfCollision":false},
+        {"collision":false},
+        {"group":"scintilla_steeringrack_boot_F"},
+        ["st3r", -0.217, -1.44, 0.36],
+        ["st3l",  0.217, -1.44, 0.36],
+        {"group":""},
+    ],
+    "beams": [
+          ["id1:", "id2:"],
+          {"beamPrecompression":1.0, "beamType":"|NORMAL", "beamLongBound":1, "beamShortBound":1},
+          {"deformLimitExpansion":""},
+          //steering rack
+          {"beamDeform":39500, "beamStrength":"FLT_MAX"},
+          {"beamSpring":9001000, "beamDamp":100},
+          ["st1l", "st1r"],
+          ["fx1l", "st1l"],
+          ["fx2l", "st1l"],
+          ["fx1r", "st1r"],
+          ["fx2r", "st1r"],
+          ["st1l", "fx2r"],
+          ["st1r", "fx2l"],
+          ["fx1l", "st1r"],
+          ["fx1r", "st1l"],
+          ["fx4l", "st1l"],
+          ["fx4r", "st1r"],
+          ["fx4r", "st1l"],
+          ["fx4l", "st1r"],
+          ["st1l", "fx3l"],
+          ["st1r", "fx3r"],
+          ["st1r", "fx3l"],
+          ["st1l", "fx3r"],
+          {"beamSpring":501000, "beamDamp":150},
+          ["st1r", "st3l"],
+          ["st1l", "st3r"],
+
+          {"beamSpring":0, "beamDamp":50},
+          ["fx3r", "st3r"],
+          ["fx4r", "st3r"],
+          ["fx3l", "st3l"],
+          ["fx4l", "st3l"],
+
+          {"beamSpring":0, "beamDamp":100},
+          ["fx3r", "st2r"],
+          ["fx4r", "st2r"],
+          ["fx3l", "st2l"],
+          ["fx4l", "st2l"],
+
+          ["fx1r", "st2r"],
+          ["fx2r", "st2r"],
+          ["fx1l", "st2l"],
+          ["fx2l", "st2l"],
+
+          //center link
+          {"beamSpring":5001000,"beamDamp":500,"beamDeform":85000,"beamStrength":"FLT_MAX"},
+          ["st2r", "st2l", {"beamPrecompressionTime":0.5, "dampCutoffHz":500}],
+
+          //tie rods
+          {"beamSpring":18001000,"beamDamp":500,"beamDeform":85000,"beamStrength":325000},
+          ["fh3r", "st2r", {"beamPrecompression": "$=$toe_F-$steer_center_F", "beamPrecompressionTime":0.5, "dampCutoffHz":500}],
+          ["fh3l", "st2l", {"beamPrecompression": "$=$toe_F+$steer_center_F", "beamPrecompressionTime":0.5, "dampCutoffHz":500}],
+          {"beamPrecompression":1.0, "beamType":"|BOUNDED", "beamLongBound":1.0, "beamShortBound":1.0},
+
+          //steering damper
+          {"beamPrecompression":1.0, "beamType":"|BOUNDED", "beamLongBound":1.0, "beamShortBound":1.0},
+          {"beamLimitSpring":0,"beamLimitDamp":0},
+          {"beamSpring":0, "beamDamp":25},
+          ["fh3r", "fx2l", {"beamDampVelocitySplit":0.2,"beamDampFast":500,"dampCutoffHz":500}],
+          ["fh3l", "fx2r", {"beamDampVelocitySplit":0.2,"beamDampFast":500,"dampCutoffHz":500}],
+          ["fh3r", "fx4l", {"beamDampVelocitySplit":0.2,"beamDampFast":500,"dampCutoffHz":500}],
+          ["fh3l", "fx4r", {"beamDampVelocitySplit":0.2,"beamDampFast":500,"dampCutoffHz":500}],
+
+          ["fh4r", "fx1l", {"beamDampVelocitySplit":0.2,"beamDampFast":500,"dampCutoffHz":500}],
+          ["fh4l", "fx1r", {"beamDampVelocitySplit":0.2,"beamDampFast":500,"dampCutoffHz":500}],
+          ["fh4r", "fx3l", {"beamDampVelocitySplit":0.2,"beamDampFast":500,"dampCutoffHz":500}],
+          ["fh4l", "fx3r", {"beamDampVelocitySplit":0.2,"beamDampFast":500,"dampCutoffHz":500}],
+          {"beamPrecompression":1.0, "beamType":"|NORMAL", "beamLongBound":1, "beamShortBound":1},
+          {"deformLimitExpansion":1.2},
+    ],
+    "triangles": [
+        ["id1:", "id2:", "id3:"],
+        //suspension shape
+        {"triangleType":"NONCOLLIDABLE"},
+        {"dragCoef":0},
+        ["st2r", "st1r", "fx4r"],
+        ["st1l", "st2l", "fx4l"],
+        {"triangleType":"NORMALTYPE"},
+    ],
+    "hydros": [
+        ["id1:", "id2:"],
+        {"beamPrecompression":1.0, "beamType":"|BOUNDED", "beamLongBound":1, "beamShortBound":1},
+        {"beamSpring":15001000,"beamDamp":25,"beamDeform":"FLT_MAX","beamStrength":275000},
+        ["st2l", "st1r", {"factor":-0.087, "steeringWheelLock":280, "inRate":1.5, "outRate":1.5}],
+        ["st2r", "st1l", {"factor": 0.087, "steeringWheelLock":280, "inRate":1.5, "outRate":1.5}],
+        {"beamPrecompression":1.0, "beamType":"|NORMAL", "beamLongBound":1, "beamShortBound":1},
+    ],
+    "input": {
+        "FFBcoef":"$=$ffbstrength*10.0",
+    },
+},
+}

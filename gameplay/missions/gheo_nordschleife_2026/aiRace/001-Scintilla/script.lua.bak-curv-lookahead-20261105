@@ -1,0 +1,441 @@
+-- ============================================================================
+-- Civetta Scintilla GT3 Nordschleife Racecraft Governor
+-- 100% Stock GT3 Physics with Full BeamNG Native AI Driving Engine
+-- ============================================================================
+
+local C = {}
+
+-- Real-world GT3 aerodynamic & mechanical grip sector calibrations across all 222 pathnodes
+local SECTOR_TUNINGS = {
+  { from =   0, to =   3, name = "T13 Straight Launch",             agg = 2.00, tf = 4.50, kv = 0.42, fric = 2.00 },
+  { from =   4, to =   5, name = "Nordkehre T1",                    agg = 1.60, tf = 3.20, kv = 0.48, fric = 1.30 },
+  { from =   6, to =  17, name = "Hatzenbach S-Curves",             agg = 1.95, tf = 4.00, kv = 0.44, fric = 1.60 },
+  { from =  18, to =  21, name = "Hocheichen Bridge",               agg = 1.70, tf = 3.50, kv = 0.48, fric = 1.35 },
+  { from =  22, to =  26, name = "Quiddelbacher Crest",             agg = 1.75, tf = 2.80, kv = 0.55, fric = 1.15 },
+  { from =  27, to =  35, name = "Flugplatz Fast Sweeps",           agg = 2.00, tf = 4.50, kv = 0.40, fric = 1.95 },
+  { from =  36, to =  43, name = "Schwedenkreuz Blind Sweep",       agg = 1.95, tf = 4.00, kv = 0.46, fric = 1.80 },
+  { from =  44, to =  47, name = "Aremberg Heavy Braking",          agg = 1.50, tf = 3.20, kv = 0.48, fric = 1.30 },
+  { from =  48, to =  50, name = "Poststrasse Plunge",              agg = 2.00, tf = 4.00, kv = 0.42, fric = 1.95 },
+  { from =  51, to =  64, name = "Fuchsroehre Compression Dip",    agg = 2.00, tf = 4.50, kv = 0.38, fric = 2.10 },
+  { from =  65, to =  70, name = "Adenauer Forst Chicane",          agg = 1.40, tf = 3.00, kv = 0.48, fric = 1.25 },
+  { from =  71, to =  77, name = "Metzgesfeld Flowing Curves",      agg = 1.90, tf = 3.80, kv = 0.44, fric = 1.65 },
+  { from =  78, to =  88, name = "Kallenhard Triple Right",         agg = 1.75, tf = 3.60, kv = 0.46, fric = 1.40 },
+  { from =  89, to =  93, name = "Wehrseifen Hairpin",              agg = 1.40, tf = 3.00, kv = 0.48, fric = 1.25 },
+  { from =  94, to =  96, name = "Breidscheid Bridge",              agg = 1.80, tf = 3.50, kv = 0.46, fric = 1.45 },
+  { from =  97, to = 102, name = "Ex-Muehle Uphill Climb",          agg = 1.90, tf = 3.80, kv = 0.44, fric = 1.65 },
+  { from = 103, to = 107, name = "Lauda-Linksknick Full Throttle",  agg = 2.00, tf = 4.50, kv = 0.40, fric = 2.00 },
+  { from = 108, to = 111, name = "Bergwerk Blind Right",            agg = 1.60, tf = 3.40, kv = 0.48, fric = 1.35 },
+  { from = 112, to = 127, name = "Kesselchen 3km Uphill Power",     agg = 2.00, tf = 4.50, kv = 0.38, fric = 2.10 },
+  { from = 128, to = 136, name = "Mutkurve Fast Blind Sweep",       agg = 2.00, tf = 4.50, kv = 0.40, fric = 2.00 },
+  { from = 137, to = 142, name = "Klostertal S-Curves",             agg = 1.95, tf = 4.00, kv = 0.42, fric = 1.80 },
+  { from = 143, to = 145, name = "Steilstrecke Braking",            agg = 1.50, tf = 3.20, kv = 0.48, fric = 1.30 },
+  { from = 146, to = 152, name = "Caracciola-Karussell Banked",     agg = 1.45, tf = 3.20, kv = 0.48, fric = 1.35 },
+  { from = 153, to = 159, name = "Hohe Acht Apex",                  agg = 1.75, tf = 3.60, kv = 0.46, fric = 1.45 },
+  { from = 160, to = 163, name = "Hedwigshoehe Crest Flow",         agg = 1.90, tf = 3.80, kv = 0.44, fric = 1.70 },
+  { from = 164, to = 169, name = "Wippermann Curb Chicane",         agg = 1.80, tf = 3.60, kv = 0.46, fric = 1.50 },
+  { from = 170, to = 172, name = "Eschbach Downhill",               agg = 1.80, tf = 3.60, kv = 0.46, fric = 1.50 },
+  { from = 173, to = 178, name = "Bruennchen Double Rights",        agg = 1.75, tf = 3.60, kv = 0.46, fric = 1.45 },
+  { from = 179, to = 182, name = "Eiskurve Off-Camber",             agg = 1.75, tf = 3.60, kv = 0.46, fric = 1.45 },
+  { from = 183, to = 188, name = "Pflanzgarten 1 Fast Compression", agg = 1.85, tf = 4.00, kv = 0.48, fric = 1.70 },
+  { from = 189, to = 192, name = "Sprunghuegel Airborne Jump",      agg = 1.70, tf = 2.50, kv = 0.58, fric = 1.15 },
+  { from = 193, to = 198, name = "Stefan-Bellof-S High-G Curves",   agg = 1.95, tf = 4.50, kv = 0.42, fric = 1.90 },
+  { from = 199, to = 201, name = "Schwalbenschwanz Uphill",         agg = 2.00, tf = 4.50, kv = 0.40, fric = 1.95 },
+  { from = 202, to = 204, name = "Kleines Karussell Banked",        agg = 1.45, tf = 3.20, kv = 0.48, fric = 1.35 },
+  { from = 205, to = 208, name = "Galgenkopf Launch Sweeper",       agg = 2.00, tf = 4.50, kv = 0.40, fric = 1.95 },
+  { from = 209, to = 215, name = "Doettinger Hoehe 2.5km Straight", agg = 2.00, tf = 4.50, kv = 0.38, fric = 2.10 },
+  { from = 216, to = 217, name = "Tiergarten 290km/h Braking",      agg = 1.60, tf = 3.50, kv = 0.46, fric = 1.45 },
+  { from = 218, to = 221, name = "Hohenrain Final Chicane",         agg = 1.45, tf = 3.20, kv = 0.48, fric = 1.30 }
+}
+
+local function getSectorTuning(nodeIdx)
+  for _, sec in ipairs(SECTOR_TUNINGS) do
+    if nodeIdx >= sec.from and nodeIdx <= sec.to then
+      return sec
+    end
+  end
+  return { name = "Sector " .. tostring(nodeIdx), agg = 2.00, tf = 4.00, kv = 0.42, fric = 1.85 }
+end
+
+function C:init(args)
+  self.mission = args and args.mission
+  self:resetState()
+end
+
+function C:resetState()
+  self.raceActive = false
+  self.playerVehicleId = nil
+  self.aiVehIds = nil
+  self.lastNode = {}
+  self.activeAggression = {}
+  self.activeTurnForce = {}
+  self.activeFrictionMult = {}
+  self.cachedNodes = nil
+  self.cachedAiPath = nil
+  self.stagedHoldTimer = 0
+  self.raceStartTime = 0
+end
+
+-- Strictly acquires vehicle IDs without ever polling non-existent variables
+function C:updateVehicleIds(transData)
+  -- 1. Direct transition payload
+  if transData and transData.aiVehIds and #transData.aiVehIds > 0 then
+    self.aiVehIds = transData.aiVehIds
+  end
+
+  -- 2. Authoritative player ID from flowgraph variables
+  if not self.playerVehicleId and self.mission and self.mission.mgr and self.mission.mgr.variables then
+    local pId = self.mission.mgr.variables:get('playerId')
+    if pId and tonumber(pId) and tonumber(pId) > 0 then
+      self.playerVehicleId = tonumber(pId)
+    end
+  end
+
+  -- 3. If aiVehIds still not set, discover from active vehicles excluding player
+  if (not self.aiVehIds or #self.aiVehIds == 0) and self.playerVehicleId then
+    local list = {}
+    local count = be:getObjectCount()
+    for i = 0, count - 1 do
+      local veh = be:getObject(i)
+      if veh then
+        local id = veh:getId()
+        if id ~= self.playerVehicleId and veh:getActive() then
+          table.insert(list, id)
+        end
+      end
+    end
+    if #list > 0 then
+      self.aiVehIds = list
+      log('I', 'GT3-Governor', string.format('Discovered %d AI opponents from active vehicles.', #self.aiVehIds))
+    end
+  end
+end
+
+-- Loads 3D track pathnode geometry from race.race.json for sector tracking
+function C:loadNodes()
+  if self.cachedNodes then return end
+  local data = jsonReadFile('/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json')
+  if not data or not data.pathnodes then
+    data = jsonReadFile('mods/unpacked/scintillagt3races/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json')
+  end
+  if data and data.pathnodes then
+    self.cachedNodes = {}
+    for i, pn in ipairs(data.pathnodes) do
+      table.insert(self.cachedNodes, {
+        id = i - 1,
+        pos = vec3(pn.pos[1], pn.pos[2], pn.pos[3]),
+        radius = pn.radius or 35
+      })
+    end
+    log('I', 'GT3-Governor', string.format('Loaded %d track nodes for Nordschleife sector governor.', #self.cachedNodes))
+  end
+end
+
+-- Resolves the authoritative AI waypoint list for the circuit
+function C:getRaceAiPath()
+  if self.cachedAiPath and #self.cachedAiPath > 0 then
+    return self.cachedAiPath
+  end
+
+  if self.mission and self.mission.race and self.mission.race.aiPath and #self.mission.race.aiPath > 0 then
+    self.cachedAiPath = self.mission.race.aiPath
+    return self.cachedAiPath
+  end
+
+  local racePath = require('/lua/ge/extensions/gameplay/race/path')("GT3 Race")
+  local raceJson = jsonReadFile('/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json')
+  if not raceJson then
+    raceJson = jsonReadFile('mods/unpacked/scintillagt3races/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json')
+  end
+  if raceJson then
+    racePath:onDeserialized(raceJson)
+    local ap = racePath:getAiPath()
+    if ap and #ap > 0 then
+      self.cachedAiPath = ap
+      log('I', 'GT3-Governor', string.format('Resolved %d AI waypoints from race path definition.', #ap))
+      return self.cachedAiPath
+    end
+  end
+  return nil
+end
+
+-- STAGING: Freezes gearbox & locks brakes strictly on AI opponents (never calls ai.setMode('stop'))
+function C:stageGrid(transData)
+  self.raceActive = false
+  self:updateVehicleIds(transData)
+  if not self.aiVehIds or #self.aiVehIds == 0 then return end
+
+  for _, id in ipairs(self.aiVehIds) do
+    local veh = be:getObjectByID(id)
+    if veh then
+      veh:queueLuaCommand([[
+        controller.setFreeze(1)
+        electrics.values.parkingbrake = 1
+        electrics.values.brake = 1
+        electrics.values.throttle = 0
+      ]])
+    end
+  end
+  log('I', 'GT3-Governor', string.format('Grid staged: %d AI opponents locked motionless on grid.', #self.aiVehIds))
+end
+
+-- GREEN FLAG: Unfreezes opponents and launches full native AI driving engine at max GT3 race pace
+function C:startRaceLaunch(transData)
+  self:updateVehicleIds(transData)
+  if not self.aiVehIds or #self.aiVehIds == 0 then
+    log('W', 'GT3-Governor', 'startRaceLaunch: aiVehIds not ready yet, deferring launch.')
+    return
+  end
+  if self.raceActive then return end
+  self.raceActive = true
+  self.raceStartTime = os.clock()
+
+  log('I', 'GT3-Governor', string.format('=== GREEN FLAG! Unleashing %d GT3 AI Opponents ===', #self.aiVehIds))
+  ui_message('GREEN FLAG! GT3 Racers Unleashed', 5, 'gt3')
+
+  local aiPath = self:getRaceAiPath()
+  local pathPayload = aiPath and serialize(aiPath) or nil
+
+  for _, id in ipairs(self.aiVehIds) do
+    local veh = be:getObjectByID(id)
+    if veh then
+      self.lastNode[id] = 0
+      self.activeAggression[id] = 2.00
+      self.activeTurnForce[id] = 4.50
+      self.activeFrictionMult[id] = 2.00
+
+      -- 1. Unfreeze gearbox, release all brakes, configure GT3 powertrain & safety assists
+      veh:queueLuaCommand([[
+        controller.setFreeze(0)
+        electrics.values.parkingbrake = 0
+        electrics.values.brake = 0
+        electrics.values.throttle = 0
+        if controller and controller.getControllerSafe('gt3TractionControl') then
+          controller.getControllerSafe('gt3TractionControl').setLevel(1)
+        end
+        if controller and controller.getControllerSafe('gt3PitLimiter') then
+          controller.getControllerSafe('gt3PitLimiter').enabled = false
+        end
+      ]])
+
+      -- 2. Bind directly to the optimal QP racing line & precomputed braking envelope
+      if extensions.racingline and extensions.racingline.applyLineToVehicle then
+        extensions.racingline.applyLineToVehicle(veh)
+      else
+        veh:queueLuaCommand([[
+          extensions.load('racinglineAI')
+          if extensions.racinglineAI and extensions.racinglineAI.loadLine then
+            extensions.racinglineAI.loadLine('settings/current_racing_line.json')
+          end
+        ]])
+      end
+    end
+  end
+end
+
+-- Flowgraph State Lifecycle Hooks
+function C:onFlowgraphStateStarted(stateName, state, transData)
+  log('I', 'GT3-Governor', 'Flowgraph state started: ' .. tostring(stateName))
+  self:updateVehicleIds(transData)
+
+  if stateName == 'Race' then
+    self:startRaceLaunch(transData)
+  elseif stateName == 'Countdown' or stateName == 'Start Screen' or stateName == 'Setup' or stateName == 'Spawn Vehicles' or stateName == 'Fade Transition' then
+    self:stageGrid(transData)
+  elseif stateName == 'Finish Screen' or stateName == 'Fail Screen' then
+    self:stageGrid(transData)
+  end
+end
+
+function C:onStart()
+  self:resetState()
+  self:updateVehicleIds()
+  self:loadNodes()
+  self:getRaceAiPath()
+  self:stageGrid()
+  log('I', 'GT3-Governor', '=== GT3 Mission Started - Opponents Staged ===')
+end
+
+-- Handles vehicle reset/recovery during race
+function C:onVehicleReset(id)
+  self:updateVehicleIds()
+  if self.playerVehicleId and id == self.playerVehicleId then
+    -- Player vehicle: never touch controls
+    return
+  end
+
+  if self.raceActive and self.aiVehIds then
+    for _, aiId in ipairs(self.aiVehIds) do
+      if id == aiId then
+        local veh = be:getObjectByID(id)
+        if veh then
+          veh:queueLuaCommand([[
+            controller.setFreeze(0)
+            electrics.values.parkingbrake = 0
+            electrics.values.brake = 0
+            if ai then
+              ai.setRacing(true)
+              ai.setAggression(2.0)
+              ai.setSpeedMode('off')
+              ai.setSpeedProfileMode('ForwBack')
+            end
+          ]])
+        end
+        break
+      end
+    end
+  end
+end
+
+function C:onUpdate(dtReal, dtSim, dtRaw)
+  if not self.cachedNodes or #self.cachedNodes == 0 then
+    self:loadNodes()
+    if not self.cachedNodes then return end
+  end
+
+  self:updateVehicleIds()
+
+  -- Flowgraph state fallback detection
+  local isRaceActive = false
+  local isPreRaceActive = false
+  if self.mission and self.mission.mgr and self.mission.mgr.states and self.mission.mgr.states.states then
+    for _, st in pairs(self.mission.mgr.states.states) do
+      if st.active then
+        if st.name == 'Start Screen' or st.name == 'Countdown' or st.name == 'Setup' or st.name == 'Spawn Vehicles' or st.name == 'Fade Transition' then
+          isPreRaceActive = true
+        elseif st.name == 'Race' then
+          isRaceActive = true
+        end
+      end
+    end
+  end
+
+  if isPreRaceActive and self.raceActive then
+    self:stageGrid()
+    return
+  elseif isRaceActive and not self.raceActive then
+    self:startRaceLaunch()
+  end
+
+  if not self.aiVehIds or #self.aiVehIds == 0 then return end
+
+  -- Pre-race staging enforcement (every 0.25s)
+  if not self.raceActive then
+    self.stagedHoldTimer = (self.stagedHoldTimer or 0) + (dtSim or 0.02)
+    if self.stagedHoldTimer >= 0.25 then
+      self.stagedHoldTimer = 0
+      for _, id in ipairs(self.aiVehIds) do
+        local veh = be:getObjectByID(id)
+        if veh then
+          veh:queueLuaCommand([[
+            controller.setFreeze(1)
+            electrics.values.parkingbrake = 1
+            electrics.values.brake = 1
+            electrics.values.throttle = 0
+          ]])
+        end
+      end
+    end
+    return
+  end
+
+  -- Active Racing: Dynamic Sector Governor for all AI opponents
+  -- When racingline is active, let its optimal QP trajectory and speed profile govern pacing
+  if extensions.racingline and extensions.racingline.getLine and extensions.racingline.getLine() then
+    return
+  end
+
+  local totalNodes = #self.cachedNodes
+  for _, id in ipairs(self.aiVehIds) do
+    local veh = be:getObjectByID(id)
+    if veh then
+      local vehPos = veh:getPosition()
+      local lastN = self.lastNode[id] or 0
+
+      -- Windowed search along track nodes
+      local bestNode = nil
+      local bestDist = math.huge
+      local searchStart = math.max(0, lastN - 2)
+      local searchEnd = math.min(totalNodes - 1, lastN + 12)
+
+      if lastN > totalNodes - 10 then
+        searchEnd = totalNodes - 1
+      end
+
+      for idx = searchStart, searchEnd do
+        local node = self.cachedNodes[idx + 1]
+        if node then
+          local dist = vehPos:squaredDistance(node.pos)
+          if dist < bestDist then
+            bestDist = dist
+            bestNode = node
+          end
+        end
+      end
+
+      -- Track loop wrap-around check (at start/finish line)
+      if bestDist > 2500 and lastN > totalNodes - 15 then
+        for idx = 0, 10 do
+          local node = self.cachedNodes[idx + 1]
+          if node then
+            local dist = vehPos:squaredDistance(node.pos)
+            if dist < bestDist then
+              bestDist = dist
+              bestNode = node
+            end
+          end
+        end
+      end
+
+      if bestNode and bestNode.id ~= self.lastNode[id] then
+        self.lastNode[id] = bestNode.id
+        local tuning = getSectorTuning(bestNode.id)
+        local agg = tuning.agg
+        local tf = tuning.tf
+        local kv = tuning.kv
+        local fric = tuning.fric
+
+        local needsUpdate = (self.activeAggression[id] ~= agg) or
+                            (self.activeTurnForce[id] ~= tf) or
+                            (self.activeFrictionMult[id] ~= fric)
+
+        if needsUpdate then
+          self.activeAggression[id] = agg
+          self.activeTurnForce[id] = tf
+          self.activeFrictionMult[id] = fric
+
+          -- Update native AI parameters in vehicle Lua (never call setMode!)
+          local cmd = string.format([[
+            if ai then
+              ai.setAggression(%.2f)
+              ai.setParameters({
+                turnForceCoef = %.2f,
+                lookAheadKv = %.2f,
+                staticFrictionCoefMult = %.2f
+              })
+            end
+          ]], agg, tf, kv, fric)
+          veh:queueLuaCommand(cmd)
+
+          local speedKmh = veh:getVelocity():length() * 3.6
+          log('I', 'GT3-Governor', string.format('[Node %03d] AI %d -> %s | Spd: %5.1f km/h | Agg: %.2f | TF: %.2f | Fric: %.2f',
+            bestNode.id, id, tuning.name, speedKmh, agg, tf, fric))
+        end
+      end
+    end
+  end
+end
+
+function C:onStop()
+  log('I', 'GT3-Governor', '=== GT3 Mission Stopped ===')
+  self:resetState()
+end
+
+return function(...)
+  local o = {}
+  setmetatable(o, C)
+  C.__index = C
+  if o.init then
+    o:init(...)
+  end
+  return o
+end

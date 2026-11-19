@@ -1,0 +1,269 @@
+{
+  "scintilla_main.skin.exskin": {
+    "name": "scintilla_main.skin.exskin",
+    "mapTo": "scintilla_main.skin.exskin",
+    "class": "Material",
+    "persistentId": "7e4a0fa1-a923-442b-9af1-2604400e0495",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/scintilla_main_ao.data.png",
+        "baseColorMap": "vehicles/scintilla/scintilla_main_b.color.png",
+        "metallicFactor": 1,
+        "metallicMap": "/vehicles/scintilla/scintilla_main_m.data.png",
+        "normalMap": "/vehicles/scintilla/scintilla_main_nm.normal.png",
+        "opacityFactor": 0,
+        "pixelspecular": true,
+        "roughnessMap": "/vehicles/scintilla/scintilla_main_r.data.png"
+      },
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/scintilla_main_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/skins/scintilla_exskin_b.color.png",
+        "diffuseMapUseUV": 1,
+        "clearCoatFactor": 0.9,
+        "clearCoatRoughnessFactor": 0.1,
+        "clearCoatMap": "/vehicles/scintilla/scintilla_main_cc.data.png",
+        "instanceDiffuse": false,
+        "metallicFactor": 0.4,
+        "normalMap": "/vehicles/scintilla/scintilla_main_nm.normal.png",
+        "opacityMap": "/vehicles/scintilla/scintilla_main_c.data.png",
+        "roughnessFactor": 0.4
+      },
+      {},
+      {}
+    ],
+    "activeLayers": 2,
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "version": 1.5
+  },
+  "scintilla_carbon_fiber_gt3.skin.exskin": {
+    "name": "scintilla_carbon_fiber_gt3.skin.exskin",
+    "mapTo": "scintilla_carbon_fiber_gt3.skin.exskin",
+    "class": "Material",
+    "persistentId": "b2d68685-0080-4910-a726-f31c89e4c8b0",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "vehicles/scintilla/bodywork/scintilla_carbon_gt3_ao.data.png",
+        "metallicFactor": 1,
+        "normalMap": "/vehicles/scintilla/bodywork/scintilla_carbon_gt3_nm.normal.png",
+        "detailMap": "/vehicles/common/carbonfiber_d.color.png",
+        "detailBaseColorMapStrength": 0.89,
+        "detailNormalMap": "/vehicles/common/carbonfiber_n.normal.png",
+        "detailNormalMapStrength": 0.6,
+        "roughnessDetailMap": "/vehicles/common/carbonfiber_r.data.png",
+        "roughnessFactor": 0.3,
+        "detailScale": [
+          119,
+          59.5
+        ]
+      },
+      {
+        "ambientOcclusionMap": "vehicles/scintilla/bodywork/scintilla_carbon_gt3_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/skins/scintilla_exskin_carbon_b.color.png",
+        "diffuseMapUseUV": 1,
+        "clearCoatMap": "vehicles/scintilla/bodywork/scintilla_carbon_gt3_c.data.png",
+        "clearCoatMapUseUV": 1,
+        "clearCoatFactor": 0.9,
+        "clearCoatRoughnessFactor": 0.1,
+        "metallicFactor": 0.4,
+        "normalMap": "/vehicles/scintilla/bodywork/scintilla_carbon_gt3_nm.normal.png",
+        "opacityMap": "/vehicles/scintilla/skins/scintilla_exskin_carbon_op.data.png",
+        "opacityMapUseUV": 1,
+        "opacityFactor": 1,
+        "roughnessFactor": 0.4,
+        "detailNormalMap": "/vehicles/common/carbonfiber_n.normal.png",
+        "detailNormalMapStrength": 0.5,
+        "detailScale": [
+          119,
+          59.5
+        ]
+      },
+      {},
+      {}
+    ],
+    "activeLayers": 2,
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "version": 1.5
+  },
+  "scintilla_main.skin.nbskin": {
+    "name": "scintilla_main.skin.nbskin",
+    "mapTo": "scintilla_main.skin.nbskin",
+    "class": "Material",
+    "persistentId": "b6ce54a6-c3fb-4538-aa9c-1bc6fca8307d",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/scintilla_main_ao.data.png",
+        "baseColorMap": "vehicles/scintilla/scintilla_main_b.color.png",
+        "metallicFactor": 1,
+        "metallicMap": "/vehicles/scintilla/scintilla_main_m.data.png",
+        "normalMap": "/vehicles/scintilla/scintilla_main_nm.normal.png",
+        "opacityFactor": 0,
+        "pixelspecular": true,
+        "roughnessMap": "/vehicles/scintilla/scintilla_main_r.data.png"
+      },
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/scintilla_main_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/skins/scintilla_nbskin_b.color.png",
+        "diffuseMapUseUV": 1,
+        "clearCoatFactor": 0.9,
+        "clearCoatRoughnessFactor": 0.1,
+        "clearCoatMap": "/vehicles/scintilla/scintilla_main_cc.data.png",
+        "instanceDiffuse": false,
+        "metallicFactor": 0.4,
+        "normalMap": "/vehicles/scintilla/scintilla_main_nm.normal.png",
+        "opacityMap": "/vehicles/scintilla/scintilla_main_c.data.png",
+        "roughnessFactor": 0.4
+      },
+      {},
+      {}
+    ],
+    "activeLayers": 2,
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "version": 1.5
+  },
+  "scintilla_carbon_fiber_gt3.skin.nbskin": {
+    "name": "scintilla_carbon_fiber_gt3.skin.nbskin",
+    "mapTo": "scintilla_carbon_fiber_gt3.skin.nbskin",
+    "class": "Material",
+    "persistentId": "6c95da6b-8096-458e-803b-4076d8b3f199",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "vehicles/scintilla/bodywork/scintilla_carbon_gt3_ao.data.png",
+        "metallicFactor": 1,
+        "normalMap": "/vehicles/scintilla/bodywork/scintilla_carbon_gt3_nm.normal.png",
+        "detailMap": "/vehicles/common/carbonfiber_d.color.png",
+        "detailBaseColorMapStrength": 0.89,
+        "detailNormalMap": "/vehicles/common/carbonfiber_n.normal.png",
+        "detailNormalMapStrength": 0.6,
+        "roughnessDetailMap": "/vehicles/common/carbonfiber_r.data.png",
+        "roughnessFactor": 0.3,
+        "detailScale": [
+          119,
+          59.5
+        ]
+      },
+      {
+        "ambientOcclusionMap": "vehicles/scintilla/bodywork/scintilla_carbon_gt3_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/skins/scintilla_nbskin_carbon_b.color.png",
+        "diffuseMapUseUV": 1,
+        "clearCoatMap": "vehicles/scintilla/bodywork/scintilla_carbon_gt3_c.data.png",
+        "clearCoatMapUseUV": 1,
+        "clearCoatFactor": 0.9,
+        "clearCoatRoughnessFactor": 0.1,
+        "metallicFactor": 0.4,
+        "normalMap": "/vehicles/scintilla/bodywork/scintilla_carbon_gt3_nm.normal.png",
+        "opacityMap": "/vehicles/scintilla/skins/scintilla_nbskin_carbon_op.data.png",
+        "opacityMapUseUV": 1,
+        "opacityFactor": 1,
+        "roughnessFactor": 0.4,
+        "detailNormalMap": "/vehicles/common/carbonfiber_n.normal.png",
+        "detailNormalMapStrength": 0.5,
+        "detailScale": [
+          119,
+          59.5
+        ]
+      },
+      {},
+      {}
+    ],
+    "activeLayers": 2,
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "version": 1.5
+  },
+  "scintilla_main.skin.wtskin": {
+    "name": "scintilla_main.skin.wtskin",
+    "mapTo": "scintilla_main.skin.wtskin",
+    "class": "Material",
+    "persistentId": "ffdd5c50-6948-478a-b88c-4a914691f8d6",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/scintilla_main_ao.data.png",
+        "baseColorMap": "vehicles/scintilla/scintilla_main_b.color.png",
+        "metallicFactor": 1,
+        "metallicMap": "/vehicles/scintilla/scintilla_main_m.data.png",
+        "normalMap": "/vehicles/scintilla/scintilla_main_nm.normal.png",
+        "opacityFactor": 0,
+        "pixelspecular": true,
+        "roughnessMap": "/vehicles/scintilla/scintilla_main_r.data.png"
+      },
+      {
+        "ambientOcclusionMap": "/vehicles/scintilla/scintilla_main_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/skins/scintilla_wtskin_b.color.png",
+        "diffuseMapUseUV": 1,
+        "clearCoatFactor": 0.9,
+        "clearCoatRoughnessFactor": 0.1,
+        "clearCoatMap": "/vehicles/scintilla/scintilla_main_cc.data.png",
+        "instanceDiffuse": false,
+        "metallicFactor": 0.4,
+        "normalMap": "/vehicles/scintilla/scintilla_main_nm.normal.png",
+        "opacityMap": "/vehicles/scintilla/scintilla_main_c.data.png",
+        "roughnessFactor": 0.4
+      },
+      {},
+      {}
+    ],
+    "activeLayers": 2,
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "version": 1.5
+  },
+  "scintilla_carbon_fiber_gt3.skin.wtskin": {
+    "name": "scintilla_carbon_fiber_gt3.skin.wtskin",
+    "mapTo": "scintilla_carbon_fiber_gt3.skin.wtskin",
+    "class": "Material",
+    "persistentId": "bc64bb9a-939b-4227-8a92-27dbb43d4c82",
+    "Stages": [
+      {
+        "ambientOcclusionMap": "vehicles/scintilla/bodywork/scintilla_carbon_gt3_ao.data.png",
+        "metallicFactor": 1,
+        "normalMap": "/vehicles/scintilla/bodywork/scintilla_carbon_gt3_nm.normal.png",
+        "detailMap": "/vehicles/common/carbonfiber_d.color.png",
+        "detailBaseColorMapStrength": 0.89,
+        "detailNormalMap": "/vehicles/common/carbonfiber_n.normal.png",
+        "detailNormalMapStrength": 0.6,
+        "roughnessDetailMap": "/vehicles/common/carbonfiber_r.data.png",
+        "roughnessFactor": 0.3,
+        "detailScale": [
+          119,
+          59.5
+        ]
+      },
+      {
+        "ambientOcclusionMap": "vehicles/scintilla/bodywork/scintilla_carbon_gt3_ao.data.png",
+        "baseColorMap": "/vehicles/scintilla/skins/scintilla_wtskin_carbon_b.color.png",
+        "diffuseMapUseUV": 1,
+        "clearCoatMap": "vehicles/scintilla/bodywork/scintilla_carbon_gt3_c.data.png",
+        "clearCoatMapUseUV": 1,
+        "clearCoatFactor": 0.9,
+        "clearCoatRoughnessFactor": 0.1,
+        "metallicFactor": 0.4,
+        "normalMap": "/vehicles/scintilla/bodywork/scintilla_carbon_gt3_nm.normal.png",
+        "opacityMap": "/vehicles/scintilla/skins/scintilla_wtskin_carbon_op.data.png",
+        "opacityMapUseUV": 1,
+        "opacityFactor": 1,
+        "roughnessFactor": 0.4,
+        "detailNormalMap": "/vehicles/common/carbonfiber_n.normal.png",
+        "detailNormalMapStrength": 0.5,
+        "detailScale": [
+          119,
+          59.5
+        ]
+      },
+      {},
+      {}
+    ],
+    "activeLayers": 2,
+    "dynamicCubemap": true,
+    "materialTag0": "beamng",
+    "materialTag1": "vehicle",
+    "version": 1.5
+  }
+}

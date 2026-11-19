@@ -1,0 +1,18 @@
+{
+  "name": "GT3 Live Timing",
+  "author": "Scintilla GT3 Races",
+  "version": "3.0",
+  "description": "Broadcast live timing: session clock, your position, gap to the car ahead and behind, fastest-lap strip.",
+  "directive": "gt3Timing",
+  "domElement": "<gt3-timing></gt3-timing>",
+  "css": {
+    "width": "400px",
+    "height": "144px",
+    "top": "20px",
+    "right": "20px"
+  },
+  "preserveAspectRatio": false,
+  "types": [
+    "ui.apps.categories.racing"
+  ]
+}

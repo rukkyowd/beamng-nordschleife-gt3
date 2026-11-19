@@ -1,0 +1,130 @@
+<div class="gt3pilot">
+<style>
+@font-face{font-family:'GT3 Archivo';font-weight:500;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Medium.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:700;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Bold.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:900;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Black.ttf') format('truetype')}
+
+.gt3pilot{position:relative;width:100%;height:100%;overflow:hidden;pointer-events:none;
+  --panel:rgba(12,15,20,.58);--panel2:rgba(6,8,11,.64);--line:rgba(255,255,255,.14);--line2:rgba(255,255,255,.06);
+  --white:#f4f6f8;--dim:#a7b1ba;--faint:#8b96a0;--orange:#ff4d14;--green:#22e06a;--red:#ff3b30;--blue:#4da6ff;--yellow:#ffd400;
+  --cond:'GT3 Archivo','Archivo SemiExpanded','Bahnschrift SemiCondensed','Arial Narrow',Arial,sans-serif;
+  --body:var(--cond);
+  font-family:var(--body);color:var(--white);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+  text-shadow:0 1px 3px rgba(0,0,0,.92)}
+.gt3pilot *{box-sizing:border-box;margin:0;padding:0}
+.gt3pilot .hud{position:absolute;left:0;top:0;transform-origin:0 0;width:100%;height:100%}
+.gt3pilot .pilot-chip{position:absolute;left:0;bottom:0;height:20px;padding:0 10px;display:flex;align-items:center;
+  background:linear-gradient(180deg,rgba(12,15,20,.60),rgba(6,8,11,.66));
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-bottom:0;font-family:var(--cond);font-size:9px;font-weight:700;letter-spacing:2px;color:var(--faint);cursor:pointer;pointer-events:auto}
+.gt3pilot .pilot-chip:hover,.gt3pilot .pilot-chip.open{color:var(--orange)}
+.gt3pilot .pilot-chip.open{border-top:2px solid var(--orange)}
+.gt3pilot .pilot{position:absolute;left:0;top:0;bottom:20px;width:100%;display:flex;flex-direction:column;
+  background:linear-gradient(180deg,var(--panel),var(--panel2));
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--line);border-top:2px solid var(--orange);
+  box-shadow:0 12px 32px rgba(0,0,0,.40),inset 0 1px 0 rgba(255,255,255,.12);
+  pointer-events:auto;font-family:var(--cond);animation:gt3pilot-in .28s cubic-bezier(.2,.9,.2,1) both;
+  clip-path:polygon(0 0,100% 0,100% 100%,14px 100%,0 calc(100% - 14px))}
+@keyframes gt3pilot-in{from{opacity:0;transform:translateY(12px)}to{opacity:1;transform:none}}
+.gt3pilot .pilot-head{display:flex;align-items:center;height:30px;padding:0 8px 0 12px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.035);flex:none}
+.gt3pilot .ph-title{display:flex;align-items:center;font-size:9px;font-weight:900;letter-spacing:2.2px;color:var(--white)}
+.gt3pilot .ph-title i{width:5px;height:5px;border-radius:50%;background:var(--red);margin-right:7px;animation:gt3pilot-pulse 1.5s ease-in-out infinite}
+@keyframes gt3pilot-pulse{50%{opacity:.2}}
+.gt3pilot .pilot-head small{margin-left:8px;font-size:7.5px;font-weight:700;letter-spacing:1.6px;color:var(--faint)}
+.gt3pilot .ph-close{margin-left:auto;width:22px;height:20px;background:none;border:0;color:var(--faint);font-family:var(--cond);font-size:16px;line-height:1;cursor:pointer;padding:0}
+.gt3pilot .ph-close:hover{color:var(--orange)}
+.gt3pilot .pilot-scroll{flex:1;overflow:auto;padding:9px 12px 10px;min-height:0}
+.gt3pilot .pilot-target{display:flex;align-items:stretch;height:26px;margin-bottom:9px;border:1px solid var(--line);background:rgba(0,0,0,.28)}
+.gt3pilot .pt-lab{display:flex;align-items:center;padding:0 8px;border-right:1px solid var(--line);font-size:7.5px;font-weight:700;letter-spacing:1.5px;color:var(--faint);flex:none}
+.gt3pilot .pt-select{position:relative;flex:1;min-width:0}
+.gt3pilot .pt-select select{width:100%;height:100%;background:#101317;border:0;color:var(--white);font-family:var(--cond);font-size:11px;font-weight:700;letter-spacing:.3px;padding:0 24px 0 8px;-webkit-appearance:none;appearance:none;cursor:pointer}
+.gt3pilot .pt-select select:focus{outline:1px solid var(--orange);outline-offset:-1px}
+.gt3pilot .pt-select i{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-style:normal;font-size:8px;color:var(--orange);pointer-events:none}
+.gt3pilot .pilot-live{display:flex;align-items:baseline;margin-bottom:1px;min-width:0}
+.gt3pilot .pl-tag{flex:none;background:var(--orange);color:#08090b;font-size:9px;font-weight:900;letter-spacing:.4px;padding:1px 4px;margin-right:6px}
+.gt3pilot .pl-name{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;font-weight:900;letter-spacing:.4px}
+.gt3pilot .pl-pos{margin-left:auto;padding-left:8px;flex:none;font-size:9px;font-weight:700;letter-spacing:1.2px;color:var(--dim)}
+.gt3pilot .pl-pos i{font-style:normal;color:var(--faint)}
+.gt3pilot .pilot-status{display:flex;align-items:center;height:15px;margin-bottom:2px;overflow:hidden}
+.gt3pilot .ps-state{flex:none;font-size:7px;font-weight:900;letter-spacing:1.3px;color:var(--orange);border:1px solid rgba(255,77,20,.45);background:rgba(255,77,20,.12);padding:1px 4px;margin-right:6px}
+.gt3pilot .ps-phase{font-size:7.5px;font-weight:600;letter-spacing:1.5px;color:var(--faint);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gt3pilot .zone{font-size:18px;font-weight:900;letter-spacing:1px;line-height:1.05;margin:7px 0 1px;color:var(--white)}
+.gt3pilot .zone.standby{font-size:13px;font-weight:700;letter-spacing:1.8px;color:var(--faint)}
+.gt3pilot .tactic{font-size:9px;font-weight:700;letter-spacing:1.6px;color:var(--dim);min-height:12px}
+.gt3pilot .tactic.standby{color:var(--faint)}
+.gt3pilot .race-strip{display:flex;margin:8px 0 2px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+.gt3pilot .race-strip div{flex:1 1 auto;padding:5px 5px 4px;border-right:1px solid var(--line);min-width:0}
+.gt3pilot .race-strip div:last-child{border-right:0}
+.gt3pilot .race-strip small{font-size:7.5px;font-weight:700;letter-spacing:1.5px;color:var(--faint)}
+.gt3pilot .race-strip b{display:block;font-size:12.5px;font-weight:700;margin-top:2px;letter-spacing:0;white-space:nowrap}
+.gt3pilot .metrics{display:flex;flex-wrap:wrap;margin:8px 0 2px}
+.gt3pilot .metrics div{width:50%;margin-bottom:6px}
+.gt3pilot .pilot small,.gt3pilot .metrics small{display:block;font-size:8px;font-weight:600;letter-spacing:1.7px;color:var(--faint)}
+.gt3pilot .metrics .val{font-size:19px;font-weight:700;font-variant-numeric:tabular-nums;line-height:1.1}
+.gt3pilot .metrics .val em{font-style:normal;font-size:9px;color:var(--faint);margin-left:3px}
+.gt3pilot .actuator{margin-top:5px}
+.gt3pilot .brow{display:flex;justify-content:space-between;font-size:8.5px;font-weight:600;letter-spacing:1.5px;color:var(--faint);margin-top:5px}
+.gt3pilot .bar{position:relative;height:4px;background:rgba(255,255,255,.08);margin-top:2px;overflow:hidden}
+.gt3pilot .bar i{display:block;height:100%;background:var(--green);transition:width .15s linear}
+.gt3pilot .bar i.brake{background:var(--red)}
+.gt3pilot .bar i.steer{background:var(--blue)}
+.gt3pilot .bar.steer:after{content:"";position:absolute;left:50%;top:0;bottom:0;width:1px;background:rgba(255,255,255,.28)}
+.gt3pilot .detail{margin-top:8px;padding-top:6px;border-top:1px solid var(--line);font-size:9.5px;font-weight:500;letter-spacing:.45px;color:var(--dim);line-height:1.4;overflow-wrap:anywhere}
+.gt3pilot .detail.error{color:var(--red);border-top-color:rgba(255,59,48,.35)}
+.gt3pilot .empty{margin:10px 0;padding:22px 8px;border:1px dashed rgba(255,255,255,.14);text-align:center;font-size:9px;font-weight:700;letter-spacing:2px;color:var(--faint)}
+.gt3pilot .pilot-foot{flex:none;padding:8px 12px 9px;border-top:1px solid var(--line);background:rgba(255,255,255,.022)}
+.gt3pilot .pilot-foot button{width:100%;background:#15181d;border:1px solid #2b3138;color:#dfe5ea;font-family:var(--cond);font-size:9px;font-weight:700;letter-spacing:1.5px;padding:4px 8px;cursor:pointer}
+.gt3pilot .pilot-foot button:hover{background:var(--orange);border-color:var(--orange);color:#08090b}
+.gt3pilot .status{position:absolute;left:8px;right:8px;bottom:24px;height:26px;display:flex;align-items:center;justify-content:center;background:var(--panel);border:1px solid var(--line);border-top:2px solid var(--faint);font-family:var(--cond);font-size:9.5px;font-weight:700;letter-spacing:2px;color:var(--faint)}
+</style>
+<div class="hud" ng-style="hud.frame">
+  <div class="pilot-chip" ng-class="{open: hud.pilotOpen}" ng-if="hud.feed && hud.vehicles.length" ng-click="togglePilot()">AI PILOT {{hud.pilotOpen ? '&#9662;' : '&#9652;'}}</div>
+  <div class="pilot" ng-if="hud.feed && hud.pilotOpen && hud.vehicles.length">
+    <div class="pilot-head">
+      <span class="ph-title"><i></i>AI PILOT</span><small>LIVE TELEMETRY</small>
+      <button class="ph-close" ng-click="togglePilot()" title="Close pilot drawer">&times;</button>
+    </div>
+    <div class="pilot-scroll">
+      <div class="pilot-target">
+        <span class="pt-lab">TARGET</span>
+        <span class="pt-select"><select ng-model="hud.selected" ng-change="selectPilot(hud.selected)" ng-options="v.id as ('#' + (v.no != null ? v.no : v.id) + '  ' + (v.name || ('OPPONENT ' + ($index + 1)))) for v in hud.vehicles"></select><i>&#9662;</i></span>
+      </div>
+      <div ng-if="hud.pilot">
+        <div class="pilot-live">
+          <span class="pl-tag">#{{hud.pilot.no != null ? hud.pilot.no : hud.pilot.id}}</span>
+          <span class="pl-name">{{hud.pilot.name || ('CAR ' + hud.pilot.id)}}</span>
+          <span class="pl-pos">P{{hud.pilot.pos || '&mdash;'}}<i ng-if="hud.pilot.lap != null"> &middot; L{{hud.pilot.lap}}</i></span>
+        </div>
+        <div class="pilot-status" ng-if="hud.pilot.status || hud.pilot.phase">
+          <span class="ps-state" ng-if="hud.pilot.status">{{hud.pilot.status}}</span>
+          <span class="ps-phase" ng-if="hud.pilot.phase">{{hud.pilot.phase}}</span>
+        </div>
+        <div class="race-strip">
+          <div><small>POS</small><b>{{hud.pilot.pos || '&mdash;'}}</b></div>
+          <div><small>GAP</small><b>{{hud.pilot.gap != null ? fmtGap(hud.pilot.gap) : '&mdash;'}}</b></div>
+          <div><small>LAST</small><b>{{fmtLap(hud.pilot.lastLap)}}</b></div>
+          <div><small>BEST</small><b>{{fmtLap(hud.pilot.bestLap)}}</b></div>
+        </div>
+        <div class="zone" ng-class="{standby: !hud.pilot.plan}">{{zone(hud.pilot.plan)}}</div><div class="tactic" ng-class="{standby: !hud.pilot.plan}">{{tactic(hud.pilot.plan)}}</div>
+        <div class="metrics">
+          <div><small>SPEED</small><span class="val">{{kmh(hud.pilot.speed)}}<em>km/h</em></span></div>
+          <div><small>PLANNED SPEED</small><span class="val">{{hud.pilot.plan ? kmh(hud.pilot.plan.entrySpeed) : '&mdash;'}}<em>km/h</em></span></div>
+          <div><small>LATERAL G</small><span class="val">{{hud.pilot.plan ? num(hud.pilot.plan.lateralG, 2) : '&mdash;'}}</span></div>
+          <div><small>GRIP USED</small><span class="val">{{hud.pilot.plan ? num(hud.pilot.plan.frictionUtilization, 0) : '&mdash;'}}<em>%</em></span></div>
+        </div>
+        <div class="actuator">
+          <div class="brow"><span>THROTTLE</span><span>{{hud.pilot.actuator ? pct(hud.pilot.actuator.throttle) + '%' : '&mdash;'}}</span></div><div class="bar"><i ng-style="{width: (hud.pilot.actuator ? pct(hud.pilot.actuator.throttle) : 0) + '%'}"></i></div>
+          <div class="brow"><span>BRAKE</span><span>{{hud.pilot.actuator ? pct(hud.pilot.actuator.brake) + '%' : '&mdash;'}}</span></div><div class="bar"><i class="brake" ng-style="{width: (hud.pilot.actuator ? pct(hud.pilot.actuator.brake) : 0) + '%'}"></i></div>
+          <div class="brow"><span>STEERING</span><span>{{hud.pilot.actuator ? pct(hud.pilot.actuator.steering) + '%' : '&mdash;'}}</span></div><div class="bar steer"><i class="steer" ng-style="{width: (hud.pilot.actuator ? steerPct(hud.pilot.actuator.steering) : 0) + '%'}"></i></div>
+        </div>
+        <div class="detail" ng-if="hud.pilot.plan">Path limit {{kmh(hud.pilot.plan.brakeEnvelope)}} km/h &middot; slip {{num(hud.pilot.plan.slipAngle * 57.2958, 1)}}&deg; &middot; recovery {{hud.pilot.plan.recovery || 'none'}}</div>
+        <div class="detail error" ng-if="hud.bridgeError">CALIBRATION ERROR &middot; {{hud.bridgeError}}</div>
+      </div>
+      <div class="empty" ng-if="!hud.pilot">NO AI TELEMETRY</div>
+    </div>
+    <div class="pilot-foot"><button ng-click="pilotReload()">RELOAD GOVERNOR</button></div>
+  </div>
+  <div class="status" ng-if="!hud.feed || !hud.vehicles.length">AWAITING RACE FEED &middot; PILOT</div>
+</div>
+</div>
