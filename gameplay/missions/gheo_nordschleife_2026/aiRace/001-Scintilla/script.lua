@@ -1243,7 +1243,11 @@ function C:seatGridSlots(ids)
     if car and car.getPosition then
       local p, r = slot.pos, slot.rot
       if car:getPosition():squaredDistance(vec3(p[1], p[2], p[3])) > 25 then
-        map.safeTeleport(id, p[1], p[2], p[3], r[1], r[2], r[3], r[4], true, nil, false, true, true)
+        if map and map.safeTeleport then
+          map.safeTeleport(id, p[1], p[2], p[3], r[1], r[2], r[3], r[4], true, nil, false, true, true)
+        else
+          spawn.safeTeleport(car, vec3(p[1], p[2], p[3]), quat(r[1], r[2], r[3], r[4]))
+        end
         seated = seated + 1
       end
     end
