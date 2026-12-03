@@ -39,18 +39,33 @@ official lap timing.
 
 ## Install
 
-Three mods are needed; this repository is only the third one.
+Two mods are needed: the level and this one. The grid configurations
+(`vehicles/scintilla/sro_gt3_*.pc`) resolve their parts from the base game plus
+the GT3 jbeams this repository ships (`vehicles/scintilla/bodywork/*.jbeam`, 38
+files), so no separate parts mod is required — `scintilla_gt3.zip` only
+duplicates one of those files.
 
 | # | Mod | What breaks without it |
 |---|---|---|
-| 1 | **Nürburgring Nordschleife 2026** — `levels/Gheo_Nordschleife_2026` (Gheo) | The mission's `startTrigger` names this level. With the level missing, no AI Race entry is built for it and nothing can be started. |
-| 2 | **Scintilla GT3 parts** — `scintilla_gt3.zip` (Exchy) | The grid configs `vehicles/scintilla/sro_gt3_*.pc` reference those parts; without them no car can spawn. |
-| 3 | **This mod** — `dist/scintillagt3races.zip` | Mission, racecraft Lua, HUD, crew chief. |
+| 1 | **Nürburgring Nordschleife 2026** — `levels/Gheo_Nordschleife_2026` (Gheo) | The mission lives at `gameplay/missions/gheo_nordschleife_2026/…`, and the game drops every mission whose first path segment is not an installed level (`Mission '…' has level '…', which is not a known level` in `beamng.log`). Without the level the AI Race list has no entry to build. |
+| 2 | **This mod** — `dist/scintillagt3races.zip` | Mission, racecraft Lua, HUD, crew chief. |
 
-Import all three with **Mod Manager → Add mod**, or put the zips in
+Import both with **Mod Manager → Add mod**, or put the zips in
 `%LOCALAPPDATA%\BeamNG\BeamNG.drive\current\mods\repo\`. Remove any older copy of
 this mod first: an old `mods/unpacked` folder and a new zip both mount, and the
 stale one wins for every file it still contains.
+
+**Diagnose an install** (reads folders and zips without extracting):
+
+```
+python tools/check_install.py                       # this PC's mods folder
+python tools/check_install.py <mods> --game <install>
+```
+
+It lists the installed mods, the levels they carry, whether
+`gheo_nordschleife_2026/aiRace/001-Scintilla` is present and kept, and how many
+of the grid configuration's parts resolve. Exit code 1 means the game would not
+build the entry.
 
 **Build the package for another PC:**
 

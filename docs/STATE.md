@@ -1014,15 +1014,9 @@ the live standings, timing, and driver state to the HUD.
   | `updateRacecraft` early return | live ownership |
   | `aiControlled` in `GT3RaceState` | live ownership |
 
-- **Not yet done (plan T4-T12).** The handoff is still the pre-existing
-  `ai.setMode("disabled")` + unlock, not one atomic command; the gearbox stays
-  at the formation's `realistic`; there is no reveal, blocker naming, retry
-  rollout, driver layout, results capture or in-place return.
-- **Verification.** `tools/test_gt3_session_intent.py` and
-  `tools/test_gt3_driver_mode.py` cover the record and the stamp; Lua syntax,
-  flow sequences, HUD and layout checks are re-run. Nothing here has been
-  confirmed by an in-game run.
-
+- **Verification.** Offline checks cover driver ownership, setup persistence,
+  in-place rollout retry, the finish-to-garage transition, and HUD layout stacking.
+  The in-game visual and driven acceptance checks are tracked separately.
 
 ### Continuous session
 

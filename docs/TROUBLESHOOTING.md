@@ -176,33 +176,42 @@ file and the roster disagree.
 ## 9. No Scintilla GT3 entry in another PC's AI Race list
 
 **Symptom.** The mission runs on the machine it was built on, but a second PC
-shows no Scintilla GT3 race under the level's AI Race list.
+does not offer it.
 
-**Cause.** Three separate mods have to be installed, and the mission only lists
-for a level the game knows about:
+**What the game requires (read from its own code, not assumed).** In
+`missions.lua`:
 
-1. the level `levels/Gheo_Nordschleife_2026` (Nürburgring Nordschleife 2026);
-2. the Scintilla GT3 parts (`scintilla_gt3.zip`) that the `sro_gt3_*.pc` grid
-   configs reference;
-3. this mod.
+* `getFileBasedMissionDirs()` scans `/gameplay/missions/` for `info.json`. The
+  mission is the directory `/gameplay/missions/<level>/<missionType>/<folder>/`
+  that contains one.
+* `getLevelFromMissionId()` takes the part before the first slash as the level
+  and compares it case-insensitively against `core_levels.getList()`. A mission
+  whose level is not installed is dropped, and the log says
+  `Mission '<level>/<type>/<folder>' has level '<level>', which is not a known
+  level`.
+* `gameplaySelector/tileGenerators/missionTiles.lua` turns every loaded mission
+  into a selector tile with no per-type allowlist, so once a mission survives
+  those two checks it is offered in the picker.
 
-Two install shapes also lose the mission even when the files are on disk: a zip
-whose root is the repository folder (`scintillagt3races/…`) mounts nothing,
-because the game needs `mod_info/`, `gameplay/`, `levels/`, `lua/`, `settings/`,
-`ui/` and `vehicles/` at the archive root; and a second, older copy of the mod in
-`mods/unpacked` shadows the new zip for every file it still contains.
+Nothing else gates the entry: `prefabActive`, `camPathActive`, a thumbnail, the
+camPath files and the prefab are all optional, and the official `aiRace` missions
+use the same `info.json` keys this mission does.
 
-**Fix.** Build the installable zip with `python tools/build_release.py` (see
-[README → Install](../README.md#install)), import it plus the level and the GT3
-parts with Mod Manager, and delete any older copy of this mod from `mods/unpacked`
-and `mods/repo`.
+**Cause on a second PC.** Either the level `levels/Gheo_Nordschleife_2026` is not
+installed (most common: the AI Race list is built per level, so there is nowhere
+for the mission to appear), or the mission folder is not in any mounted mod.
 
-**Where to look.** `beamng.log` prints one `mountEntry -- …` line per mounted mod
-(zip paths carry a mod id, unregistered `mods/unpacked` folders show an empty
-one), then `Found N file-based missions.`. A mission whose level is not installed
-is dropped with `Mission '<level>/<type>/<folder>' has level '<level>', which is
-not a known level`. A mod that mounted but never ran its extensions logs no
-`GT3-*` lines at startup at all.
+**Fix.** Install the level and this mod, then confirm with
+`python tools/check_install.py <mods folder> --game <install folder>`: it prints
+each installed mod, the levels it carries, whether
+`gheo_nordschleife_2026/aiRace/001-Scintilla` is present and kept, and the grid
+parts that resolve. It exits 1 when the game would not build the entry.
+
+**Where to look.** `beamng.log`: one `mountEntry -- …` line per mounted mod (zip
+paths carry a mod id, `mods/unpacked` folders show an empty one), then
+`Found N file-based missions.`; a dropped mission is named in the warning quoted
+above. `scripts/modScript.lua` loading `gt3RaceControl` at startup proves this
+mod mounted at all.
 
 ## 10. Game crashes while the level loads — out of memory
 
@@ -222,8 +231,9 @@ ceiling, and any other application open at the time pushes it over.
 
 **Fix.** Set a system-managed pagefile on an SSD (24 GB is ample), close the
 browser and other heavy applications before loading the level, and lower Texture
-Quality before starting the race. Nothing in this mod allocates appreciable memory
-before the grid spawns — the level is what fills the commit charge.
+Quality before starting the race. The fatal lands ~11 s into the level load, before
+any car is spawned, so the level's assets are what fills the commit charge; whether
+the mod's content adds to it has not been measured.
 
 **Where to look.** The `mimalloc` warnings start about a second before the fatal
 line; if the log instead ends in a Lua error naming a file, it is a code fault and
