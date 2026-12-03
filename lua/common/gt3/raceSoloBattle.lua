@@ -1250,6 +1250,21 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation)
   local blue=parameters and parameters.gt3RacecraftBlueFlag
   local edge=ego.width*.5+.30
   local moving=(ego.speed or 0)>=8
+  -- Defence is a lateral decision about the car behind, so evaluate it on its
+  -- own. It used to sit at the end of the mode chain behind "is there a car
+  -- ahead", which in a race train is always true and made it unreachable.
+  local defenseSide,defenseDesired
+  if moving and behind and (behind.distance or 0)<30 and not yellow and not blue
+    and not M.pass then
+    local inside=insideLine(surface,reference,ego.speed)
+    if inside~=0 then
+      local room=inside>0 and roomPositive or roomNegative
+      if room>2.0 then
+        defenseSide=inside
+        defenseDesired=inside*min(1.8,room-.6)
+      end
+    end
+  end
   if parameters and parameters.gt3SoloBattleFollowOnly then
     if following then mode=FOLLOW end
   elseif parameters and parameters.gt3SoloBattlePathEnabled then
@@ -1268,6 +1283,7 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation)
       mode=aside and HOLD or coverMode or (passPhase=='abort' and FOLLOW) or ATTACK
       desired=battlePath.offsetAt(path,battlePath.advance(path,reference.s))
     elseif aside then mode,desired=HOLD,egoLat
+    elseif defenseSide then mode,side,desired=DEFEND,defenseSide,defenseDesired
     elseif following then mode=FOLLOW end
   elseif yellow or blue then
     if aside then mode,desired=HOLD,egoLat
@@ -1302,20 +1318,16 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation)
     if side then
       mode=ATTACK
       M.sideAge=M.sideAge+dt
+    elseif defenseSide then
+      -- Nothing ahead is passable, and there is a car close behind: hold the
+      -- inside line instead of sitting on the preferred line in its way.
+      mode,side,desired=DEFEND,defenseSide,defenseDesired
     else
       mode=FOLLOW
       desired=0
     end
-  elseif moving and behind and behind.distance<30 then
-    local inside=insideLine(surface,reference,ego.speed)
-    if inside~=0 then
-      local room=inside>0 and roomPositive or roomNegative
-      if room>2.0 then
-        mode=DEFEND
-        side=inside
-        desired=inside*min(1.8,room-.6)
-      end
-    end
+  elseif defenseSide then
+    mode,side,desired=DEFEND,defenseSide,defenseDesired
   end
 
   if joint and not path and aside and not yellow and not blue then

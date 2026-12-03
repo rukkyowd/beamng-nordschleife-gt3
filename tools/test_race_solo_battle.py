@@ -1187,6 +1187,26 @@ for _=1,3 do driftPass=b.update(drift,fastEgo,{fastLead},options,.05,9,observati
 assert(driftPass.mode=='attack' and driftPass.path and driftPass.path.anchors,
   'hold the pass lane across the overlap and return when the road swings')
 b.reset()
+-- Defence must not need an empty road ahead: in a train there is always a car
+-- in front, and the inside line still has to be held against the car behind.
+local turn={profile={lengthM=2000}}
+function turn.sampleAtStation(station)
+  return {s=station,kL=.006,kN=0,lateral={0,1,0},left={0,1,0},tangent={1,0,0},up={0,0,1},
+    center={station,0,0},preferred={station,0,0},roadLow=-4,roadHigh=4}
+end
+turn.reference=turn.sampleAtStation(0)
+function turn.projectPreferred() return turn.reference end
+local followEgo={pos={x=0,y=0,z=0},width=2.23,length=4.5,speed=30,
+  dirVec={x=1,y=0,z=0},rightVec={x=0,y=1,z=0},vel={x=30,y=0,z=0}}
+local trainLead={id=41,forward=20,longitudinal=22.25,lateral=0,bodyLength=4.5,width=2,
+  closing=0,threat=1,vel={x=30,y=0,z=0}}
+local trainChaser={id=42,forward=-12,longitudinal=-9.75,lateral=0,bodyLength=4.5,width=2,
+  closing=3,threat=1,defense=2,vel={x=33,y=0,z=0}}
+local defending
+for _=1,6 do defending=b.update(turn,followEgo,{trainLead,trainChaser},options,.05,9,observations) end
+assert(defending.mode=='defend' and defending.side==1 and defending.offsetM>.3,
+  'hold the inside line while following a car that cannot be passed')
+b.reset()
 """)
 
 print("PASS following, stop and release, isolated opponent caps and both surveyed pass paths")
