@@ -21,9 +21,10 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
       var hud = scope.hud = {
         feed: false, live: false,
         raceName: 'RACE 01', clock: DASH, remaining: null,
-        flag: 'green', flagText: 'GREEN FLAG',
+        flag: 'green', flagText: 'GREEN FLAG', localYellow: null, stripCls: '',
         me: null, ahead: null, behind: null,
         aheadGap: DASH, behindGap: DASH,
+        liveDelta: '', liveDeltaCls: '',
         posDelta: '', posDeltaCls: '',
         total: 0, lap: null, laps: null,
         lastLap: DASH, bestLap: DASH, lapElapsed: DASH,
@@ -47,6 +48,27 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
         var s = sec - m * 60;
         return m > 0 ? m + ':' + (s < 10 ? '0' : '') + s.toFixed(3) : s.toFixed(3);
       }
+      // Time in the reference lap at the same track fraction. The mission
+      // samples the player's fastest lap every 0.5 s; linear interpolation
+      // between samples is accurate enough for a live delta.
+      function traceTimeAt(trace, frac) {
+        if (!Array.isArray(trace) || trace.length < 2 || !isNum(frac)) return null;
+        if (frac <= trace[0].f) return trace[0].t;
+        for (var i = 1; i < trace.length; i++) {
+          var b = trace[i], a = trace[i - 1];
+          if (frac <= b.f) {
+            var span = b.f - a.f;
+            if (!(span > 0)) return b.t;
+            return a.t + ((frac - a.f) / span) * (b.t - a.t);
+          }
+        }
+        return trace[trace.length - 1].t;
+      }
+      function fmtSigned(sec, digits) {
+        var a = Math.abs(sec).toFixed(digits);
+        if (sec < 0) return '\u2212' + a;
+        return '+' + a;
+      }
       function fmtClock(sec) {
         if (!isNum(sec) || sec < 0) return DASH;
         sec = Math.floor(sec);
@@ -58,7 +80,9 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
           var m = Math.floor(sec / 60);
           return m + ':' + (sec - m * 60 < 10 ? '0' : '') + (sec - m * 60).toFixed(1);
         }
-        return sec.toFixed(3);
+        // Broadcast precision: tenths once the gap is a full second, thousandths
+        // only while cars are still nose-to-tail.
+        return sec >= 1 ? sec.toFixed(1) : sec.toFixed(3);
       }
       scope.fmtLap = fmtLap;
       scope.fmtSector = fmtSector;
@@ -92,6 +116,62 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
         return out;
       }
 
+      /* ------------------------------------------------------------ sector history
+         Per-sector personal-best history, derived only from the sector
+         crossings the publisher already sends (`sectorCrossing`). Kept in
+         memory: the three most recent improvements per sector, dropped when
+         the player changes or the session clock restarts. */
+      var hist = {player: null, clock: null, entries: [[], [], []], seen: {}, seenOrder: []};
+      function resetHistory() {
+        hist.entries = [[], [], []];
+        hist.seen = {};
+        hist.seenOrder = [];
+      }
+      function trackSectorHistory(me, sessionTime) {
+        if (!me || me.id == null) return;
+        if (hist.player !== me.id) { hist.player = me.id; resetHistory(); }
+        if (isNum(sessionTime) && isNum(hist.clock) && sessionTime + 1 < hist.clock) resetHistory();
+        if (isNum(sessionTime)) hist.clock = sessionTime;
+        var cross = me.sectorCrossing;
+        if (!cross || !isNum(cross.sector) || !isNum(cross.time) || cross.time <= 0) return;
+        var idx = Math.floor(cross.sector) - 1;
+        if (idx < 0 || idx > 2) return;
+        var key = idx + ':' + (cross.lap != null ? cross.lap : '?') + ':' + cross.time.toFixed(3) +
+          ':' + (isNum(cross.at) ? cross.at.toFixed(2) : '');
+        if (hist.seen[key]) return;
+        hist.seen[key] = true;
+        hist.seenOrder.push(key);
+        // Bounded dedupe set: an endurance session must not grow it forever.
+        while (hist.seenOrder.length > 300) delete hist.seen[hist.seenOrder.shift()];
+        // The first sector time is the baseline, not an improvement.
+        if (!isNum(cross.previousBest)) return;
+        var gain = cross.previousBest - cross.time;
+        if (gain <= 0.0005) return;
+        var list = hist.entries[idx];
+        list.push({gain: gain, t: cross.time});
+        while (list.length > 3) list.shift();
+      }
+      function sectorHistory(i) {
+        var list = hist.entries[i] || [];
+        if (!list.length) return {bars: [], title: ''};
+        var bars = [], best = null, k;
+        for (k = 0; k < list.length; k++) {
+          if (best == null || list[k].t < best) best = list[k].t;
+          // Bigger improvement, taller bar. Older improvements stay dim.
+          bars.push({
+            h: Math.max(3, Math.min(9, 3 + Math.round(list[k].gain * 6))),
+            cls: k === list.length - 1 ? 'new' : ''
+          });
+        }
+        var latest = list[list.length - 1];
+        return {
+          bars: bars,
+          title: 'S' + (i + 1) + ' PB ' + fmtSector(best) + ' \u00B7 best ' +
+            fmtSigned(-latest.gain, 3) + 's \u00B7 ' + list.length +
+            (list.length === 1 ? ' improvement' : ' improvements')
+        };
+      }
+
       function applyStandings(data, playerId) {
         var field = normField(data.standings);
         hud.total = isNum(data.session && data.session.cars) ? data.session.cars : field.length;
@@ -118,14 +198,36 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
           hud.lastLap = fmtLap(hud.me.lastLap);
           hud.bestLap = fmtLap(hud.me.bestLap);
           hud.lapElapsed = isNum(hud.me.lapElapsed) ? fmtLap(hud.me.lapElapsed) : DASH;
+          var refT = isNum(hud.me.lapElapsed) && hud.me.lapElapsed >= 3
+            ? traceTimeAt(hud.me.referenceTrace, hud.me.lapFrac) : null;
+          if (refT != null && Math.abs(hud.me.lapElapsed - refT) < 60) {
+            var ld = hud.me.lapElapsed - refT;
+            hud.liveDelta = fmtSigned(ld, 2);
+            hud.liveDeltaCls = ld < -0.05 ? 'ahead' : (ld > 0.05 ? 'behind' : 'even');
+          } else {
+            hud.liveDelta = '';
+            hud.liveDeltaCls = '';
+          }
           var secs = Array.isArray(hud.me.sectors) ? hud.me.sectors : [];
           var best = Array.isArray(hud.me.sectorBest) ? hud.me.sectorBest : [];
+          hud.hasSectors = [0, 1, 2].some(function (i) { return isNum(secs[i]) && secs[i] > 0; });
+          trackSectorHistory(hud.me, data.session && data.session.sessionTime);
+          var histories = [sectorHistory(0), sectorHistory(1), sectorHistory(2)];
           hud.sectors = [0, 1, 2].map(function (i) {
+            var otherBest = field.reduce(function (minimum, row) {
+              var benchmark = row !== hud.me && row.sectorBest && row.sectorBest[i];
+              return isNum(benchmark) && benchmark > 0 ? Math.min(minimum, benchmark) : minimum;
+            }, Infinity);
             var diff = (isNum(secs[i]) && isNum(best[i])) ? secs[i] - best[i] : null;
             return {
               t: fmtSector(secs[i]),
+              purple: isFinite(otherBest) && isNum(secs[i]) && secs[i] < otherBest,
               best: diff != null && Math.abs(diff) < 0.0005,
-              slow: diff != null && diff > 0.35
+              slow: diff != null && diff > 0.35,
+              delta: diff == null ? '' : fmtSigned(diff, 2),
+              deltaCls: diff == null ? '' : (diff < -0.0005 ? 'ahead' : (diff > 0.0005 ? 'behind' : 'even')),
+              hist: histories[i].bars,
+              histTitle: histories[i].title
             };
           });
 
@@ -140,6 +242,7 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
           prev.pos = pos;
         } else {
           hud.lastLap = hud.bestLap = hud.lapElapsed = DASH;
+          hud.liveDelta = ''; hud.liveDeltaCls = '';
           hud.sectors = [{t: DASH}, {t: DASH}, {t: DASH}];
           prev.pos = null;
         }
@@ -174,7 +277,11 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
             var finished = s.finished === true || s.state === 'finished' || (data.flags && data.flags.session === 'cheq');
             hud.live = s.state ? s.state === 'racing' : !finished;
             hud.flag = (data.flags && data.flags.session) || (hud.live ? 'green' : (finished ? 'cheq' : 'green'));
-            hud.flagText = FLAG_TEXT[hud.flag] || String(hud.flag).toUpperCase();
+            hud.localYellow = (data.flags && data.flags.local === true && isNum(data.flags.sector)) ? data.flags.sector : null;
+            hud.stripCls = hud.localYellow ? 'local-yellow' : '';
+            hud.flagText = hud.localYellow
+              ? 'LOCAL YELLOW \u00B7 S' + hud.localYellow
+              : (FLAG_TEXT[hud.flag] || String(hud.flag).toUpperCase());
             var playerId = data.playerId != null ? data.playerId : (data.player && data.player.id);
             var field = normField(data.standings);
             applyStandings(data, playerId);

@@ -7,7 +7,7 @@
  * Data in:
  *   guihooks.trigger('GT3RaceState', payload)      v4 contract, 10 Hz
  *   streams.electrics                              TC / ABS / map / fuel / temps
- *   streams.damage                                 part damage
+ *   GT3VehicleHealth                               vehicle-side condition
  *   guihooks.trigger('GT3CrewChief', {cmd})        keybind commands ('mute')
  *
  * Layers:
@@ -22,7 +22,7 @@
 (function (root) {
   'use strict';
 
-  var VERSION = '0.4.0';
+  var VERSION = '0.5.1';
 
   /* Priority classes. "Clear, no coaching" mutes everything below reliability. */
   var PRIORITY = {
@@ -189,9 +189,9 @@
         if (/\.FR\b|wheels?FR|tyre[sS]*FR|tire[sS]*FR/i.test(k)) return [pickVariant(['cc4.dmg.rfPuncture.1', 'cc4.dmg.rfPuncture.2', 'cc4.dmg.rfPuncture.3'])];
         if (/\.RR\b|wheels?RR|tyre[sS]*RR|tire[sS]*RR/i.test(k)) return [pickVariant(['cc4.dmg.rrPuncture.1', 'cc4.dmg.rrPuncture.2', 'cc4.dmg.rrPuncture.3'])];
         if (/tire|tyre|wheel/i.test(k)) return ['phrase.puncture'];
-        if (/aero|splitter|bumper|hood|wing/i.test(k)) return [v > 0.6 ? pickVariant(['cc4.dmg.severeAero.1', 'cc4.dmg.severeAero.2', 'cc4.dmg.severeAero.3']) : pickVariant(['cc4.dmg.minorAero.1', 'cc4.dmg.minorAero.2', 'cc4.dmg.minorAero.3'])];
+        if (/aero|splitter|bumper|hood|wing/i.test(k)) return [v > 0.6 ? pickVariant(['cc4.dmg.severeAero.1', 'cc4.dmg.severeAero.2']) : pickVariant(['cc4.dmg.minorAero.1', 'cc4.dmg.minorAero.2', 'cc4.dmg.minorAero.3'])];
         if (/suspension|susp/i.test(k)) return [v > 0.6 ? pickVariant(['cc4.dmg.severeSusp.1', 'cc4.dmg.severeSusp.2', 'cc4.dmg.severeSusp.3']) : pickVariant(['cc4.dmg.minorSusp.1', 'cc4.dmg.minorSusp.2', 'cc4.dmg.minorSusp.3'])];
-        if (/brake/i.test(k)) return [pickVariant(['cc4.dmg.bustedBrakes.1', 'cc4.dmg.bustedBrakes.2', 'cc4.dmg.bustedBrakes.3'])];
+        if (/brake/i.test(k)) return [pickVariant(['cc4.dmg.bustedBrakes.1', 'cc4.dmg.bustedBrakes.2'])];
         return ['phrase.damage'];
       },
       text: 'damage'
@@ -202,6 +202,7 @@
       id: 'start.green', priority: 90, cooldownMs: 4000,
       trigger: function (c, m) {
         if (c.state !== 'racing') { m.fired = false; return false; }
+        if (c.rollingStart) return false;
         if (m.fired) return false;
         m.fired = true; return true;
       },
@@ -762,8 +763,8 @@
     'cc4.spotter.clearRight.1', 'cc4.spotter.clearRight.2', 'cc4.spotter.clearRight.3', 'cc4.spotter.clearRight.4',
     'cc4.spotter.stillThere.1', 'cc4.spotter.stillThere.2', 'cc4.spotter.stillThere.3', 'cc4.spotter.stillThere.4', 'cc4.spotter.stillThere.5', 'cc4.spotter.stillThere.6',
     'cc4.spotter.holdYourLine.1', 'cc4.spotter.holdYourLine.2', 'cc4.spotter.holdYourLine.3', 'cc4.spotter.holdYourLine.4', 'cc4.spotter.holdYourLine.5',
-    'cc4.spotter.threeWideLeft.1', 'cc4.spotter.threeWideLeft.2', 'cc4.spotter.threeWideLeft.3', 'cc4.spotter.threeWideLeft.4',
-    'cc4.spotter.threeWideRight.1', 'cc4.spotter.threeWideRight.2', 'cc4.spotter.threeWideRight.3', 'cc4.spotter.threeWideRight.4',
+    'cc4.spotter.threeWideLeft.1', 'cc4.spotter.threeWideLeft.2', 'cc4.spotter.threeWideLeft.3',
+    'cc4.spotter.threeWideRight.1', 'cc4.spotter.threeWideRight.2', 'cc4.spotter.threeWideRight.3',
     // CC4 lap quality
     'cc4.lap.goodLap.1', 'cc4.lap.goodLap.2', 'cc4.lap.goodLap.3', 'cc4.lap.goodLap.4',
     'cc4.lap.matching.1', 'cc4.lap.matching.2', 'cc4.lap.matching.3',
@@ -789,10 +790,10 @@
     'cc4.dmg.rfPuncture.1', 'cc4.dmg.rfPuncture.2', 'cc4.dmg.rfPuncture.3',
     'cc4.dmg.rrPuncture.1', 'cc4.dmg.rrPuncture.2', 'cc4.dmg.rrPuncture.3',
     'cc4.dmg.minorAero.1', 'cc4.dmg.minorAero.2', 'cc4.dmg.minorAero.3',
-    'cc4.dmg.severeAero.1', 'cc4.dmg.severeAero.2', 'cc4.dmg.severeAero.3',
+    'cc4.dmg.severeAero.1', 'cc4.dmg.severeAero.2',
     'cc4.dmg.minorSusp.1', 'cc4.dmg.minorSusp.2', 'cc4.dmg.minorSusp.3',
     'cc4.dmg.severeSusp.1', 'cc4.dmg.severeSusp.2', 'cc4.dmg.severeSusp.3',
-    'cc4.dmg.bustedBrakes.1', 'cc4.dmg.bustedBrakes.2', 'cc4.dmg.bustedBrakes.3',
+    'cc4.dmg.bustedBrakes.1', 'cc4.dmg.bustedBrakes.2',
     'cc4.dmg.noDamage.1', 'cc4.dmg.noDamage.2', 'cc4.dmg.noDamage.3',
     // CC4 flags
     'cc4.flag.blueFlag.1', 'cc4.flag.blueFlag.2', 'cc4.flag.blueFlag.3', 'cc4.flag.blueFlag.4',
@@ -862,6 +863,7 @@
     var s = state.session || {};
     var flag = state.flags && state.flags.session;
     c.state = s.state || (flag === 'cheq' ? 'finished' : 'grid');
+    c.rollingStart = s.rollingStart === true;
     // `session.lap` follows the LEADER, so speaking it to a driver who is a lap
     // down says "final lap" a lap early. The player's own lap lives in their
     // standings row; `c.lap` below is re-pointed at it once the row is found,
@@ -886,6 +888,19 @@
       c.playerLapCount = numOrNull(p.lap);
       c.lastLap = numOrNull(p.lastLap);
       c.bestLap = numOrNull(p.bestLap);
+      c.lastLapNo = numOrNull(p.lastLapNo);
+      c.sectorCrossing = p.sectorCrossing || null;
+      var sector = c.sectorCrossing && c.sectorCrossing.sector;
+      var leader = standings[0];
+      if (sector && leader) {
+        c.leaderSector = leader.id === p.id ? c.sectorCrossing.previousBest :
+          ((leader.sectorCrossing && leader.sectorCrossing.sector === sector && leader.sectorCrossing.time) ||
+           (leader.sectorBest && leader.sectorBest[sector - 1]));
+        c.fieldSector = standings.reduce(function (best, row) {
+          var reference = row.id === p.id ? c.sectorCrossing.previousBest : row.sectorBest && row.sectorBest[sector - 1];
+          return typeof reference === 'number' ? Math.min(best, reference) : best;
+        }, Infinity);
+      }
       c.lapIsBest = c.lastLap !== null && c.bestLap !== null && Math.abs(c.lastLap - c.bestLap) <= 0.002;
     }
     if (c.playerLapCount !== null) c.lap = c.playerLapCount;
@@ -919,6 +934,7 @@
 
     if (state.player && state.player.draft) c.draft = state.player.draft.state || null;
     c.fastestLap = state.fastestLap || null;
+    c.flag = flag;
 
     if (c.pos) {
       var vehicles = state.vehicles || [];
@@ -946,11 +962,306 @@
       c.limiter = lim === true || (numOrNull(lim) || 0) > 0;
       c.speed = numOrNull(electrics.wheelspeed) || numOrNull(electrics.airspeed);
       c.tyreTempMax = numOrNull(electrics.tyreTempMax) || numOrNull(electrics.tireTempMax);
+      c.brakeEfficiency = numOrNull(electrics.gt3BrakeEfficiency);
       c.brakeTempMax = numOrNull(electrics.brakeTempMax) || numOrNull(electrics.brakeCoreTemperature);
     }
 
     c.damageWorst = worstDamage(damage);
     return c;
+  }
+
+  function radioCall(id, clips, priority, cooldown, hold, immediate) {
+    return { id: id, clips: clips, priority: priority, cooldown: cooldown, hold: hold, immediate: !!immediate };
+  }
+
+  function crossingKey(c) {
+    var e = c.sectorCrossing;
+    return e && e.lap + ':' + e.sector + ':' + e.at;
+  }
+
+  function freshCrossing(c) {
+    var e = c.sectorCrossing;
+    return e && c.raceTime >= e.at && c.raceTime - e.at < 3;
+  }
+
+  function fastLapKey(c) {
+    var f = c.fastestLap;
+    return f && f.id === c.playerId && typeof f.time === 'number' ? f.id + ':' + f.lap + ':' + f.time : null;
+  }
+
+  function deltaClips(delta, comparison) {
+    if (typeof delta !== 'number' || !isFinite(delta)) return [];
+    return [comparison].concat(Phrasebook.oneDecimal(Math.abs(delta)),
+      Math.abs(delta) < .05 ? [] : [delta < 0 ? 'word.faster' : 'word.slower']);
+  }
+
+  function crossingComparisons(c) {
+    var e = c.sectorCrossing;
+    return deltaClips(typeof e.previousBest === 'number' ? e.time - e.previousBest : null, 'phrase.vsPersonalBest')
+      .concat(deltaClips(typeof c.leaderSector === 'number' ? e.time - c.leaderSector : null, 'phrase.vsLeader'));
+  }
+
+  function purpleCrossing(c) {
+    return typeof c.fieldSector === 'number' && isFinite(c.fieldSector) &&
+      c.sectorCrossing.time < c.fieldSector - .002;
+  }
+
+  var healthCorners = { FL: 'lf', FR: 'rf', RL: 'lr', RR: 'rr' };
+
+  function healthFaults(health) {
+    var faults = {};
+    if (!health || !health.wheels) return faults;
+    Object.keys(healthCorners).forEach(function (corner) {
+      var wheel = health.wheels[corner];
+      if (!wheel) return;
+      if (wheel.broken === true) faults['wheel.' + corner] = 'phrase.wheelDamage';
+      if (wheel.deflated === true) faults['tyre.' + corner] = 'cc4.dmg.' + healthCorners[corner] + 'Puncture.1';
+    });
+    if (health.engineBroken === true) faults.engine = 'phrase.engineFailure';
+    return faults;
+  }
+
+  function healthQueryClips(health) {
+    if (!health || !health.wheels) return ['phrase.healthUnavailable'];
+    var faults = healthFaults(health);
+    var clips = Object.keys(faults).map(function (key) { return faults[key]; })
+      .filter(function (clip, i, all) { return all.indexOf(clip) === i; });
+    if (health.brakeTemp > 750) clips.push('phrase.brakesHot');
+    if (health.waterTemp >= 105) clips.push('phrase.engineHot');
+    if (clips.length) return clips;
+    var complete = Object.keys(healthCorners).every(function (corner) {
+      var wheel = health.wheels[corner];
+      return wheel && wheel.broken === false && wheel.deflated === false;
+    });
+    return [complete ? 'phrase.wheelChecksClear' : 'phrase.healthUnavailable'];
+  }
+
+  var liveRules = {
+    chequered: function (c, prev) {
+      if (c.state !== 'finished' || prev.state === 'finished') return null;
+      return radioCall('finish.chequered', ['phrase.chequered'], 100, 0, function (n) { return n.state === 'finished'; }, true);
+    },
+    green: function (c, prev) {
+      if (c.rollingStart || c.state !== 'racing' || prev.state === 'racing' || (!prev.state && c.raceTime > 6)) return null;
+      return radioCall('start.green', ['phrase.green'], 100, 0, function (n) { return n.state === 'racing'; }, true);
+    },
+    fastest: function (c, prev) {
+      var fastest = fastLapKey(c);
+      if (!fastest || fastest === fastLapKey(prev)) return null;
+      return radioCall('pace.fastest', ['phrase.fastestLap'], 100, 0, function (n) { return fastLapKey(n) === fastest; }, true);
+    },
+    purple: function (c, prev) {
+      var e = c.sectorCrossing, key = crossingKey(c);
+      if (!freshCrossing(c) || key === crossingKey(prev) || !purpleCrossing(c)) return null;
+      var clips = ['cc4.sector.s' + e.sector + 'Purple.1'];
+      if (!c.broadcast && !c.muted) clips = clips.concat(crossingComparisons(c));
+      return radioCall('lap_delta.purple', clips, 100, 0,
+        function (n) { return freshCrossing(n) && crossingKey(n) === key; }, true);
+    },
+    safety: function (c, prev) {
+      if (c.blueFlag && !prev.blueFlag) {
+        return radioCall('safety.blue', ['cc4.flag.blueFlag.1'], 100, 3000, function (n) { return n.blueFlag; });
+      }
+      if (c.flag === 'yellow' && prev.flag !== 'yellow') {
+        return radioCall('safety.hazard', ['phrase.yellow'], 100, 3000, function (n) { return n.flag === 'yellow'; });
+      }
+      return null;
+    },
+    reliability: function (c) {
+      if (c.broadcast || c.state !== 'racing') return null;
+      if (c.waterTemp >= 105) {
+        return radioCall('reliability.engine', ['phrase.engineHot'], 80, 45000,
+          function (n) { return !n.broadcast && n.state === 'racing' && n.waterTemp >= 105; });
+      }
+      if (typeof c.brakeEfficiency === 'number' && c.brakeEfficiency < .8) {
+        return radioCall('reliability.brakeFade', ['phrase.brakeFade'], 80, 45000, function (n) {
+          return !n.broadcast && n.state === 'racing' && typeof n.brakeEfficiency === 'number' && n.brakeEfficiency < .8;
+        });
+      }
+      return null;
+    },
+    distance: function (c, prev) {
+      if (c.broadcast || c.state !== 'racing' || !(c.laps > 1)) return null;
+      var total = c.laps;
+      var lap = c.playerLapCount;
+      if (lap === total && prev.playerLapCount === total - 1) {
+        return radioCall('distance.finalLap', ['phrase.finalLap'], 60, 0, function (n) {
+          return !n.broadcast && n.state === 'racing' && n.laps === total && n.playerLapCount === total;
+        });
+      }
+      var halfway = Math.ceil(total / 2);
+      if (c.lastLapNo !== halfway || prev.lastLapNo !== halfway - 1 || lap >= total ||
+          typeof c.fuelPct !== 'number' || !isFinite(c.fuelPct)) return null;
+      var fuel = Math.round(c.fuelPct * 100);
+      return radioCall('distance.midraceFuel', ['word.fuel'].concat(Phrasebook.num(fuel), ['word.percent']), 45, 0,
+        function (n) {
+          return !n.broadcast && n.state === 'racing' && n.laps === total && n.lastLapNo === halfway &&
+            n.playerLapCount < total && typeof n.fuelPct === 'number' && Math.abs(n.fuelPct * 100 - fuel) <= 2;
+        });
+    },
+    racecraft: function (c, prev, last) {
+      if (c.broadcast || c.state !== 'racing' || !c.spatial) return null;
+      var side = c.spatial.side;
+      var called = last && last.side || '';
+      var clip, id;
+      if (side && side !== called) {
+        id = 'side';
+        clip = side === 'both' ? 'cc4.spotter.holdYourLine.1' :
+          'cc4.spotter.car' + (side === 'left' ? 'Left' : 'Right') + '.1';
+      } else if (!side && called) {
+        id = 'clear';
+        clip = 'cc4.spotter.clear' + (called === 'both' ? '' : called === 'left' ? 'Left' : 'Right') + '.1';
+      } else if (side && last && c.now - last.at >= 3500) {
+        id = 'still';
+        clip = 'cc4.spotter.stillThere.1';
+      } else if (c.spatial.commit && !(prev.spatial && prev.spatial.commit)) {
+        id = 'commit';
+        clip = 'phrase.commitPass';
+      } else if (c.spatial.backingOut && !(prev.spatial && prev.spatial.backingOut)) {
+        id = 'backingOut';
+        clip = 'phrase.backingOut';
+      }
+      if (!clip) return null;
+      var changedSide = id === 'side' && last && last.queuedSide !== side;
+      var call = radioCall('racecraft.' + id, [clip], 70, 1500, function (n) {
+        return !n.broadcast && n.state === 'racing' && n.spatial && n.spatial.side === side &&
+          (id !== 'commit' || n.spatial.commit) && (id !== 'backingOut' || n.spatial.backingOut);
+      }, changedSide);
+      call.side = side;
+      return call;
+    },
+    lap_delta: function (c, prev) {
+      var e = c.sectorCrossing, key = crossingKey(c);
+      if (c.broadcast || !freshCrossing(c) || key === crossingKey(prev) || purpleCrossing(c)) return null;
+      var clips = crossingComparisons(c);
+      if (!clips.length) return null;
+      return radioCall('lap_delta.split', ['word.sector', 'num.' + e.sector].concat(clips), 50, 0,
+        function (n) { return !n.broadcast && freshCrossing(n) && crossingKey(n) === key; });
+    },
+    pace: function (c, prev) {
+      var lap = c.lastLapNo;
+      if (c.broadcast || !lap || lap === prev.lastLapNo || !(c.lastLap > 0) || !(c.bestLap > 0)) return null;
+      var clip = c.lapIsBest ? 'cc4.lap.improving.1' : c.lastLap - c.bestLap <= 1 ? 'cc4.lap.matching.1' : 'cc4.lap.paceBad.1';
+      return radioCall('pace.completedLap', [clip], 40, 0, function (n) { return !n.broadcast && n.lastLapNo === lap; });
+    },
+    traffic: function (c, prev) {
+      if (c.broadcast || c.state !== 'racing' || !c.pos || !prev.pos || (c.spatial && c.spatial.side)) return null;
+      var pos = c.pos;
+      if (pos !== prev.pos) {
+        return radioCall('traffic.position', ['word.position'].concat(Phrasebook.num(pos)), 30, 12000,
+          function (n) { return n.state === 'racing' && n.pos === pos && !n.broadcast && !(n.spatial && n.spatial.side); });
+      }
+      if (pos > 1 && c.interval >= .2) {
+        var gap = c.interval;
+        return radioCall('traffic.gap', ['word.gap', 'word.ahead'].concat(Phrasebook.oneDecimal(gap)), 30, 25000,
+          function (n) {
+            return n.state === 'racing' && n.pos === pos && !n.broadcast && !(n.spatial && n.spatial.side) &&
+              Math.abs(n.interval - gap) < .35;
+          });
+      }
+      return null;
+    }
+  };
+
+  // One state transition per input frame. Lua owns every queued call and asks
+  // the current directive to validate it immediately before the first clip.
+  function RadioDirector(trackPlayback) {
+    this.trackPlayback = trackPlayback === true;
+    this.generation = 0;
+    this.reset();
+  }
+  RadioDirector.prototype.reset = function () {
+    this.previous = {};
+    this.last = {};
+    this.heardSide = '';
+    this.healthIncidents = {};
+    this.healthGeneration = null;
+    this.generation++;
+  };
+  RadioDirector.prototype.acknowledge = function (call) {
+    if (!this.trackPlayback || !call || call.generation !== this.generation) return;
+    if (call.incident) call.incident.heard = true;
+    if (call.id === 'racecraft.side' || call.id === 'racecraft.still' || call.id === 'racecraft.clear') {
+      this.heardSide = call.side;
+    }
+  };
+  RadioDirector.prototype.tick = function (c) {
+    var old = this.previous;
+    if ((c.state === 'grid' && old.state !== 'grid') || c.raceTime + 2 < old.raceTime ||
+        (old.playerId && c.playerId && c.playerId !== old.playerId)) this.reset();
+    var previous = this.previous, last = this.last;
+    var trackPlayback = this.trackPlayback, heardSide = this.heardSide, generation = this.generation;
+    this.previous = c;
+    var calls = Object.keys(liveRules).map(function (category) {
+      var record = last[category];
+      // Reserve the call's cooldown when it is queued. The spotter's
+      // left/right memory advances only when the engine starts playback.
+      var context = category === 'racecraft' && record
+        ? { at: record.at, side: trackPlayback ? heardSide : record.side, queuedSide: record.side } : record;
+      var call = liveRules[category](c, previous, context);
+      if (!call || (!call.immediate && record && c.now - record.at < call.cooldown)) return null;
+      if (c.muted && call.priority < 80) return null;
+      last[category] = { at: c.now, side: call.side };
+      call.generation = generation;
+      return call;
+    }).filter(Boolean);
+    var health = c.vehicleHealth;
+    if (health && health.generation !== this.healthGeneration) {
+      this.healthGeneration = health.generation;
+      this.healthIncidents = {};
+    }
+    if (health && health.wheels) {
+      var incidents = this.healthIncidents;
+      var faults = healthFaults(health);
+      Object.keys(incidents).forEach(function (key) {
+        var corner = key.split('.')[1];
+        var wheel = health.wheels[corner];
+        var cleared = key === 'engine' ? health.engineBroken === false
+          : wheel && wheel[key.indexOf('wheel.') === 0 ? 'broken' : 'deflated'] === false;
+        if (cleared) delete incidents[key];
+      });
+      if (!c.broadcast && c.state === 'racing') Object.keys(faults).forEach(function (key) {
+        var incident = incidents[key] || (incidents[key] = { at: -Infinity, heard: false });
+        if (incident.heard || c.now - incident.at < 3100) return;
+        var call = radioCall('safety.damage.' + key, [faults[key]], 100, 0, function (next) {
+          return !next.broadcast && next.state === 'racing' && next.vehicleHealth &&
+            next.vehicleHealth.generation === health.generation && incidents[key] === incident &&
+            !!healthFaults(next.vehicleHealth)[key];
+        });
+        incident.at = c.now;
+        incident.heard = !trackPlayback;
+        call.incident = incident;
+        call.generation = generation;
+        calls.push(call);
+      });
+    }
+    return calls.sort(function (a, b) { return b.priority - a.priority; });
+  };
+
+  function spatialContext(frame, previous, playerId) {
+    if (!frame || frame.playerId !== playerId) return null;
+    var left = false, right = false, commit = false, backingOutSince = null;
+    var oldCars = previous && previous.playerId === playerId && previous.cars || {};
+    var currentCars = {};
+    Object.keys(frame.cars || {}).forEach(function (key) {
+      var car = frame.cars[key], old = oldCars[key];
+      if (car.height >= 2 || car.align < .65) return;
+      currentCars[key] = car;
+      var lateral = Math.abs(car.lateral), close = Math.abs(car.forward) <= 4.5;
+      if (close && lateral >= 1.4 && lateral <= 3.8) {
+        if (car.lateral < 0) left = true;
+        else right = true;
+      }
+      if (car.forward > 4.5 && car.forward < 18 && lateral >= 1.4 && lateral < 3.8 && car.closing > 3) commit = true;
+      if (car.forward < -3 && car.forward > -15 && lateral < 3.8 && car.closing > 2) {
+        if (old && old.closing < -1) backingOutSince = frame.at;
+        else if (previous && previous.backingOutSince != null && frame.at - previous.backingOutSince < 900) {
+          backingOutSince = previous.backingOutSince;
+        }
+      }
+    });
+    return { playerId: playerId, side: left && right ? 'both' : left ? 'left' : right ? 'right' : '',
+      cars: currentCars, commit: commit, backingOut: backingOutSince != null, backingOutSince: backingOutSince };
   }
 
   /* --------------------------------------------------------------- director */
@@ -1548,7 +1859,7 @@
   /* Make sure the engine extension exists before the first call. Extensions are
    * loaded on demand, so a fresh session has nothing registered until this runs. */
   IntercomPlayer.prototype._ensureExt = function () {
-    return this._lua("if extensions.gt3CrewChief then extensions.reload('gt3CrewChief') else extensions.load('gt3CrewChief') end");
+    return this._lua("if not extensions.gt3CrewChief then extensions.load('gt3CrewChief') end");
   };
 
   IntercomPlayer.prototype.load = function (pack, cb) {
@@ -1607,7 +1918,7 @@
     var ids = [];
     for (var i = 0; i < u.clips.length; i++) {
       var id = u.clips[i];
-      if (!id) continue;
+      if (!id || !/^[a-zA-Z0-9_.-]+$/.test(id)) continue;
       ids.push(id);
       ms += this._clipMs(id) + INTERCOM_GAP_MS;
     }
@@ -1662,7 +1973,8 @@
 
   /* -------------------------------------------------------------- directive */
 
-  var linkSeq = 0;
+  var liveRadio = root.GT3CrewChiefLiveDirector || new RadioDirector(true);
+  root.GT3CrewChiefLiveDirector = liveRadio;
 
   /* Live directive instances, keyed by their link token.
    *
@@ -1704,7 +2016,8 @@
           // The layout can be re-applied while the mission is loading, which
           // used to leave two or three live copies of this directive behind -
           // every callout then played twice, a few milliseconds apart.
-          var token = ++linkSeq;
+          var token = (root.GT3CrewChiefLinkSequence || 0) + 1;
+          root.GT3CrewChiefLinkSequence = token;
           liveTokens()[token] = true;
           function isOwner() {
             var tokens = liveTokens();
@@ -1719,11 +2032,45 @@
           var director = new Director({ calls: CALLS, onLog: logEntry });
           var player = createPlayer({ baseUrl: '/ui/modules/apps/GT3CrewChief/audio/' });
 
+          var radio = liveRadio;
+          var spatialFrame = null, spatialAt = 0, previousSpatial = null;
+          var pendingRadio = {};
+          var healthFrame = null, healthAt = 0;
+
+          function submitRadio(call, ctx, now) {
+            var key = radioToken + '_' + (++radioSeq);
+            pendingRadio[key] = { at: now, call: call, playerId: ctx.playerId };
+            player._lua("extensions.gt3CrewChief.submit('" + key + "','" + call.clips.join(',') +
+              "'," + call.priority + "," + call.immediate + ")");
+          }
+
+          function currentHealth(ctx, now) {
+            return healthFrame && now - healthAt < 1200 &&
+              (ctx.playerId == null || ctx.playerId === healthFrame.playerId) ? healthFrame : null;
+          }
+
+          scope.$on('GT3VehicleHealth', function (_, packet) {
+            healthFrame = packet;
+            healthAt = Date.now();
+          });
+          var radioSeq = 0;
+          var radioToken = String(Date.now()) + String(token);
+          var managed = false;
+
           var DESIGN_W = 260;
           var DESIGN_H = 68;
 
           var CLIP_TEXTS = {
             'phrase.green': 'Green, green, green.',
+            'cc4.spotter.carLeft.1': 'Car left.',
+            'cc4.spotter.carRight.1': 'Car right.',
+            'cc4.spotter.clearLeft.1': 'Clear left.',
+            'cc4.spotter.clearRight.1': 'Clear right.',
+            'cc4.spotter.clear.1': 'Clear.',
+            'cc4.spotter.stillThere.1': 'Still there.',
+            'cc4.spotter.holdYourLine.1': 'Hold your line.',
+            'phrase.backingOut': "He's backing out.",
+            'phrase.commitPass': 'Commit, commit, commit.',
             'phrase.tyresTemp': 'Tyres at temperature.',
             'phrase.finalLap': 'Final lap. Push now.',
             'phrase.fastestLap': 'That is the fastest lap.',
@@ -1733,9 +2080,18 @@
             'phrase.slipstream': 'You have a run.',
             'phrase.engineHot': 'Water temp high.',
             'phrase.puncture': 'Puncture. Take it easy.',
+            'phrase.healthUnavailable': "No damage reading.",
+            'phrase.wheelChecksClear': 'Wheels and tyres check out. Body damage unknown.',
+            'phrase.wheelDamage': "Wheel damage.",
+            'phrase.engineFailure': "Engine damage.",
             'phrase.damage': 'You have damage.',
             'phrase.lapTime': 'Lap time.',
             'phrase.yourBest': 'That is your best.',
+            'phrase.vsPersonalBest': 'Compared with your best.',
+            'phrase.vsLeader': 'Compared with the leader.',
+            'cc4.sector.s1Purple.1': 'Sector one purple.',
+            'cc4.sector.s2Purple.1': 'Sector two purple.',
+            'cc4.sector.s3Purple.1': 'Sector three purple.',
             'phrase.fuelGood': 'Fuel is good to the end.',
             'phrase.fuelTight': 'Fuel is tight.',
             'phrase.hatzenbach': 'Hatzenbach. Smooth.',
@@ -1791,6 +2147,7 @@
             'phrase.hazardPflanzgarten': 'Caution, incident in Pflanzgarten.',
             'phrase.trackClear': 'Track is clear. Push now.',
             'phrase.radioCheck': 'Loud and clear. Radio is solid.',
+            'phrase.radioSolid': 'Radio is solid.',
             'phrase.healthNominal': 'All temperatures nominal. Car intact.',
             'phrase.healthWarning': 'Watch your temps and tyre wear.',
             'phrase.p1': 'P1, leading the race.',
@@ -1834,15 +2191,17 @@
             var out = [];
             for (var i = 0; i < clips.length; i++) {
               var c = clips[i];
-              if (CLIP_TEXTS[c]) {
-                out.push(CLIP_TEXTS[c]);
+              var meta = player.manifest && player.manifest.clips && player.manifest.clips[c];
+              var text = meta && meta.caption || CLIP_TEXTS[c];
+              if (text) {
+                out.push(text);
               } else if (c.indexOf('num.') === 0) {
                 var n = c.slice(4);
                 if (n === 'point') out.push('.');
                 else if (n === 'hundred') out.push('00');
                 else out.push(n);
               } else {
-                out.push(c);
+                out.push(c.replace(/^(phrase|word)\./, '').replace(/([a-z])([A-Z])/g, '$1 $2'));
               }
             }
             var s = out.join(' ').replace(/\s+\.\s+/g, '.').replace(/\s+/g, ' ').trim();
@@ -1946,10 +2305,11 @@
               root.bngApi.engineLua("if not extensions.gt3CrewChief then extensions.load('gt3CrewChief') end " +
                 "if extensions.gt3CrewChief and extensions.gt3CrewChief.selftest then extensions.gt3CrewChief.selftest() end");
             }
+            var ms = player.play({ clips: ['phrase.radioSolid'], priority: 80 });
+            if (player.mode === 'intercom') return;
             hud.category = 'TEST';
-            hud.lastText = 'Green, green, green. Radio check.';
+            hud.lastText = 'Radio check.';
             hud.speaking = true;
-            var ms = player.play({ clips: ['phrase.green'] });
             speakingUntil = Date.now() + (ms || 1400);
             root.setTimeout(function () {
               if (scope.$evalAsync) scope.$evalAsync(function () { hud.speaking = false; });
@@ -1958,7 +2318,7 @@
 
           var latest = null, latestAt = 0, speakingUntil = 0, speechToken = 0;
           var linkAt = Date.now(), lastStatusAt = 0;
-          var electrics = {}, damage = null;
+          var electrics = {};
 
           API.director = director;
           API.player = player;
@@ -2016,9 +2376,9 @@
             setStatus();
           });
 
-          if (root.StreamsManager && root.StreamsManager.add) {
-            try { root.StreamsManager.add(['electrics']); } catch (e) { /* ignore */ }
-            try { root.StreamsManager.add(['damage']); } catch (e) { /* ignore */ }
+          var sm = (typeof StreamsManager !== 'undefined' && StreamsManager) || (root && root.StreamsManager);
+          if (sm && sm.add) {
+            try { sm.add(['electrics']); } catch (e) { /* ignore */ }
           }
 
           /* ---- diagnostics -------------------------------------------------
@@ -2066,6 +2426,47 @@
             setStatus();
           });
 
+          scope.$on('GT3RadioSpatial', function (_, frame) {
+            if (!isOwner()) return;
+            spatialFrame = frame;
+            spatialAt = Date.now();
+          });
+          scope.$on('GT3RadioValidate', function (_, request) {
+            if (!isOwner() || !request || !/^[0-9]+_[0-9]+$/.test(request.token)) return;
+            var entry = pendingRadio[request.token];
+            var now = Date.now();
+            var ctx = buildContext(now - latestAt < 3000 ? latest : null, electrics, null, now);
+            ctx.vehicleHealth = currentHealth(ctx, now);
+            ctx.spatial = now - spatialAt < 500 ? spatialContext(spatialFrame, previousSpatial, ctx.playerId) : null;
+            var valid = !!(entry && now - entry.at < 3000 && entry.playerId === ctx.playerId &&
+              entry.call.generation === radio.generation && entry.call.hold(ctx) &&
+              (!director.isMuted() || entry.call.priority >= 80));
+            if (!valid) delete pendingRadio[request.token];
+            player._lua("extensions.gt3CrewChief.confirm('" + request.token + "', " + valid + ")");
+          });
+          scope.$on('GT3RadioTransmission', function (_, transmission) {
+            if (!isOwner() || !transmission) return;
+            hud.speaking = !!transmission.active;
+            if (transmission.active) {
+              var entry = transmission.token && pendingRadio[transmission.token];
+              if (entry) {
+                radio.acknowledge(entry.call);
+                delete pendingRadio[transmission.token];
+              }
+              hud.lastText = clipsToText(transmission.clips || (entry && entry.call.clips) || [transmission.id]);
+              hud.speakerRole = transmission.role || 'ENG';
+              hud.category = hud.speakerRole;
+              hud.lastCallAt = Date.now();
+              API.lastUtterance = { id: transmission.id, clips: [transmission.id] };
+              API.lastActionAt = hud.lastCallAt;
+              hud.visible = true;
+            }
+            if (scope.$evalAsync) scope.$evalAsync(function () {});
+          });
+          scope.$on('GT3RadioQueryCheck', function () {
+            if (isOwner()) player.play({ clips: ['phrase.radioSolid'], priority: 80, bypassGate: true });
+          });
+
           scope.$on('GT3RaceState', function (_, data) {
             if (!data || typeof data !== 'object') return;
             if (!latest) bngLog('I', 'Received first GT3RaceState packet');
@@ -2080,7 +2481,6 @@
           scope.$on('streamsUpdate', function (_, streams) {
             if (!streams || typeof streams !== 'object') return;
             if (streams.electrics && typeof streams.electrics === 'object') electrics = streams.electrics;
-            if (streams.damage) damage = streams.damage;
           });
 
           /* Keybind bridge: vehicles/scintilla/input_actions_gt3.json */
@@ -2099,6 +2499,9 @@
               director.unmute();
             } else if (msg.cmd === 'reset') {
               director.reset();
+              radio.reset();
+              pendingRadio = {};
+              player.stop();
             } else if (msg.cmd === 'debug') {
               setDebug(!API.debug);
             } else if (msg.cmd === 'test') {
@@ -2141,32 +2544,38 @@
 
           scope.$on('GT3RadioQueryHealth', function () {
             if (!isOwner()) return;
-            var ctx = API.lastContext;
-            var hot = ctx && ctx.waterTemp !== null && ctx.waterTemp >= 104;
-            var tyreHot = ctx && ctx.tyreTempMax !== null && ctx.tyreTempMax > 108;
-            var brakeHot = ctx && ctx.brakeTempMax !== null && ctx.brakeTempMax > 750;
-            var damaged = ctx && ctx.damageWorst && ctx.damageWorst.value > 0.45;
-            if (damaged) {
-              var d = ctx.damageWorst;
-              var k = (d && d.key) || '';
-              if (/\.FL\b|wheels?FL|tyre[sS]*FL|tire[sS]*FL/i.test(k)) player.play({ clips: [pickVariant(['cc4.dmg.lfPuncture.1', 'cc4.dmg.lfPuncture.2', 'cc4.dmg.lfPuncture.3'])] });
-              else if (/\.RL\b|wheels?RL|tyre[sS]*RL|tire[sS]*RL/i.test(k)) player.play({ clips: [pickVariant(['cc4.dmg.lrPuncture.1', 'cc4.dmg.lrPuncture.2', 'cc4.dmg.lrPuncture.3'])] });
-              else if (/\.FR\b|wheels?FR|tyre[sS]*FR|tire[sS]*FR/i.test(k)) player.play({ clips: [pickVariant(['cc4.dmg.rfPuncture.1', 'cc4.dmg.rfPuncture.2', 'cc4.dmg.rfPuncture.3'])] });
-              else if (/\.RR\b|wheels?RR|tyre[sS]*RR|tire[sS]*RR/i.test(k)) player.play({ clips: [pickVariant(['cc4.dmg.rrPuncture.1', 'cc4.dmg.rrPuncture.2', 'cc4.dmg.rrPuncture.3'])] });
-              else if (/aero|splitter|bumper|hood|wing/i.test(k)) player.play({ clips: [d.value > 0.6 ? pickVariant(['cc4.dmg.severeAero.1', 'cc4.dmg.severeAero.2']) : pickVariant(['cc4.dmg.minorAero.1', 'cc4.dmg.minorAero.2', 'cc4.dmg.minorAero.3'])] });
-              else if (/suspension|susp/i.test(k)) player.play({ clips: [d.value > 0.6 ? pickVariant(['cc4.dmg.severeSusp.1', 'cc4.dmg.severeSusp.2', 'cc4.dmg.severeSusp.3']) : pickVariant(['cc4.dmg.minorSusp.1', 'cc4.dmg.minorSusp.2', 'cc4.dmg.minorSusp.3'])] });
-              else if (/brake/i.test(k)) player.play({ clips: [pickVariant(['cc4.dmg.bustedBrakes.1', 'cc4.dmg.bustedBrakes.2'])] });
-              else player.play({ clips: ['phrase.damage'] });
+            var now = Date.now();
+            var ctx = buildContext(now - latestAt < 3000 ? latest : null, electrics, null, now);
+            var health = currentHealth(ctx, now);
+            var clips = healthQueryClips(health);
+            if (!managed) {
+              player.play({ clips: clips, priority: 80 });
+              return;
             }
-            else if (tyreHot) player.play({ clips: ['phrase.tyresHot'] });
-            else if (brakeHot) player.play({ clips: [pickVariant(['cc4.dmg.bustedBrakes.1', 'cc4.dmg.bustedBrakes.2'])] });
-            else if (hot) player.play({ clips: ['phrase.engineHot'] });
-            else player.play({ clips: [pickVariant(['cc4.dmg.noDamage.1', 'cc4.dmg.noDamage.2', 'cc4.dmg.noDamage.3'])] });
+            var call = radioCall('query.health', clips, 80, 0, function (next) {
+              return (!health || (next.vehicleHealth && next.vehicleHealth.generation === health.generation)) &&
+                healthQueryClips(next.vehicleHealth).join(',') === clips.join(',');
+            }, true);
+            call.generation = radio.generation;
+            submitRadio(call, ctx, now);
           });
 
           scope.$on('GT3RadioQueryPace', function () {
             if (!isOwner()) return;
             var ctx = API.lastContext;
+            var spd = (ctx && ctx.speed !== null && isFinite(ctx.speed)) ? ctx.speed : 0;
+            var dmg = ctx && Object.keys(healthFaults(currentHealth(ctx, Date.now()))).length > 0;
+
+            // If stopped or severely damaged/crashed, report condition accurately instead of claiming good pace
+            if (spd < 3.0 || dmg) {
+              if (dmg) {
+                player.play({ clips: [pickVariant(['cc4.dmg.severeAero.1', 'cc4.dmg.severeAero.2'])] });
+              } else {
+                player.play({ clips: ['phrase.incidentRecover'] });
+              }
+              return;
+            }
+
             if (ctx && ctx.pos === 1) {
               player.play({ clips: [pickVariant(['cc4.lap.settingPace.1', 'cc4.lap.settingPace.2', 'cc4.lap.paceGood.1', 'cc4.lap.paceGood.2'])] });
             } else if (ctx && ctx.lastLap !== null && ctx.bestLap !== null) {
@@ -2209,7 +2618,6 @@
             var s = root.streams;
             if (!s) return;
             if (s.electrics && typeof s.electrics === 'object') electrics = s.electrics;
-            if (s.damage) damage = s.damage;
           }
 
           var timer = $interval(function () {
@@ -2237,8 +2645,25 @@
 
             if (now - lastStatusAt > 600) { lastStatusAt = now; setStatus(); }
 
-            var ctx = buildContext(latest, electrics, damage, now);
+            var ctx = buildContext(latest, electrics, null, now);
+            ctx.vehicleHealth = currentHealth(ctx, now);
             API.lastContext = ctx;
+            hud.visible = !!hud.lastCallAt && now - hud.lastCallAt < 8000;
+            if (player.mode === 'intercom') {
+              if (!managed) managed = player._lua("if extensions.gt3CrewChief and extensions.gt3CrewChief.setDirectorManaged then extensions.gt3CrewChief.setDirectorManaged(true) end");
+              if (managed) {
+                ctx.spatial = now - spatialAt < 500 ? spatialContext(spatialFrame, previousSpatial, ctx.playerId) : null;
+                if (ctx.spatial) previousSpatial = ctx.spatial;
+                director.now = now;
+                ctx.muted = director.isMuted();
+                Object.keys(pendingRadio).forEach(function (key) {
+                  if (now - pendingRadio[key].at >= 3000) delete pendingRadio[key];
+                });
+                if (!latest) return;
+                radio.tick(ctx).forEach(function (call) { submitRadio(call, ctx, now); });
+                return;
+              }
+            }
 
             if (root.bngApi && root.bngApi.engineLua && (now - lastTelemetryPushAt > 1000)) {
               lastTelemetryPushAt = now;
@@ -2287,6 +2712,8 @@
                 hud.category = isSpotter ? 'SPOTTER' : ((action.play.id || 'RADIO').split('.')[0].toUpperCase());
                 hud.speakerRole = isSpotter ? 'SPOTTER' : 'ENG';
                 hud.speaking = true;
+                hud.lastCallAt = now;
+                hud.visible = true;
                 hud.muted = director.isMuted();
               });
             }
@@ -2327,10 +2754,10 @@
             var survivors = newestLiveToken(tokens) > 0;
             if (survivors) return;
 
-            if (root.StreamsManager && root.StreamsManager.remove) {
-              try { root.StreamsManager.remove(['electrics']); } catch (e) { /* ignore */ }
-              try { root.StreamsManager.remove(['damage']); } catch (e) { /* ignore */ }
-            }
+            var sm = (typeof StreamsManager !== 'undefined' && StreamsManager) || (root && root.StreamsManager);
+            if (sm && sm.remove) {
+              try { sm.remove(['electrics']); } catch (e) { /* ignore */ }
+              }
             API.director = null;
             API.player = null;
             player.dispose();
@@ -2342,7 +2769,7 @@
 
   /* ----------------------------------------------------------------- exports */
 
-  var API = {
+  var API = root.GT3CrewChief && root.GT3CrewChief.version === VERSION ? root.GT3CrewChief : {
     version: VERSION,
     verbose: true,
     PRIORITY: PRIORITY,
@@ -2351,11 +2778,15 @@
     CALLS_BY_ID: CALLS_BY_ID,
     CLIPS_CATALOG: CLIPS_CATALOG,
     Director: Director,
+    RadioDirector: RadioDirector,
+    liveRules: liveRules,
+    spatialContext: spatialContext,
     Player: Player,
     IntercomPlayer: IntercomPlayer,
     createPlayer: createPlayer,
     buildContext: buildContext,
     worstDamage: worstDamage,
+    healthQueryClips: healthQueryClips,
     numOrNull: numOrNull,
     lastUtterance: null,
     lastActionAt: 0

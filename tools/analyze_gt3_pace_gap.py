@@ -8,12 +8,14 @@ from scipy.spatial import cKDTree
 p=argparse.ArgumentParser(description=__doc__)
 p.add_argument('capture',type=Path);p.add_argument('--laps',type=Path,required=True)
 p.add_argument('--lap-index',type=int,default=1);p.add_argument('--output',type=Path,required=True)
+p.add_argument('--model-report',type=Path,help='line and speed report to compare with the capture')
 a=p.parse_args();root=Path(__file__).resolve().parents[1]
-model=json.loads((root/'reports/surface_model/speed_candidate.json').read_text())
-line=json.loads((root/'reports/surface_model/line_candidate.json').read_text())
+report=a.model_report or root/'reports/surface_model'
+model=json.loads((report/'speed_candidate.json').read_text())
+line=json.loads((report/'line_candidate.json').read_text())
 points=np.array([r['posXYZ']for r in model['stations']]);station=np.array([r['stationM']for r in model['stations']]);length=line['lengthM']
 speeds=np.array([r['targetSpeedKph']/3.6 for r in model['stations']])
-ds=np.linalg.norm(np.roll(points,-1,axis=0)-points,axis=1)
+ds=np.asarray(line['segmentLengthsM']) if 'segmentLengthsM' in line else np.linalg.norm(np.roll(points,-1,axis=0)-points,axis=1)
 dt=2*ds/(speeds+np.roll(speeds,-1));mt=np.r_[0,np.cumsum(dt)]
 ss=np.r_[station,length];tree=cKDTree(points)
 laps=json.loads(a.laps.read_text())['laps'];lap=laps[a.lap_index]

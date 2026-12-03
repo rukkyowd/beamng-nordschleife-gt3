@@ -1,10 +1,12 @@
 # GT3 Broadcast HUD — app suite v4
 
 The race HUD is a set of independent BeamNG UI apps. They share one payload
-(`GT3RaceState`), one visual language (modern frosted glass `rgba(12,15,20,.58)` with
-`backdrop-filter: blur(12px)`, dual-layer text shadows, Archivo SemiExpanded,
-orange accent) and one layout. Every panel degrades to an em dash
-when a field is missing, so a partial payload can never break the HUD.
+(`GT3RaceState`, v4), one visual language (frosted glass `rgba(6,8,11,.58)`-`rgba(4,6,9,.68)`
+with 8 px blur, a single hardened `--gt3-text-shadow`, Archivo SemiExpanded and tabular
+numerals) and one layout. All colours, fonts and contrast come from
+`ui/modules/apps/GT3Shared/gt3-theme.css` (`--gt3-*`); no app re-declares fonts or tokens.
+Empty fields and chips collapse. Orange marks the player pip, purple marks field-best
+sectors, amber marks personal bests, flag-green marks flags, ahead/loss are white/orange.
 
 ![Full HUD preview](mockups/apps_harness/preview_full.png)
 
@@ -13,34 +15,78 @@ when a field is missing, so a partial payload can never break the HUD.
 | Folder | Element | Size (design px) | Purpose |
 | --- | --- | --- | --- |
 | `GT3Tower` | `<gt3-tower>` | 300 x 318 | Optional compact running order (flag lamp, lap x/y, sector-ticked lap bar, gap to leader, position-change arrows, lapped markers). Not in the default layout: the leaderboard carries the same data with more columns. |
-| `GT3Timing` | `<gt3-timing>` | 400 x 144 | Player race panel: position, gaps ahead/behind, last/best lap, running lap clock, S1-S3, flag state and lap counter in the live strip. Sectors off the personal best are tinted; matched bests are highlighted. Frosted glass container. |
-| `GT3Leaderboard` | `<gt3-leaderboard>` | 420 x 314 | Full timing board in the CMRT/ACC convention: POS / INT / LAST / GAP / BEST, 40 s position arrows, lap-down markers, fastest-lap dot, top-3 podium tint and PIT / BLUE row tags. Slim 22 px rows and translucent orange player highlight. |
-| `GT3Relative` | `<gt3-relative>` | 400 x 168 | The five cars around the player with signed gaps, PIT / BLUE tags, a 1.2 s row flash for position changes, plus ABS / TC / map / pit limiter / fuel. Low fuel turns amber and critical fuel red. Translucent player row with left orange pip. |
-| `GT3Cluster` | `<gt3-cluster>` | 400 x 106 | Race-panel cluster: gear, speed ring, RPM ring, shift lights, always-visible driver-aid chips, and a fuel readout with low/critical tint and percentage bar. Standardized 400 px width. Works without any race Lua. |
-| `GT3TrackMap` | `<gt3-track-map>` | 240 x 220 | Circuit outline, live dots, player pulse, sector ticks, start-line tick, lap progress and a player position / gap footer. Frosted glass GPS panel. |
-| `GT3Draft` | `<gt3-draft>` | 400 x 44 | Slipstream level, gap and gap trend (closing / dropping / holding). Standardized 400 px width. With no target it becomes a full-width CLEAN AIR strip instead of collapsing. |
-| `GT3Ticker` | `<gt3-ticker>` | 600 x 32 | Race-control feed: flag / battle / pit / lap messages with priority colours, lap counter, clock and a 7 s hold bar on live messages. Floating frosted glass pill. |
+| `GT3Timing` | `<gt3-timing>` | 384 x 144 | Player race panel: position, gaps ahead/behind, last/best lap, running lap clock, S1-S3, flag state and lap counter in the live strip. **Live delta** `Δ +x.xx/−x.xx` against the player's fastest-lap reference trace appears after ~3 s on a lap; per-sector delta vs `sectorBest` is shown even before a full reference exists. Sectors off the personal best are tinted; matched bests are highlighted. Frosted glass container. Local yellow reads `LOCAL YELLOW · S<n>` with striped strip. |
+| `GT3Leaderboard` | `<gt3-leaderboard>` | 400 x 300 | Full timing board in the CMRT/ACC convention: POS / INT / LAST / GAP / BEST, 40 s position arrows, lap-down markers, fastest-lap dot, top-3 podium tint and PIT / BLUE row tags. Slim 22 px rows and translucent orange player highlight. **Local yellow**: striped `YELLOW S<n>` pill. |
+| `GT3Relative` | `<gt3-relative>` | 384 x 168 | The five cars around the player with signed gaps, PIT / BLUE tags, a 1.2 s row flash for position changes, plus ABS / TC / map / pit limiter / fuel. Low fuel turns amber and critical fuel red. Translucent player row with left orange pip. **Gap-trend ring buffer** adds ▼/▲ closing/opening chevrons; **battle highlight** lights an adjacent car within 1.0 s. **Fuel-to-end**: `fuelPerLap` rolling average + `fuelToEnd` + short flag. |
+| `GT3Cluster` | `<gt3-cluster>` | 384 x 106 | Race-panel cluster: gear, speed ring, RPM ring, shift lights, available driver-aid chips, and a fuel readout with low/critical tint and percentage bar. **Fuel-to-end**: rolling `fuelPerLap` + `fuelToEnd` chip. Standardized 384 px width. Works without any race Lua. |
+| `GT3TrackMap` | `<gt3-track-map>` | 240 x 220 | Circuit outline, live dots, player pulse, sector ticks, start-line tick, lap progress and a player position / gap footer. Frosted glass GPS panel. **Local yellow**: highlighted striped sector range on the lap bar + `YELLOW S<n>` header tag. |
+| `GT3Draft` | `<gt3-draft>` | 384 x 44 | Slipstream level, gap and gap trend (closing / dropping / holding). Standardized 384 px width. With no target it becomes a full-width CLEAN AIR strip instead of collapsing. |
+| `GT3Ticker` | `<gt3-ticker>` | 560 x 32 | Race-control feed: flag / battle / pit / lap messages with priority colours, lap counter, clock and a 7 s hold bar on live messages. Floating frosted glass pill. |
 | `GT3RaceEvents` | `<gt3-race-events>` | full screen | Position, fastest-lap, final-lap, flag and blue-flag wipes, race intro, finish card. Screen events rendered as non-intrusive 44 px top-center badges. |
 | `GT3Pilot` | `<gt3-pilot>` | 330 x 430 | AI diagnostics drawer (closed by default): focused-opponent selector, status/phase pills, position/gap/last/best strip, governor zone and tactic, speed/lateral-G/grip metrics, throttle/brake/steering bars, and a reload action. Frosted glass container. |
 | `GT3RaceControl` | `<gt3-race-control>` | full screen | Legacy all-in-one HUD kept for existing layouts. Screen wipes and intro updated to match the frosted glass and top-badge specs. |
 | `GT3CrewChief` | `<gt3-crew-chief>` | 240 x 60 | Race-engineer radio: priority-ordered flag/lap/position/gap/aid/fuel/reliability calls, played through the engine intercom channel (`lua/ge/extensions/gt3CrewChief.lua`), with a visual mini-HUD equalizer and an opt-in diagnostics panel. See `docs/CREWCHIEF.md`. |
 
-`GT3Shared/` is not an app: it only holds the bundled Archivo fonts (SIL OFL,
-see `GT3Shared/fonts/OFL-NOTICE.txt`).
+`GT3Shared/` is not an app: it holds `gt3-theme.css` (the shared frosted-glass
+theme, fonts, `--gt3-*` tokens, hardened text shadow, 8px type floor, brighter
+dim/faint text, true `--gt3-flag-green`) and the bundled Archivo fonts (SIL OFL,
+see `GT3Shared/fonts/OFL-NOTICE.txt`). Every app links it.
 
 ## Layouts
 
 `settings/ui_apps/layouts/mission/aiRace.uilayout.json` and
 `aiRaceMission.uilayout.json` place the suite for a 1920x1080 screen:
 
-- left: leaderboard (top, 420x314), damage (middle), crew chief mini-HUD (bottom 246px, 240x60), track map (bottom 20px, 240x220)
-- right: unified 400 px stack — live timing (top, 400x144), draft meter (bottom 306px, 400x44), relative (bottom 132px, 400x168), cluster (bottom 20px, 400x106)
-- bottom centre: floating race-control ticker (600x32), pilot drawer above it
-- middle: G-meter (top centre-left), race countdown (centre), tyre wear and brake
-  thermals (right of the cluster stack)
+- left: leaderboard (top, 400x300), damage (bottom-anchored 320px, 168.75x300), crew chief mini-HUD (bottom 240px, 240x60), track map (bottom 20px, 240x220)
+- right: unified 384 px stack with live timing at the top and draft, relative, and cluster at bottom offsets 294 px, 126 px, and 20 px
+- bottom centre: floating race-control ticker (560x32) centered in the free gap between the left map and right stack (left 260px, right 404px, margin auto), pilot drawer above it
+- middle: G-meter (top centre-left), race countdown (centre), tyre wear (bottom 240px) and brake thermals (bottom 430px) right of the cluster stack
 
-`lua/ge/extensions/gt3RaceControl.lua` re-asserts the layout while the mission is
-in the foreground (the core aiRace flowgraph keeps forcing `timeTrialMission`).
+**Responsive / compact.** `aiRaceMissionCompact.uilayout.json`
+(`type: aiRaceMissionCompact`) is a short-screen reflow (1280x720-class). The
+full-screen `GT3RaceEvents` overlay measures `window.innerHeight` /
+`clientHeight` and calls `extensions.gt3RaceControl.setCompactLayout(<bool>)`;
+Lua switches between `aiRaceMission` and `aiRaceMissionCompact`. Apps also
+self-scale to their element (`updateFrame`: scale + reflow, re-clamped on
+resize). The compact layout shrinks the leaderboard, map and ticker, moves
+thermals in, and keeps the core five apps readable.
+
+`lua/ge/extensions/gt3RaceControl.lua` re-asserts the desired layout while
+the mission is in the foreground. This gives the broadcast its own layout key
+and preserves saved generic `aiRace` layouts. `isOurLayout(key)` accepts any
+`aiRaceMission*` prefix, so `aiRaceMissionCompact` and user-saved variants are
+not overridden; only packaged base/compact keys are re-asserted.
+
+**Paint order matters for input.** Every other app is a slot stacked over the
+full-screen `GT3RaceEvents` overlay, and a hidden slot still keeps its hit box:
+`visibility: hidden` panels were swallowing clicks meant for the garage card and
+camera buttons. `gt3RaceEvents` is therefore the **last** entry in every
+layout's `apps` array (topmost), and `session.css` additionally sets
+`pointer-events: none` on `[id^="bng-app-slot_"]` while the garage or
+rolling-start view owns the screen. `python tools/layout_check.py` enforces the
+ordering and fails if a slot overlapping the garage card or camera regions is
+stacked above the overlay. See `docs/TROUBLESHOOTING.md`.
+
+### Garage camera modes
+
+The garage camera group offers three views, driven by
+`extensions.gt3SessionFlow.setCamera(token, mode)`:
+
+| Mode | Camera | Notes |
+| --- | --- | --- |
+| `pit` | `orbit` | Parked view in the pit box (default). |
+| `trackside` | global free camera | 11 m behind, 3 m to the side, 6 m up; frames the player's car while the field is parked and follows the fastest moving car once it runs. `core_camera.setPosRot` only moves the free camera, so the mode switches with `commands.setFreeCamera()` and retries if it did not engage. |
+| `drone` | `chaseDrone` | The external **`fpv_cam_drone`** mod's FPV camera mode. The mod must be installed and enabled; without it the button logs `camera drone unavailable` and keeps the current view. The mod owns the in-camera controls (`C` cycles vehicle cameras, `Alt+F` toggles manual FPV / auto chase). |
+
+### Diagnostics
+
+While a GT3 session is live the garage footer shows a build stamp
+(`GT3 HUD v4 · <date>`) and a Lua-link dot: green when payloads arrive within
+1.5 s, amber while waiting for the first one, red after 3 s of silence. The dot
+answers the one question that is otherwise invisible from outside the game —
+whether the running UI is the build you just edited. Clicking the stamp opens a
+diagnostics drawer with the last payload JSON, last engine call, measured frame
+size, element id, any captured error and a *Copy* button; Escape closes it.
 
 ## Payload contract (v4)
 
@@ -63,12 +109,17 @@ Produced by `lua/ge/extensions/gt3RaceControl.lua` and broadcast with
     { id, pos, no, name, isPlayer,
       gap, interval,            -- seconds to leader / to the car ahead
       lap, lapFrac, node,
-      lastLap, bestLap, bestLapNo, sectors = {s1,s2,s3}, sectorBest,
-      blueFlag, inPit }
+      lastLap, bestLap, bestLapNo, lastLapNo, sectors = {s1,s2,s3}, sectorBest,
+      sectorCrossing = {lap, sector, time, previousBest, at},
+      blueFlag, inPit,
+      lapElapsed, lapFrac,                 -- seconds into lap / 0..1
+      referenceTrace, referenceLapTime, referenceLapNo } -- player only; fastest-lap trace
   },
   fastestLap = { id, no, name, time, lap },
-  flags = { session = 'green' | 'yellow' | 'red' | 'cheq', sector, text },
+  flags = { session = 'green' | 'yellow' | 'red' | 'cheq', ['local'] = bool, sector, text },
   player = { id, pos, lap, lastLap, bestLap, interval, gapLeader,
+             lapElapsed, lapFrac,
+             referenceTrace, referenceLapTime, referenceLapNo,
              draft = { state, gap, level } },
   events = { { t, type, text } },   -- newest last
   vehicles = { ... }                -- AI pilot telemetry for GT3Pilot
@@ -79,6 +130,23 @@ Produced by `lua/ge/extensions/gt3RaceControl.lua` and broadcast with
 every listener, so each app copies the row objects it wants to annotate
 (`normField` does this). Mutating them in place makes panels overwrite each
 other's text — that bug existed in v3 and is fixed here.
+
+**Reference trace (live delta).** `referenceTrace` is `{ { f=0..1, t=seconds }, ... }`
+sampled every 0.5 s on the current lap; the appended final `{f=1, t=lapTime}`
+closes it. When a lap becomes the player's `bestLap`, that trace is copied to
+`referenceTrace` and `referenceLapTime` / `referenceLapNo` are set. The UI
+interpolates `referenceTrace` at `lapFrac`, computes `lapElapsed - referenceTime`,
+and shows it only once `lapElapsed >= ~3 s`. Per-sector delta uses `sectorBest`
+even before a full reference exists.
+
+**Gap precision.** Every gap uses `fmtGap`: `m:ss.s` once `>=60 s`, one
+decimal (`x.x`, signed per app) once `>=1 s`, three decimals below `1 s`. Lap
+*deficit* in laps is `NL`, not seconds. Lap *times* keep `m:ss.mmm`.
+
+**Local yellow.** `flags.local=true` + `flags.sector=<1..3>` (published by
+`gt3RaceControl.lua`; `flags.session='yellow'`). `GT3Timing` shows
+`LOCAL YELLOW · S<n>`, `GT3Leaderboard` shows a striped `YELLOW S<n>` pill,
+`GT3TrackMap` highlights that sector range on the lap bar + `YELLOW S<n>`.
 
 Because rows are copies, transient decoration (the 40 s position arrow, the row
 flash) cannot live on the row: it is kept per car id in `deltaState` /
@@ -104,8 +172,7 @@ row made the arrow appear for a single frame.
 - **Flags and laps** — the timing strip shows the current flag (green/yellow/red/
   chequered) and lap counter. The live dot switches colour with the flag, and the
   ticker falls back to a flag-appropriate idle line.
-- **Sector pace** — S1-S3 are amber when more than 0.35 s off the personal best
-  and highlighted when they match it. No colour is invented without both times.
+- **Sector pace** — S1–S3 use amber for a personal best and purple when the completed sector beats the field reference.
 - **Fuel** — the relative and cluster panels turn fuel amber at 15 % and red at
   7 %; the cluster also draws the remaining percentage under the readout. Values
   come only from `electrics.fuelVolume` / `fuelCapacity`.
@@ -137,6 +204,15 @@ stays unavailable; planned speed is not labelled as an apex-speed prediction.
 listener-order independence, pit/blue tags, flag/lap state, sector pace,
 position changes, the clean-air draft state, fuel warnings and the ticker hold.
 `node tools/test_gt3_race_ui.js` covers the combined HUD payload contract.
+
+**Cost.** A 14-car v4 broadcast plus the Angular digest measured **0.13 ms per
+frame** in the CEF harness (60 iterations, 1920x1080, 2026-12-03). Keep this
+number current when payload fields are added.
+
+**One command.** `python tools/run_checks.py` runs the Lua structure check, every
+Python and Node check, `node --check` on every app, plus `tools/layout_check.py`
+(paint order / click-through guard) and `tools/test_gt3_flow_sequences.py`
+(restart and early-enter guard).
 `python tools/test_gt3_player_identity.py` exercises roster identity, the real
 Lua publisher, asynchronous expiry/restarts, and the native observer's read-only
 contract.
@@ -180,6 +256,8 @@ node tools/ui/serve-harness.js 8791
 #   http://127.0.0.1:8791/docs/mockups/apps_harness/events.html?hold=1  wipes + finish card
 #   http://127.0.0.1:8791/docs/mockups/apps_harness/pilot.html        AI pilot drawer
 ```
+
+Open `index.html?radio=1` to preview the Crew Chief call and its eight-second collapse.
 
 `docs/mockups/apps_harness/demo.js` broadcasts a simulated 14-car v4 feed at
 10 Hz, including lap/sector times, position changes and an electrics stream.

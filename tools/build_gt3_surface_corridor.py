@@ -25,7 +25,7 @@ def ribbon_stations(ribbon,step,start_position):
     tangents=np.roll(positions,-1,axis=0)-np.roll(positions,1,axis=0);tangents/=np.linalg.norm(tangents,axis=1)[:,None]
     return stations,positions,tangents,interpolate(left),interpolate(right),float(s[-1]),float(origin)
 
-def build(directory,output,step=5,mission_path=None):
+def build(directory,output,step=5,mission_path=None,*,survey_output=None):
     directory=Path(directory);output=Path(output)
     ribbon=json.loads((directory/'navigation_ribbon.json').read_text())
     mission=json.loads((mission_path or (ROOT/'gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json')).read_text())
@@ -65,7 +65,7 @@ def build(directory,output,step=5,mission_path=None):
     output.parent.mkdir(parents=True,exist_ok=True);output.write_text(json.dumps(result,separators=(',',':')))
     survey=[dict(stationM=r['stationM'],posXYZ=[*r['navigationPosXYZ'][:2],r['surfaceHit']['z']],
                  tangentXYZ=r['tangentXYZ'],normalXYZ=r['surfaceHit']['normal']) for r in rows if r['surfaceHit']]
-    (directory/'barrier_survey_input.json').write_text(json.dumps(survey,separators=(',',':')))
+    (survey_output or directory/'barrier_survey_input.json').write_text(json.dumps(survey,separators=(',',':')))
     print(json.dumps({k:result[k] for k in ('lengthM','stationStepM','unresolvedStations','materialTriangles')}))
 
 if __name__=='__main__':
@@ -75,4 +75,5 @@ if __name__=='__main__':
     p.add_argument('--step',type=float,default=5)
     p.add_argument('--mission',type=Path,default=None,
         help='race.race.json whose first pathnode anchors station 0 (default: Nordschleife 001-Scintilla)')
-    a=p.parse_args();build(a.directory,a.output,a.step,a.mission)
+    p.add_argument('--survey-output',type=Path,help='write ray origins alongside an isolated rebuild')
+    a=p.parse_args();build(a.directory,a.output,a.step,a.mission,survey_output=a.survey_output)

@@ -11,6 +11,20 @@ function state(error,lateral)
 end
 tracking.reset();local u,info=tracking.update(state(0,0),.02)
 assert(u==0 and info.active,'aligned motion has no steering correction')
+local heading=state(0,0)
+heading.reference.kL=0;heading.yawRateRight=.4
+u,info=tracking.update(heading,.02)
+assert(u<0 and math.abs(u+.04)<1e-10,'damp excess rightward yaw on a straight')
+heading.yawRateRight=-.4
+u=tracking.update(heading,.02)
+assert(u>0,'same correction for leftward yaw')
+heading.reference.kL=.008
+u=tracking.update(heading,.02)
+assert(math.abs(u)<1e-10,'steady left corner yaw needs no opposition')
+heading.bodySlipDeg=10
+u=tracking.update(heading,.02)
+assert(u==0,'full slide recovery retains authority')
+
 for _,side in ipairs({-1,1})do
  tracking.reset();local previous=0
  for i=1,100 do

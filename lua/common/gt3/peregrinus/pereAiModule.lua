@@ -227,7 +227,7 @@ end
 function M.getAvoidanceScale(parameters)
     if M.state.raceMode ~= 'on' then return 1.0 end
     local a = (parameters and parameters.awareness) or 0.15
-    local baseScale = 0.5 + a * 1.5
+    local baseScale = 0.4 + a * 1.2
     
     local boost = nil
     local racingManager=extensions and rawget(extensions,'peregrinusRacing_pereRacingManager')
@@ -244,7 +244,7 @@ end
 function M.getTrafficCorridorFactor(parameters)
     if M.state.raceMode ~= 'on' then return 1.0 end
     local safety = M.safetyDistance or 0.5
-    local baseCorridor = max(0.4, min(1.0, 0.7 + (safety - 0.5) * 0.6))
+    local baseCorridor = max(0.25, min(0.9, 0.55 + (safety - 0.5) * 0.6))
     
     local boost = nil
     local racingManager=extensions and rawget(extensions,'peregrinusRacing_pereRacingManager')
@@ -297,7 +297,7 @@ function M.getPressureFactor(parameters, aggression)
     if M.state.raceMode ~= 'on' then return 0 end
     local safety = M.safetyDistance or 0.5
     local aw     = (parameters and parameters.awareness) or 0.15
-    local pres   = aggression * (1 - safety) * (0.5 + aw * 2.0)
+    local pres   = aggression * (1 - safety) * (0.9 + aw * 2.0)
     return max(0, min(1, pres))
 end
 
@@ -317,13 +317,15 @@ end
 function M.getTrafficBuffer(parameters, aggression)
     if M.state.raceMode ~= 'on' then return 0.3 end
     local safety = M.safetyDistance or 0.5
-    return max(0.10, min(0.65, 0.30 + (safety - 0.5) * 0.5 - (aggression - 0.6) * 0.3))
+    local floor = 0.12 + max(0, aggression - 1.0) * 0.30
+    return max(floor, min(0.55, 0.24 + (safety - 0.5) * 0.5 - (aggression - 0.6) * 0.3))
 end
 
 function M.getTTCThreshold(parameters, aggression)
     if M.state.raceMode ~= 'on' then return 3.0 end
     local safety = M.safetyDistance or 0.5
-    return max(1.5, min(4.5, 3.0 + (safety - 0.5) * 2.5 - (aggression - 0.6) * 1.8))
+    local floor = 1.2 + max(0, aggression - 1.0) * 0.80
+    return max(floor, min(4.0, 2.2 + (safety - 0.5) * 2.5 - (aggression - 0.6) * 1.8))
 end
 
 local function signalGo()

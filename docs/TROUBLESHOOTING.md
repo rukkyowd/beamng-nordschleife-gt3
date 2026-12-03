@@ -1,0 +1,121 @@
+# GT3 HUD troubleshooting
+
+Known failure modes with the symptom, the actual cause and where to look. All of
+these have been hit at least once while building the suite, so check here before
+reworking the code.
+
+---
+
+## 1. Garage buttons do nothing — Trackside / Native tuning cannot be clicked
+
+**Symptom.** The garage card renders and looks correct, but clicking *Trackside*
+or *Native tuning* does nothing at all: no camera change, no menu, and nothing in
+`beamng.log`.
+
+**Cause.** The race HUD is not one app. It is a set of separate BeamNG apps, each
+in its own app slot, stacked over the full-screen `GT3RaceEvents` overlay. The
+race panels are hidden during the garage with `visibility: hidden`, but a hidden
+slot keeps its layout box and still receives pointer events, so it swallows the
+click before the button underneath ever sees it. In the packaged layout the
+timing slot sits exactly over the camera buttons and the crew-chief/damage slots
+sit over the card footer.
+
+**Fix / defence.** Two independent defences are in place, keep both:
+
+1. `gt3RaceEvents` is the **last** entry in every layout's `apps` array, so its
+   full-screen overlay paints above the panels and wins the hit test.
+2. `ui/modules/apps/GT3RaceEvents/session.css` sets `pointer-events: none` on
+   `[id^="bng-app-slot_"]` while the garage or rolling-start view owns the screen
+   (`.gt3-garage-preview` / `.gt3-formation-preview` on `body`), keeping only the
+   events app interactive.
+
+**Where to look.** Run `python tools/layout_check.py`. It parses all three
+mission layouts, prints every overlapping pair in paint order and exits non-zero
+if `gt3RaceEvents` is not last or if a slot overlapping the garage card or camera
+regions is stacked above it.
+
+---
+
+## 2. Stale UI after an edit
+
+**Symptom.** The Lua behaves like the new version but the garage looks like the
+old one, or a button carries an old label.
+
+**Cause.** CEF caches app templates and JavaScript.
+
+**Fix.** `GT3RaceEvents` cache-busts its `templateUrl` and `session.css` with a
+build stamp (`GT3_EVENTS_STAMP` in `ui/modules/apps/GT3RaceEvents/app.js`);
+reload the scenario or use *Reload UI* so the app is fetched again.
+
+**Where to look.** The garage footer shows the build stamp and a Lua-link dot:
+
+- green — payloads are arriving,
+- amber — waiting for the first payload,
+- red — silent for more than 3 s.
+
+Click the stamp for the diagnostics drawer: last payload JSON, last engine call,
+measured frame size, element id and any captured error, with a *Copy* button.
+
+---
+
+## 3. Trackside camera does not move
+
+**Symptom.** Clicking *Trackside* changes nothing, or the camera stays at the
+parked car's orbit view.
+
+**Cause.** `core_camera.setPosRot()` only moves the **global free camera**. If
+the free camera never engaged, moving it is a silent no-op. A second trap is the
+warm-up field being parked, which used to make the framing code return early.
+
+**Fix.** `gt3SessionFlow` switches with `commands.setFreeCamera()` (fallback
+`core_camera.setByName(0, 'free')`), frames the player's own car when nothing is
+moving, retries the switch a few times and then logs
+`Trackside camera did not engage; the vehicle camera is still active` instead of
+failing quietly.
+
+**Where to look.** `beamng.log` lines tagged `GT3-Session`
+(`camera pit box`, `camera drone (FPV Cam)`, `Trackside camera did not engage`).
+`extensions.gt3SessionFlow.dumpLog()` writes the in-memory ring buffer of the
+last 200 session lines to `settings/gt3-session-log.txt`.
+
+---
+
+## 4. Native tuning does nothing
+
+**Symptom.** The button clicks but no menu appears.
+
+**Cause.** The tuning page is owned by `ui_router`; a route name that does not
+exist in this game build leaves the click with nowhere to go.
+
+**Fix.** `M.openTuning` tries `menu.vehicleconfig.tuning`, then falls back to
+`menu.vehicleconfig`, and only shows a message if both fail.
+
+**Where to look.** `beamng.log` for `native tuning -> <route>`, which names the
+route that actually opened.
+
+---
+
+## 5. Camera modes
+
+| Button | Mode | Notes |
+| --- | --- | --- |
+| Pit box | `orbit` (game camera) | Parked view of the car in its box. |
+| Trackside | global free camera | Framed 11 m behind, 3 m to the side, 6 m up; follows the fastest moving car once the field is running. |
+| Drone | `chaseDrone` | The **external `fpv_cam_drone` mod**'s FPV camera mode. The mod must be installed and enabled; otherwise the button logs `camera drone unavailable` and leaves the current view alone. |
+
+Inside the drone camera the controls belong to that mod: `C` cycles the vehicle
+cameras until *FPV Cam* is active, `Alt+F` toggles manual FPV / auto chase, and
+the full key list is in that mod's `README.md`.
+
+---
+
+## 6. One command to check everything
+
+```bash
+python tools/run_checks.py
+```
+
+Runs Lua structure checks, every Python check, every Node check, `node --check`
+on each `ui/modules/apps/*/app.js`, plus `tools/layout_check.py` and
+`tools/test_gt3_flow_sequences.py`, printing one PASS/FAIL line per check and a
+summary. Exit code 1 means something regressed.

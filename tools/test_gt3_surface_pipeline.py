@@ -33,6 +33,12 @@ for i in (0,7,27,56):
 assert objective(-np.ones(len(t)))[0]<objective(np.ones(len(t)))[0], 'Outer circle must reduce physical bending energy'
 solved,_=optimize_line(center,left,np.full(len(t),-1.),np.full(len(t),1.))
 assert solved.success and np.mean(solved.x)<-.9
+pace_objective=line_objective(center,left,6,np.linspace(.5,2,len(t)))
+_,pace_gradient=pace_objective(offset)
+for i in (0,7,27,56):
+    delta=np.zeros(len(t));delta[i]=1e-5
+    finite=(pace_objective(offset+delta)[0]-pace_objective(offset-delta)[0])/(2e-5)
+    assert abs(finite-pace_gradient[i])<1e-4,(finite,pace_gradient[i])
 
 station=dict(normalCurvature=0,lateralCurvature=.01,normalXYZ=[0,0,1],leftXYZ=[0,1,0])
 stock,_=corner_ceiling(station,lambda v:1,0,100)

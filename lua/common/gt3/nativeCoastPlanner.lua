@@ -1,47 +1,16 @@
 -- Coast feasibility against native physical ceilings, not sector speed labels.
--- Positive-pedal guard v3, three steps:
---  1. Coast projection: if even coasting cannot meet a previewed ceiling,
---     brake exactly the required deceleration (net of the drag coasting
---     already provides), proportional, latched with hysteresis.
---  2. Throttle projection: if holding the native throttle would arrive at a
---     ceiling too fast, lift the throttle proportionally - at the boundary
---     this drives the car at the exact feasible arrival rate instead of
---     flap-chopping throttle and brake; reaching 0 becomes a plain coast.
---  3. Otherwise the native command passes untouched.
--- v3.2 lessons (run 20261111T044459Z, 431.8 s to Galgenkopf, -10 s vs v3 lap):
--- the guard engaged brake at 0.5 m/s^2 of requirement and feather-braked
--- 0.08-0.15 for entire corner approaches (1017 of 1734 brake samples under
--- 1 m/s^2, Kallenhard ~25 s straight) - braking early and gently loses ~0.8 s
--- per braking zone versus coasting deep and braking once at racing decel, and
--- both strategies arrive at the same ceiling. Engage is now a fraction of
--- braking capability. The lap census also showed the plan braking profile at
--- .75 of capability and corner ceilings double-discounted (grip reserve .93
--- x legacy .95) while live grip measured 15-20 percent above budget - both
--- raised in the surface/grip planners.
--- v3.1 lessons (run 20261111T035120Z, first complete lap, 466 s vs 410 s
--- envelope): the sampler stored observed acceleration with gravity still in
--- it while the projection re-added the slope from plan elevations - on every
--- descent the predicted arrival exploded and the guard coasted under targets
--- 30+ km/h above the car (1924 of 2694 coast samples, ~2.2 min/lap); and the
--- launch pull was projected to the full horizon although aero drag eats it
--- within ~1.5 s, coasting the T13 launch and Hatzenbach. The pull is now
--- stored gravity-free and applied over a persistence horizon only, and the
--- unmeasured coast estimate follows real aero (quadratic, cap 3.5).
--- v2 lessons (runs 20261111T030552Z + 20261111T032805Z): assuming zero coast
--- drag made predictions ignore engine braking (92% of interventions ran
--- drag-less), the fixed minimum brake turned 0.6-0.9 m/s^2 requirements into
--- 0.12-brake drag all lap (launch straight, Foxhole crest), and the
--- engage-threshold crossing flap-chopped brake 0.12 <-> throttle 0.98 every
--- ~0.3 s - the pedal flapping at 250 km/h in Kesselchen unsettled the car
--- into a wall at node 556.
+-- Keep applying drive while braking can still cover the upcoming ceiling.
+-- Engage near the available deceleration budget and release with hysteresis.
 local M={}
-local BRAKE_ENGAGE_FRACTION=.55
-local BRAKE_RELEASE_FRACTION=.40
-local BRAKE_MIN=.08
+local BRAKE_ENGAGE_FRACTION=.78
+local BRAKE_RELEASE_FRACTION=.50
+local PROTECTIVE_ENGAGE_FRACTION=.72
+local BRAKE_RAMP_TIME=.07
+local COAST_WINDOW=.45
 function M.reset()
   if M.brakeResponse then M.brakeResponse.reset() end
   M.brakeResponse=nil;M.elapsed=0;M.physicalBrake=false
-  M.previousSpeed=nil;M.previousGear=nil;M.measureSpeed=nil;M.coastTime=0;M.age=math.huge;M.resistance=0;M.gear=nil;M.thrAccel=nil;M.brake=false;M.liftApplied=nil
+  M.previousSpeed=nil;M.previousGear=nil;M.measureSpeed=nil;M.coastTime=0;M.age=math.huge;M.resistance=0;M.gear=nil;M.thrAccel=nil;M.brake=false;M.entryCoastTime=0
 end
 M.reset()
 function M.configure(profile,model,config)
@@ -79,6 +48,16 @@ function M.calibratedResistance(gear,speed)
   end
   return 0
 end
+-- Compute the additional braking work per unit mass that is still available
+-- after one more control update. The pedal adds force as it travels.
+function M.brakeWorkAfterDelay(distance,speed,braking,riseRate,delaySeconds,powerOverCoast)
+  local delay=math.min(distance,speed*delaySeconds)
+  local remaining=distance-delay
+  local rampDistance=speed/riseRate
+  local building=math.min(remaining,rampDistance)
+  return braking*(remaining-building+.5*building*building/rampDistance)-powerOverCoast*delay
+end
+
 function M.decide(plan,ego,dt,last,gear,mode,throttle,brake,obstacle)
   M.elapsed=M.elapsed+dt
   if M.brakeResponse~=plan.gt3BrakeResponse then
@@ -151,33 +130,63 @@ function M.decide(plan,ego,dt,last,gear,mode,throttle,brake,obstacle)
   result.coastDragSource=fresh and 'recent_measurement' or (drag>0 and 'matched_configuration_probe' or 'speed_estimate')
   local baseBraking=math.max(.3,ego.staticFrictionCoef or .3)*9.80665*.65
   local physicalApproach=plan.gt3PhysicalBrakeBudget and plan.gt3BrakeActuator and not unsettled
-    and (plan.gt3PhysicalProfileMin or 0)>ego.speed+3
-    and math.abs(plan.gt3PhysicalLateralAccel or math.huge)<.5*9.80665
+    and (plan.gt3PhysicalProfileMin or 0)>ego.speed+1.5
+    and math.abs(plan.gt3PhysicalLateralAccel or math.huge)<.75*9.80665
   local usingPhysicalBudget=plan.gt3PhysicalBrakeBudget and plan.gt3BrakeActuator
     and (physicalApproach or (M.brake and M.physicalBrake))
-  -- The same force solver already budgets banking, aero, tyre condition and
-  -- combined lateral demand. Do not impose a lower raw-mu braking budget
-  -- while its unsmoothed backward profile still has a reaction margin.
-  local braking=usingPhysicalBudget and math.max(baseBraking,math.min(baseBraking*2,plan.gt3PhysicalBrakeBudget)) or baseBraking
-  -- The surface solver already reserves combined-force braking headroom.
-  -- On a low-lateral approach with native speed headroom, avoid applying
-  -- the guard's earlier trim point over that solved profile. Keep the full
-  -- physical ceiling scan and arm before the fixed brake budget is exhausted.
   local anchor=plan[1]
+  local lateralDemand=math.max(math.abs(lateralG or 0),
+    math.abs(anchor and anchor.curvature or 0)*ego.speed*ego.speed/9.80665)
+  -- A falling native target is the expected result of an upcoming corner.
+  -- Use tyre load and chassis stability to select the brake approach budget.
   local raceApproach=plan.gt3RaceClearAir==true and (not anchor or anchor.gt3SurfaceForceActive~=false)
-    and (not anchor or not anchor.curvature or math.abs(anchor.curvature)*ego.speed*ego.speed<.5*9.80665)
-    and (plan.targetSpeed or 0)>ego.speed+3
-  local engageFraction=(usingPhysicalBudget or raceApproach) and .75 or BRAKE_ENGAGE_FRACTION
-  local releaseFraction=usingPhysicalBudget and BRAKE_RELEASE_FRACTION or (raceApproach and .72 or BRAKE_RELEASE_FRACTION)
-  result.raceApproachHeadroom=raceApproach or false
+  local raceWeight=raceApproach and math.max(0,math.min(1,(1.4-lateralDemand)/.45)) or 0
+  if usingPhysicalBudget then raceWeight=1 end
+  if unsettled then raceWeight=0 end
+  local braking=baseBraking
+  if usingPhysicalBudget then
+    -- The candidate force solver already accounts for banking, aero and tyre load.
+    braking=math.max(baseBraking,math.min(baseBraking*2,plan.gt3PhysicalBrakeBudget))
+  elseif raceWeight>0 and anchor and anchor.gt3SurfaceForceActive
+    and (plan.gt3SurfaceJoinFraction or 0)>=.95 then
+    -- Settled threshold samples with the pedal loaded showed additional
+    -- deceleration at medium/high speed. Fade out that allowance through
+    -- slower entries, turn-in, and rejoining the surveyed line.
+    local speedWeight=math.max(0,math.min(1,(ego.speed-25)/8))
+    local loadWeight=math.max(0,math.min(1,(1.15-lateralDemand)/.45))
+    braking=baseBraking*(1+(.88/.65-1)*speedWeight*loadWeight)
+  end
+  local engageFraction=PROTECTIVE_ENGAGE_FRACTION+(BRAKE_ENGAGE_FRACTION-PROTECTIVE_ENGAGE_FRACTION)*raceWeight
+  result.raceApproachHeadroom=raceWeight>0
   result.physicalApproachHeadroom=physicalApproach or false
   result.physicalBrakeBudgetMps2=usingPhysicalBudget and braking or nil
-  if brake<=0 then
+  local finalNode=plan[plan.planCount]
+  local openRoute=raceApproach and plan.gt3NativePowerPace and not unsettled
+    and (not plan.stopSeg or plan.stopSeg>plan.planCount)
+    and finalNode and (finalNode.speed or 0)>=.5
+  local canReplaceTrim=openRoute and brake<=.15
+    and lateralDemand<1.1 and (plan.targetSpeed or 0)>ego.speed+1.5
+  -- Native brake can come from a falling smoothed target while the car
+  -- still has speed headroom on its own line. Recheck the actual approach
+  -- only on a settled, fully joined surface segment.
+  local canReplanBrake=openRoute and brake>.15 and lateralDemand<1.2
+    and anchor and anchor.gt3SurfaceForceActive and (plan.gt3SurfaceJoinFraction or 0)>=.95
+    and math.min(anchor.gt3HorizontalSpeed or 0,anchor.gt3VerticalSpeed or 0,
+      math.sqrt(math.max(0,anchor.gt3CrestCapSq or math.huge)),
+      anchor.manSpeed or math.huge,plan.trafficTargetSpeed or math.huge)>ego.speed+1
+  local rampRise=plan.gt3BrakePreviewRiseRate
+  local useMeasuredRamp=rampRise and rampRise>0 and openRoute
+    and lateralDemand<1.2 and (plan.gt3SurfaceJoinFraction or 0)>=.999
+    and plan.gt3SurfaceConnectionFeasible~=false and (last.brake or 0)<.02
+  local canPush=canReplaceTrim or canReplanBrake
+  local drive=canPush and 1 or throttle
+  if brake<=0 or canPush then
+    local urgent,closePowerConflict=false,false
     local maxBrake,maxCut,info,seenPreview,distance=-math.huge,-math.huge,nil,false,0
     local horizon=math.max(100,ego.speed*4)
     -- Throttle projection uses the measured pull; when unknown, fall back to
     -- plain coasting rather than pretending the car holds speed for free.
-    local projAcc=throttle>.01 and math.max(M.thrAccel or -coastDecel,-coastDecel) or nil
+    local projAcc=drive>.01 and math.max(M.thrAccel or -coastDecel,-coastDecel) or nil
     for i=1,plan.planCount-1 do
       local n=plan[i]
       if i>1 then distance=distance+(plan[i-1].length or 0)*(i==2 and (1-math.max(0,math.min(1,plan.egoXnormOnSeg or 0))) or 1) end
@@ -192,9 +201,7 @@ function M.decide(plan,ego,dt,last,gear,mode,throttle,brake,obstacle)
         local req=(coastPred*coastPred-ceiling*ceiling)/(2*distance)
         if req>maxBrake then
           maxBrake=req
-          if ceiling-coastPred<-.3 then
-            info={limitingPlanIndex=i,limitingPathIndex=n.pathidx,limitingDistanceM=distance,ceilingMps=ceiling,predictedCoastMps=coastPred}
-          end
+          info={limitingPlanIndex=i,limitingPathIndex=n.pathidx,limitingDistanceM=distance,ceilingMps=ceiling,predictedCoastMps=coastPred}
         end
         if projAcc then
           -- Engine pull is short-lived: aero drag eats the surplus within a
@@ -207,76 +214,52 @@ function M.decide(plan,ego,dt,last,gear,mode,throttle,brake,obstacle)
           local thrPred=math.sqrt(math.max(0,base+2*projAcc*persist-2*coastDecel*(distance-persist)))
           local treq=(thrPred*thrPred-ceiling*ceiling)/(2*distance)
           if treq>maxCut then maxCut=treq end
+          if distance<=ego.speed*COAST_WINDOW and treq>0 then closePowerConflict=true end
+          -- Reserve the distance needed to load the pedal, including the
+          -- speed gained if throttle is held through that period.
+          if req>0 then
+            if useMeasuredRamp and n.gt3SurfaceForceActive and not n.manSpeed and ceiling==n.gt3HorizontalSpeed and n.gt3HorizontalSpeed<n.gt3VerticalSpeed then
+              local work=M.brakeWorkAfterDelay(distance,ego.speed,braking,rampRise,
+                math.max(.02,math.min(.06,dt)),math.max(0,projAcc+coastDecel))
+              if req*distance>work then urgent=true end
+              result.brakeRampPreviewUsed=true
+            else
+              local rampDistance=math.min(distance,ego.speed*BRAKE_RAMP_TIME)
+              local lostBrake=(braking+projAcc+coastDecel)*rampDistance
+              if req*distance+lostBrake>braking*distance then urgent=true end
+            end
+          end
         end
       end
       if distance>=horizon then seenPreview=true;break end
     end
-    -- Late braking: coasting is free and braking costs time, so the guard
-    -- keeps coasting until the requirement is a real fraction of braking
-    -- capability instead of feather-braking from the first 0.5 m/s^2 of
-    -- overshoot. The feedback loop still paces arrival at the ceiling - it
-    -- just starts at a racing braking point. Run 20261111T044459Z: 1017 of
-    -- 1734 guard-brake samples carried requirements under 1 m/s^2 - seconds
-    -- of trim drag per corner (Kallenhard feather-braked 0.08-0.15 for 25 s).
-    -- v3.5: raise raceApproach engage to 5.5 m/s² (from 3.5) and release to
-    -- 3.6 m/s² (from 2.0).  The 3.5 threshold still fired on 0.05-0.15 pedal
-    -- feather-braking throughout every fast sweeper (Kesselchen, Fuchsröhre,
-    -- Brünnchen, Flugplatz) where the car should be flat-out.  5.5 m/s² is
-    -- ~58 % of the peak braking budget and only engages when a real correction
-    -- is unavoidable; it still catches Nordkehre, Einfahrt, and every hard
-    -- braking zone without phantom trim events on the high-speed sectors.
-    local engage=math.max(raceApproach and 5.5 or .5,braking*engageFraction)
-    -- Trail release. The old formula resolved to .72*braking for a racing
-    -- approach, i.e. the pedal dropped from .72 straight to zero the moment
-    -- average demand dipped under the engage threshold - a cliff, not a
-    -- trail, and it re-armed almost immediately so the brake flapped against
-    -- its own engage point. Releasing at a small fraction lets the pedal
-    -- trace .75 -> ~.15 into the apex and keeps the application continuous.
-    local release
-    if usingPhysicalBudget then release=math.max(1.6,baseBraking*.20)
-    elseif raceApproach then release=math.max(1.2,braking*.16)
-    else release=math.max(.3,braking*BRAKE_RELEASE_FRACTION) end
+    local engage=braking*engageFraction
+    local release=math.min(braking,baseBraking)*(BRAKE_RELEASE_FRACTION+(.74-BRAKE_RELEASE_FRACTION)*raceWeight)
     result.coastRequiredDecelMps2=maxBrake>-math.huge and maxBrake or nil
     result.powerRequiredDecelMps2=maxCut>-math.huge and maxCut or nil
     result.brakeBudgetMps2=braking;result.brakeEngageMps2=engage;result.brakeReleaseMps2=release
-    -- Entry ladder v4: flat, then brake. There is no throttle-feather state.
-    --
-    -- maxBrake is the deceleration that coasting from this point could not
-    -- provide, i.e. the brake pressure the geometry demands now. The old lift
-    -- branch instead feathered the throttle whenever the full-throttle
-    -- projection (maxCut) exceeded a fraction of capability, which fired
-    -- hundreds of metres early: the car coasted the whole approach 40+ km/h
-    -- under its own current target and then braked late anyway (run
-    -- 20261118T052728Z: 9.9% of the lap in coast, median 12.6 m/s below the
-    -- live target while coasting; Hatzenbach 16%, Fuchsroehre 19.5%,
-    -- Ex-Muehle 18.7%; T13 launch 76% partial throttle).
-    --
-    -- Lifting early is never faster: coasting and a late brake arrive at the
-    -- same ceiling, and the late brake carries more speed for the whole
-    -- approach. A driver holds the throttle to the braking point, brakes once
-    -- at the pressure the corner asks for, then trails it off - which the
-    -- pedal law below already does. maxCut is kept as a hard backstop for the
-    -- case where holding throttle would need more than the whole brake budget.
-    local wasBraking = M.brake or (last and last.brake and last.brake > 0.1)
-    local stopNow = maxBrake>engage or (maxCut>-math.huge and maxCut>braking)
-    if (wasBraking and maxBrake>release) or stopNow then
-      M.brake=true;M.physicalBrake=usingPhysicalBudget or false;M.cut=false;M.liftApplied=nil
+    local wasBraking=M.brake or ((last.brake or 0)>.15 and (last.throttle or 0)<.01)
+    local nearbyPowerConflict=canReplanBrake and maxBrake>0 and maxCut>braking
+      and info and info.limitingDistanceM<=ego.speed*1.2
+    local strongNativeBrake=nearbyPowerConflict and brake>=.8
+    -- Blend the engine-pull projection's protection through turn-in. The
+    -- coast and brake-ramp estimates still enforce the geometric limit.
+    local protectiveBackstop=raceWeight<1 and maxCut>braking*(1+raceWeight)
+    local entryCoastExpired=strongNativeBrake and M.entryCoastTime>=COAST_WINDOW and maxBrake>release
+    if maxBrake>=engage or (wasBraking and maxBrake>release) or urgent or protectiveBackstop or entryCoastExpired then
+      M.brake=true;M.physicalBrake=usingPhysicalBudget or false;M.entryCoastTime=0
       result.action='brake';result.reason='coast_exceeds_future_ceiling'
       result.requiredDecelMps2=math.max(0,maxBrake);result.resistanceMps2=coastDecel;result.coastMeasurementAgeSim=M.age
       if info then for k,v in pairs(info) do result[k]=v end end
-      -- Pedal follows the requirement, so it starts at the corner's actual
-      -- pressure and trails out as the speed error closes.
-      local demand=math.max(maxBrake,0)
-      if stopNow and demand<engage*.5 then demand=engage*.5 end
-      local pedal=math.max(BRAKE_MIN,math.min(1,demand/braking))
-
+      local demand=(urgent or protectiveBackstop or entryCoastExpired) and math.max(engage,maxBrake) or maxBrake
+      local pedal=math.min(1,demand/braking)
       local torquePedal,torqueGain
-      if plan.gt3BrakeActuator then torquePedal,torqueGain=plan.gt3BrakeActuator.pedal(maxBrake,braking,wheels and wheels.wheels) end
+      if plan.gt3BrakeActuator then torquePedal,torqueGain=plan.gt3BrakeActuator.pedal(demand,braking,wheels and wheels.wheels) end
       if torquePedal and torquePedal<pedal then
         result.brakeTorqueBaselinePedal=pedal;result.brakeTorqueActuatorGain=torqueGain
         pedal=torquePedal
       elseif M.brakeResponse and loadedWheels==4 and not unsettled and lateralG and math.abs(lateralG)<.6 then
-        local corrected,gain=M.brakeResponse.pedal(maxBrake,braking,ego.speed,ego.staticFrictionCoef or .3)
+        local corrected,gain=M.brakeResponse.pedal(demand,braking,ego.speed,ego.staticFrictionCoef or .3)
         if corrected and corrected<pedal then
           result.brakeResponseBaselinePedal=pedal;result.brakeResponseGain=gain
           pedal=corrected
@@ -285,26 +268,32 @@ function M.decide(plan,ego,dt,last,gear,mode,throttle,brake,obstacle)
       return 0,pedal,result
     end
     M.brake=false;M.physicalBrake=false
+    -- A strong native brake request and a nearby physical limit can make
+    -- continued power infeasible before the coasting demand reaches bite.
+    local powerReentryConflict=nearbyPowerConflict and (last.throttle or 1)<.05
+    if canPush and not wasBraking and drive>.01 and (powerReentryConflict or strongNativeBrake or (closePowerConflict and maxBrake<=0))
+      and M.entryCoastTime<COAST_WINDOW then
+      M.entryCoastTime=M.entryCoastTime+math.max(0,dt)
+      result.action='coast';result.reason='short_entry_coast'
+      if powerReentryConflict or strongNativeBrake then
+        result.powerReentryBlocked=powerReentryConflict or nil
+        result.powerContinuationBlocked=strongNativeBrake and not powerReentryConflict or nil
+        result.limitingPathIndex=info.limitingPathIndex;result.limitingDistanceM=info.limitingDistanceM
+      end
+      return 0,0,result
+    end
+    if not closePowerConflict and not powerReentryConflict and not strongNativeBrake then M.entryCoastTime=0 end
+    if canPush and seenPreview then
+      result.action=drive>=.95 and 'full_throttle' or 'partial_throttle';result.reason='native_power_coast_headroom'
+      result.requiredDecelMps2=math.max(0,maxBrake)
+      return drive,0,result
+    end
     if plan.gt3NativePowerPace and not wasBraking and not unsettled and throttle>0 and maxBrake<=release then
-      M.liftApplied=nil
       result.reason='native_power_coast_headroom'
       result.requiredDecelMps2=math.max(0,maxBrake)
       return throttle,0,result
     end
-    -- v4 removes the proportional-lift branch entirely. Every earlier
-    -- revision of it (scaled against engine pull in v3.4, then against
-    -- braking capability in v3.5) eventually produced the same signature: a
-    -- throttle plateau well before the braking point, the car 10-45 km/h
-    -- under its live target, then a late brake. Padding a long coast ahead
-    -- of a corner can never gain time - the brake is what stops the car, and
-    -- delaying it keeps the whole approach faster. The pedal law reaches the
-    -- brake on its own: maxBrake is computed from the full preview and uses
-    -- the surface colours, so the engage point is already the racing braking
-    -- point, and the pedal traces the required deceleration down to the
-    -- release threshold instead of dropping to zero at the boundary.
-    M.liftApplied=nil
     if seenPreview then
-      if throttle<=.01 then result.action='coast' end
       result.reason='coast_meets_preview';result.previewM=distance;result.resistanceMps2=coastDecel
     else
       result.reason='insufficient_preview'
@@ -334,7 +323,10 @@ function M.decide(plan,ego,dt,last,gear,mode,throttle,brake,obstacle)
       return throttle,brake,result
     end
     if distance>=horizon then
-      if throttle<=.01 then result.action='coast' end
+      -- A clear preview canceled the native trim. End the previous braking
+      -- phase so its lower release threshold cannot reapply the brake.
+      M.brake=false;M.physicalBrake=false;M.entryCoastTime=0
+      result.action='coast'
       result.reason='coast_meets_preview';result.marginMps=minimum;result.previewM=distance;result.resistanceMps2=coastDecel
       return 0,0,result
     end

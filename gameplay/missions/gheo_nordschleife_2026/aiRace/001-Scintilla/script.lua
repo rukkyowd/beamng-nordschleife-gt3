@@ -11,6 +11,18 @@
 local C = {}
 
 local raceProgress=require('gt3/raceProgress')
+local racecraft=require('gt3/nativeRacecraft')
+
+local DRIVER_STYLES = {
+  qualifier = {cornerReserve=1.00, attackPace=1.03},
+  attacker = {cornerReserve=0.970, attackPace=1.06},
+  consistent = {cornerReserve=0.970, attackPace=1.01},
+  conservative = {cornerReserve=0.950, attackPace=1.00},
+}
+
+local function driverStyle(entry)
+  return DRIVER_STYLES[entry and entry.driverStyle] or DRIVER_STYLES.qualifier
+end
 
 local COAST_CALIBRATION=(jsonReadFile and (jsonReadFile("/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/matched_coast_calibration.json") or jsonReadFile("/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/coast_calibration.json"))) or {}
 
@@ -54,11 +66,103 @@ local NATIVE_POWER_PACE_ENABLED=true
 
 local CLEAR_AIR_PACE_ENABLED=true
 
-local BRAKE_SLEW_ENABLED=false
+local BRAKE_SLEW_ENABLED=true
 
-local BRAKE_TORQUE_SCALING_ENABLED=false
+local BRAKE_TORQUE_SCALING_ENABLED=true
 
-local BRAKE_TRAIL_FADE_ENABLED=false
+local BRAKE_TRAIL_FADE_ENABLED=true
+
+local BRAKE_TORQUE_PACE_ENABLED=true
+
+local PHYSICAL_APPROACH_PACE_ENABLED=true
+
+-- Production standalone pilot. This is the accepted paired-race configuration:
+-- trajectory control, battle layer, surveyed pass/merge paths, corner tactics,
+-- and the verified solo pace calibration. Surveyed passing uses grip
+-- checks when the standalone pilot has a live tire-condition estimate.
+local STANDALONE_SOLO_ENABLED=true
+
+local STANDALONE_BATTLE_ENABLED=true
+
+local STANDALONE_BATTLE_PATH_ENABLED=true
+
+local STANDALONE_BATTLE_CORNER_ENABLED=true
+
+local STANDALONE_MEASURE_COST=true
+
+local SOLO_PACE_CALIBRATION_PATH='/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/solo_pace_calibration.json'
+
+local SOLO_PACE_CALIBRATION=(jsonReadFile and jsonReadFile(SOLO_PACE_CALIBRATION_PATH)) or {}
+
+local RACE_DRIVER_PROFILES={consistent='gentler-exit',attacker='fast-corner-reserve',
+  conservative='earlier-braking',qualifier='reference'}
+
+function C:getStandaloneDriverProfile(rosterEntry)
+  if #self.aiVehIds>1 and rosterEntry then return RACE_DRIVER_PROFILES[rosterEntry.driverStyle] end
+end
+
+local function getStandaloneSettings(mission, surfaceContext, rosterEntry)
+
+  if mission.productionStandaloneDefaults==false or not STANDALONE_SOLO_ENABLED then return '' end
+
+  local parts={'gt3StandaloneSoloEnabled=true'}
+
+  if STANDALONE_MEASURE_COST then parts[#parts+1]='gt3MeasureStandaloneCost=true' end
+
+  if STANDALONE_BATTLE_ENABLED then
+
+    parts[#parts+1]='gt3SoloBattleEnabled=true'
+
+    parts[#parts+1]='gt3SoloBattleFollowOnly=false'
+
+    local driverProfile=C.getStandaloneDriverProfile(mission,rosterEntry)
+    parts[#parts+1]='gt3RaceDriverProfile='..(driverProfile and serialize(driverProfile) or 'false')
+
+    if STANDALONE_BATTLE_PATH_ENABLED then parts[#parts+1]='gt3SoloBattlePathEnabled=true' end
+
+    if STANDALONE_BATTLE_CORNER_ENABLED then parts[#parts+1]='gt3SoloBattleCornerEnabled=true' end
+
+  end
+
+  local calibration=SOLO_PACE_CALIBRATION
+
+  local sourceHash=surfaceContext and surfaceContext.sourceHash
+
+  if calibration and calibration.schemaVersion==1 and sourceHash and calibration.baseLineSha256==sourceHash then
+
+    for _,entry in ipairs({
+
+      {'gt3SoloRiskWindows','soloRiskWindows'},
+
+      {'gt3SoloBrakeReserveWindows','soloBrakeReserveWindows'},
+
+      {'gt3SoloLateralDampingWindows','soloLateralDampingWindows'},
+
+      {'gt3SoloYawDampingWindows','soloYawDampingWindows'},
+
+    }) do
+
+      local windows=calibration[entry[2]]
+
+      if windows and #windows>0 then parts[#parts+1]=entry[1]..'='..serialize(windows) end
+
+    end
+
+    if calibration.kallenhardExitLine then parts[#parts+1]='gt3KallenhardExitLineEnabled=true' end
+
+    if calibration.eiskurveLine then parts[#parts+1]='gt3EiskurveLineEnabled=true' end
+
+    if calibration.eschbachLine then parts[#parts+1]='gt3EschbachLineEnabled=true' end
+
+  elseif calibration and calibration.schemaVersion then
+
+    log('W','GT3-Standalone','Solo pace calibration does not match the loaded surveyed line; using the uncalibrated pilot.')
+
+  end
+
+  return table.concat(parts,',')
+
+end
 
 -- AI-vs-AI exhibition: when true, the native AI engine drives the player's
 
@@ -66,7 +170,10 @@ local BRAKE_TRAIL_FADE_ENABLED=false
 
 -- the AI opponents.
 
-local ALL_AI_MODE=true
+-- The all-AI harness remains available for calibration runs.
+function C:isAllAi()
+  return self.sessionFlow == nil
+end
 
 
 
@@ -74,101 +181,104 @@ local ALL_AI_MODE=true
 
 local SECTOR_TUNINGS = {
 
-  -- T13: the 14-17 m steering sightline let the front corner touch the merge
+  -- T13: keep a ~0.45 lookahead only through the opening T13 chicane (0-6),
+  -- then restore normal straight lookahead (0.56) on nodes 7-14 to prevent
+  -- steering-gain oscillation down the launch straight into Nordkehre.
+  { from =    0, to =    6, name = "T13 Grid & Turn",               agg = 1.25, tf = 1.85, kv = 0.45, fric = 1.04, appliedAgg = 1.45, appliedTf = 1.90, kvFloor = 0.40, paceGain = 1.08 },
 
-  -- barrier at low slip. A ~8-10 m sightline tracks the bend before contact.
+  { from =    7, to =   14, name = "T13 Straight Launch",           agg = 1.25, tf = 1.88, kv = 0.56, fric = 1.04, appliedAgg = 1.48, appliedTf = 1.95, kvFloor = 0.52, paceGain = 1.08 },
 
-  { from =    0, to =   14, name = "T13 Straight Launch",           agg = 1.22, tf = 1.90, kv = 0.35, fric = 1.04, appliedAgg = 1.40, appliedTf = 2.05, kvFloor = 0.30, paceGain = 1.08 },
+  { from =   15, to =   27, name = "Nordkehre T1",                  agg = 1.05, tf = 1.95, kv = 0.62, fric = 0.97, appliedAgg = 1.26, appliedTf = 1.95, kvFloor = 0.60, paceGain = 1.02 },
 
-  { from =   15, to =   27, name = "Nordkehre T1",                  agg = 1.04, tf = 1.95, kv = 0.62, fric = 0.96, appliedAgg = 1.22, appliedTf = 1.95, kvFloor = 0.60, paceGain = 1.00 },
+  { from =   28, to =   65, name = "Hatzenbach S-Curves",           agg = 1.03, tf = 1.92, kv = 0.56, fric = 0.96, appliedAgg = 1.18, appliedTf = 1.96, kvFloor = 0.54, paceGain = 1.00, clearance = 0.55, safety = 1.10 },
 
-  { from =   28, to =   77, name = "Hatzenbach S-Curves",           agg = 1.10, tf = 2.00, kv = 0.54, fric = 0.98, appliedAgg = 1.36, appliedTf = 2.15, kvFloor = 0.54, paceGain = 1.08, clearance = 0.55, safety = 1.10 },
+  { from =   66, to =   77, name = "Hatzenbach Exit Curve",         agg = 1.02, tf = 1.90, kv = 0.54, fric = 0.95, appliedAgg = 1.16, appliedTf = 1.95, kvFloor = 0.52, paceGain = 1.00, clearance = 0.60, safety = 1.15 },
 
-  { from =   78, to =   92, name = "Hocheichen Bridge",             agg = 1.12, tf = 1.95, kv = 0.58, fric = 1.01, appliedAgg = 1.36, appliedTf = 2.15, kvFloor = 0.56, paceGain = 1.08, clearance = 0.45, safety = 1.05 },
+  { from =   78, to =   92, name = "Hocheichen Bridge",             agg = 1.12, tf = 1.95, kv = 0.58, fric = 1.01, appliedAgg = 1.42, appliedTf = 2.15, kvFloor = 0.56, paceGain = 1.10, clearance = 0.45, safety = 1.05 },
 
-  { from =   93, to =  117, name = "Quiddelbacher Crest",           agg = 1.08, tf = 1.85, kv = 0.60, fric = 0.98, paceGain = 1.04 },
+  { from =   93, to =  117, name = "Quiddelbacher Crest",           agg = 1.12, tf = 1.85, kv = 0.60, fric = 1.00, paceGain = 1.08 },
 
-  { from =  118, to =  152, name = "Flugplatz Fast Sweeps",         agg = 1.20, tf = 2.05, kv = 0.60, fric = 1.05, appliedAgg = 1.46, appliedTf = 2.20, kvFloor = 0.58, paceGain = 1.08, clearance = 0.50 },
+  { from =  118, to =  152, name = "Flugplatz Fast Sweeps",         agg = 1.20, tf = 2.05, kv = 0.60, fric = 1.05, appliedAgg = 1.50, appliedTf = 2.20, kvFloor = 0.58, paceGain = 1.10, clearance = 0.50 },
 
-  { from =  153, to =  177, name = "Kottenborn",                    agg = 1.14, tf = 2.00, kv = 0.60, fric = 1.02, paceGain = 1.08 },
+  { from =  153, to =  177, name = "Kottenborn",                    agg = 1.14, tf = 2.00, kv = 0.60, fric = 1.02, paceGain = 1.10 },
 
-  { from =  178, to =  197, name = "Schwedenkreuz Blind Sweep",     agg = 1.16, tf = 2.02, kv = 0.62, fric = 1.04, appliedAgg = 1.36, appliedTf = 2.14, kvFloor = 0.58, paceGain = 1.06 },
+  { from =  178, to =  197, name = "Schwedenkreuz Blind Sweep",     agg = 1.16, tf = 2.02, kv = 0.62, fric = 1.04, appliedAgg = 1.44, appliedTf = 2.14, kvFloor = 0.58, paceGain = 1.08 },
 
-  { from =  198, to =  207, name = "Aremberg Heavy Braking",        agg = 1.06, tf = 1.92, kv = 0.56, fric = 0.98, appliedAgg = 1.20, appliedTf = 2.05, kvFloor = 0.54, paceGain = 1.00, clearance = 0.55, safety = 1.15 },
+  { from =  198, to =  207, name = "Aremberg Heavy Braking",        agg = 1.10, tf = 1.92, kv = 0.56, fric = 1.00, appliedAgg = 1.32, appliedTf = 2.05, kvFloor = 0.54, paceGain = 1.04, clearance = 0.55, safety = 1.15 },
 
-  { from =  208, to =  232, name = "Aremberg Exit Chute",           agg = 1.14, tf = 1.95, kv = 0.58, fric = 1.02, paceGain = 1.08 },
+  { from =  208, to =  232, name = "Aremberg Exit Chute",           agg = 1.14, tf = 1.95, kv = 0.58, fric = 1.02, paceGain = 1.10 },
 
-  { from =  233, to =  252, name = "Poststrasse Plunge",            agg = 1.14, tf = 2.00, kv = 0.60, fric = 1.02, appliedAgg = 1.40, appliedTf = 2.15, paceGain = 1.12 },
+  { from =  233, to =  252, name = "Poststrasse Plunge",            agg = 1.14, tf = 2.00, kv = 0.60, fric = 1.02, appliedAgg = 1.45, appliedTf = 2.15, paceGain = 1.12 },
 
-  { from =  253, to =  272, name = "Fuchsroehre Compression Dip",   agg = 1.10, tf = 1.98, kv = 0.58, fric = 1.00, appliedAgg = 1.30, appliedTf = 2.08, kvFloor = 0.56, paceGain = 1.04, clearance = 0.45, safety = 1.15 },
+  { from =  253, to =  272, name = "Fuchsroehre Compression Dip",   agg = 1.12, tf = 1.98, kv = 0.58, fric = 1.02, appliedAgg = 1.38, appliedTf = 2.08, kvFloor = 0.56, paceGain = 1.08, clearance = 0.45, safety = 1.15 },
 
-  { from =  273, to =  302, name = "Fuchsroehre Uphill Power",      agg = 1.20, tf = 2.05, kv = 0.60, fric = 1.04, appliedAgg = 1.60, appliedTf = 2.22, kvFloor = 0.58, paceGain = 1.08 },
+  { from =  273, to =  302, name = "Fuchsroehre Uphill Power",      agg = 1.20, tf = 2.05, kv = 0.60, fric = 1.04, appliedAgg = 1.65, appliedTf = 2.22, kvFloor = 0.58, paceGain = 1.10 },
 
-  { from =  303, to =  311, name = "Adenauer Forst Approach",       agg = 1.08, tf = 1.96, kv = 0.56, fric = 1.01, appliedAgg = 1.25, appliedTf = 2.10, paceGain = 1.02, clearance = 0.55, safety = 1.15 },
+  { from =  303, to =  311, name = "Adenauer Forst Approach",       agg = 1.08, tf = 1.96, kv = 0.56, fric = 1.00, appliedAgg = 1.25, appliedTf = 2.05, paceGain = 1.02, clearance = 0.55, safety = 1.15 },
 
-  { from =  312, to =  326, name = "Adenauer Forst Downhill",       agg = 1.14, tf = 2.05, kv = 0.58, fric = 1.02, appliedAgg = 1.35, appliedTf = 2.15, kvFloor = 0.56, paceGain = 1.04, clearance = 0.55, safety = 1.15 },
+  { from =  312, to =  326, name = "Adenauer Forst Downhill",       agg = 1.08, tf = 1.98, kv = 0.58, fric = 0.99, appliedAgg = 1.28, appliedTf = 2.05, kvFloor = 0.56, paceGain = 1.00, clearance = 0.55, safety = 1.15 },
 
-  { from =  327, to =  331, name = "Adenauer Forst Braking",        agg = 1.02, tf = 2.05, kv = 0.46, fric = 0.98, appliedAgg = 1.05, appliedTf = 2.15, kvFloor = 0.44, paceGain = 0.82, clearance = 0.60, safety = 1.30 },
+  { from =  327, to =  331, name = "Adenauer Forst Braking",        agg = 1.08, tf = 2.05, kv = 0.46, fric = 1.00, appliedAgg = 1.24, appliedTf = 2.15, kvFloor = 0.44, paceGain = 1.00, clearance = 0.60, safety = 1.30 },
 
-  { from =  332, to =  336, name = "Adenauer Forst Chicane Apex",   agg = 1.02, tf = 2.05, kv = 0.44, fric = 0.98, appliedAgg = 1.05, appliedTf = 2.28, kvFloor = 0.44, paceGain = 0.70, clearance = 0.65, safety = 1.30 },
+  { from =  332, to =  336, name = "Adenauer Forst Chicane Apex",   agg = 1.08, tf = 2.05, kv = 0.44, fric = 1.00, appliedAgg = 1.24, appliedTf = 2.28, kvFloor = 0.44, paceGain = 1.00, clearance = 0.65, safety = 1.30 },
 
-  { from =  337, to =  362, name = "Metzgesfeld Flowing Curves",    agg = 1.10, tf = 1.95, kv = 0.58, fric = 0.99, appliedAgg = 1.42, appliedTf = 2.15, kvFloor = 0.58, paceGain = 1.08, clearance = 0.50 },
+  { from =  337, to =  362, name = "Metzgesfeld Flowing Curves",    agg = 1.12, tf = 1.95, kv = 0.58, fric = 1.01, appliedAgg = 1.48, appliedTf = 2.15, kvFloor = 0.58, paceGain = 1.10, clearance = 0.50 },
 
-  { from =  363, to =  410, name = "Kallenhard Triple Right",       agg = 1.06, tf = 1.95, kv = 0.63, fric = 0.97, appliedAgg = 1.30, appliedTf = 2.05, kvFloor = 0.60, paceGain = 1.04 },
+  { from =  363, to =  410, name = "Kallenhard Triple Right",       agg = 1.06, tf = 1.92, kv = 0.63, fric = 0.98, appliedAgg = 1.24, appliedTf = 2.00, kvFloor = 0.60, paceGain = 1.00 },
 
-  { from =  411, to =  432, name = "Wehrseifen Hairpin",            agg = 1.02, tf = 1.90, kv = 0.54, fric = 0.96, appliedAgg = 1.14, appliedTf = 2.05, kvFloor = 0.46, paceGain = 1.04, clearance = 0.60, safety = 1.15 },
+  { from =  411, to =  432, name = "Wehrseifen Hairpin",            agg = 1.04, tf = 1.90, kv = 0.54, fric = 0.97, appliedAgg = 1.18, appliedTf = 2.00, kvFloor = 0.46, paceGain = 1.00, clearance = 0.60, safety = 1.15 },
 
-  { from =  433, to =  452, name = "Breidscheid Bridge",            agg = 1.08, tf = 1.90, kv = 0.58, fric = 0.98, paceGain = 1.06 },
+  { from =  433, to =  452, name = "Breidscheid Bridge",            agg = 1.10, tf = 1.90, kv = 0.58, fric = 1.00, paceGain = 1.08 },
 
-  { from =  453, to =  472, name = "Ex-Muehle Uphill Climb",        agg = 1.16, tf = 1.95, kv = 0.58, fric = 1.03, appliedAgg = 1.44, appliedTf = 2.20, paceGain = 1.08 },
+  { from =  453, to =  472, name = "Ex-Muehle Uphill Climb",        agg = 1.12, tf = 1.95, kv = 0.58, fric = 1.00, appliedAgg = 1.32, appliedTf = 2.10, paceGain = 1.03 },
 
-  { from =  473, to =  497, name = "Lauda-Linksknick Full Throttle",agg = 1.20, tf = 2.00, kv = 0.62, fric = 1.04, paceGain = 1.08 },
+  { from =  473, to =  497, name = "Lauda-Linksknick Full Throttle",agg = 1.20, tf = 2.00, kv = 0.62, fric = 1.04, paceGain = 1.10 },
 
-  { from =  498, to =  522, name = "Bergwerk Blind Right",          agg = 1.10, tf = 1.95, kv = 0.56, fric = 1.00, paceGain = 1.08 },
+  { from =  498, to =  522, name = "Bergwerk Blind Right",          agg = 1.12, tf = 1.95, kv = 0.56, fric = 1.02, paceGain = 1.10 },
 
-  { from =  523, to =  585, name = "Kesselchen 3km Uphill Power",   agg = 1.20, tf = 1.95, kv = 0.64, fric = 1.05, appliedAgg = 1.60, appliedTf = 2.22, paceGain = 1.12 },
+  { from =  523, to =  585, name = "Kesselchen 3km Uphill Power",   agg = 1.20, tf = 1.95, kv = 0.64, fric = 1.05, appliedAgg = 1.65, appliedTf = 2.22, paceGain = 1.12 },
 
-  { from =  586, to =  602, name = "Kesselchen S-Curve Apex",       agg = 1.06, tf = 2.00, kv = 0.54, fric = 1.00, appliedAgg = 1.18, appliedTf = 2.05, kvFloor = 0.52, paceGain = 0.98, clearance = 0.55, safety = 1.20 },
+  { from =  586, to =  602, name = "Kesselchen S-Curve Apex",       agg = 1.06, tf = 1.96, kv = 0.54, fric = 0.98, appliedAgg = 1.22, appliedTf = 2.00, kvFloor = 0.52, paceGain = 1.00, clearance = 0.55, safety = 1.20 },
 
-  { from =  603, to =  630, name = "Mutkurve Fast Blind Sweep",     agg = 1.12, tf = 2.00, kv = 0.65, fric = 1.06, appliedAgg = 1.44, appliedTf = 2.22, kvFloor = 0.60, paceGain = 1.06 },
+  { from =  603, to =  630, name = "Mutkurve Fast Blind Sweep",     agg = 1.14, tf = 2.00, kv = 0.65, fric = 1.06, appliedAgg = 1.50, appliedTf = 2.22, kvFloor = 0.60, paceGain = 1.10 },
 
-  { from =  631, to =  655, name = "Klostertal S-Curves",           agg = 1.14, tf = 2.00, kv = 0.58, fric = 1.03, paceGain = 1.08 },
+  { from =  631, to =  655, name = "Klostertal S-Curves",           agg = 1.14, tf = 2.00, kv = 0.58, fric = 1.03, paceGain = 1.10 },
 
-  { from =  656, to =  677, name = "Steilstrecke Braking",          agg = 1.12, tf = 1.90, kv = 0.56, fric = 1.01, appliedAgg = 1.25, appliedTf = 2.15, kvFloor = 0.54, paceGain = 1.04, clearance = 0.50 },
+  { from =  656, to =  677, name = "Steilstrecke Braking",          agg = 1.06, tf = 1.90, kv = 0.56, fric = 0.98, appliedAgg = 1.22, appliedTf = 2.05, kvFloor = 0.54, paceGain = 1.00, clearance = 0.50 },
 
-  { from =  678, to =  702, name = "Caracciola-Karussell Banked",   agg = 1.06, tf = 1.85, kv = 0.55, fric = 1.00, paceGain = 1.00 },
+  { from =  678, to =  702, name = "Caracciola-Karussell Banked",   agg = 1.08, tf = 1.85, kv = 0.55, fric = 1.00, paceGain = 1.05 },
 
-  { from =  703, to =  725, name = "Hohe Acht Apex",                agg = 1.10, tf = 1.95, kv = 0.58, fric = 1.02, appliedAgg = 1.32, appliedTf = 2.12, kvFloor = 0.58, paceGain = 1.06, clearance = 0.50 },
+  { from =  703, to =  725, name = "Hohe Acht Apex",                agg = 1.06, tf = 1.94, kv = 0.58, fric = 0.98, appliedAgg = 1.24, appliedTf = 2.02, kvFloor = 0.56, paceGain = 1.00, clearance = 0.55 },
 
-  { from =  726, to =  740, name = "Hedwigshoehe Crest Flow",       agg = 1.12, tf = 1.95, kv = 0.60, fric = 1.00, appliedAgg = 1.32, appliedTf = 2.12, kvFloor = 0.56, paceGain = 1.04, clearance = 0.50 },
+  { from =  726, to =  740, name = "Hedwigshoehe Crest Flow",       agg = 1.12, tf = 1.95, kv = 0.60, fric = 1.02, appliedAgg = 1.40, appliedTf = 2.12, kvFloor = 0.56, paceGain = 1.08, clearance = 0.50 },
 
-  { from =  741, to =  767, name = "Wippermann Curb Chicane",       agg = 1.12, tf = 1.98, kv = 0.58, fric = 1.02, appliedAgg = 1.38, appliedTf = 2.05, kvFloor = 0.56, paceGain = 1.04, clearance = 0.60, safety = 1.05 },
+  { from =  741, to =  767, name = "Wippermann Curb Chicane",       agg = 1.08, tf = 1.96, kv = 0.58, fric = 0.99, appliedAgg = 1.30, appliedTf = 2.02, kvFloor = 0.56, paceGain = 1.02, clearance = 0.60, safety = 1.05 },
 
-  { from =  768, to =  787, name = "Eschbach Downhill",             agg = 1.12, tf = 2.00, kv = 0.58, fric = 1.02, appliedAgg = 1.28, appliedTf = 2.05, kvFloor = 0.56, paceGain = 1.00, clearance = 0.60, safety = 1.15 },
+  { from =  768, to =  787, name = "Eschbach Downhill",             agg = 1.08, tf = 1.96, kv = 0.58, fric = 0.99, appliedAgg = 1.30, appliedTf = 2.02, kvFloor = 0.56, paceGain = 1.02, clearance = 0.60, safety = 1.15 },
 
-  { from =  788, to =  817, name = "Bruennchen Double Rights",      agg = 1.10, tf = 1.95, kv = 0.58, fric = 1.02, appliedAgg = 1.25, appliedTf = 2.10, kvFloor = 0.56, paceGain = 1.05, clearance = 0.50 },
+  { from =  788, to =  817, name = "Bruennchen Double Rights",      agg = 1.12, tf = 1.95, kv = 0.58, fric = 1.02, appliedAgg = 1.38, appliedTf = 2.10, kvFloor = 0.56, paceGain = 1.08, clearance = 0.50 },
 
-  { from =  818, to =  840, name = "Eiskurve Off-Camber",           agg = 1.06, tf = 1.92, kv = 0.62, fric = 0.98, appliedAgg = 1.24, appliedTf = 1.95, kvFloor = 0.58, paceGain = 1.04 },
+  { from =  818, to =  840, name = "Eiskurve Off-Camber",           agg = 1.08, tf = 1.92, kv = 0.62, fric = 1.00, appliedAgg = 1.32, appliedTf = 1.95, kvFloor = 0.58, paceGain = 1.06 },
 
-  { from =  841, to =  857, name = "Pflanzgarten 1 Fast",          agg = 1.16, tf = 2.02, kv = 0.60, fric = 1.04, appliedAgg = 1.28, appliedTf = 2.05, kvFloor = 0.58, paceGain = 1.04, clearance = 0.50, safety = 1.10 },
+  { from =  841, to =  857, name = "Pflanzgarten 1 Fast",          agg = 1.16, tf = 2.02, kv = 0.60, fric = 1.04, appliedAgg = 1.40, appliedTf = 2.05, kvFloor = 0.58, paceGain = 1.08, clearance = 0.50, safety = 1.10 },
 
-  { from =  858, to =  877, name = "Sprunghuegel Airborne Jump",    agg = 1.08, tf = 1.95, kv = 0.58, fric = 1.00, appliedAgg = 1.15, appliedTf = 2.05, kvFloor = 0.54, paceGain = 0.98, clearance = 0.55, safety = 1.15 },
+  { from =  858, to =  877, name = "Sprunghuegel Airborne Jump",    agg = 1.10, tf = 1.95, kv = 0.58, fric = 1.00, appliedAgg = 1.24, appliedTf = 2.05, kvFloor = 0.54, paceGain = 1.02, clearance = 0.55, safety = 1.15 },
 
-  { from =  878, to =  902, name = "Pflanzgarten 2 Technical",      agg = 1.12, tf = 2.05, kv = 0.64, fric = 1.04, appliedAgg = 1.44, appliedTf = 2.18, kvFloor = 0.60, paceGain = 1.08 },
+  { from =  878, to =  902, name = "Pflanzgarten 2 Technical",      agg = 1.14, tf = 2.05, kv = 0.64, fric = 1.04, appliedAgg = 1.50, appliedTf = 2.18, kvFloor = 0.60, paceGain = 1.10 },
 
-  { from =  903, to =  927, name = "Schwalbenschwanz Uphill",       agg = 1.14, tf = 2.00, kv = 0.60, fric = 1.03, appliedAgg = 1.48, paceGain = 1.08 },
+  { from =  903, to =  927, name = "Schwalbenschwanz Uphill",       agg = 1.14, tf = 2.00, kv = 0.60, fric = 1.03, appliedAgg = 1.52, paceGain = 1.10 },
 
-  { from =  928, to =  947, name = "Kleines Karussell Banked",      agg = 1.03, tf = 1.85, kv = 0.55, fric = 0.96, appliedAgg = 1.15, appliedTf = 2.05, paceGain = 1.00 },
+  { from =  928, to =  947, name = "Kleines Karussell Banked",      agg = 1.06, tf = 1.85, kv = 0.55, fric = 0.98, appliedAgg = 1.25, appliedTf = 2.05, paceGain = 1.05 },
 
-  { from =  948, to =  972, name = "Galgenkopf Launch Sweeper",     agg = 1.16, tf = 2.05, kv = 0.60, fric = 1.03, appliedAgg = 1.65, appliedTf = 2.25, paceGain = 1.08 },
+  { from =  948, to =  972, name = "Galgenkopf Launch Sweeper",     agg = 1.16, tf = 2.05, kv = 0.60, fric = 1.03, appliedAgg = 1.68, appliedTf = 2.25, paceGain = 1.10 },
 
-  { from =  973, to = 1007, name = "Doettinger Hoehe Straight",     agg = 1.20, tf = 1.95, kv = 0.66, fric = 1.02, appliedAgg = 1.65, appliedTf = 2.25, paceGain = 1.08 },
+  { from =  973, to = 1007, name = "Doettinger Hoehe Straight",     agg = 1.20, tf = 1.95, kv = 0.66, fric = 1.02, appliedAgg = 1.70, appliedTf = 2.25, paceGain = 1.10 },
 
-  { from = 1008, to = 1018, name = "Antoniusbuche",                 agg = 1.16, tf = 1.95, kv = 0.62, fric = 1.03, appliedAgg = 1.48, paceGain = 1.08 },
+  { from = 1008, to = 1018, name = "Antoniusbuche",                 agg = 1.16, tf = 1.95, kv = 0.62, fric = 1.03, appliedAgg = 1.55, paceGain = 1.10 },
 
-  { from = 1019, to = 1032, name = "Tiergarten 290km/h Braking",    agg = 1.06, tf = 1.95, kv = 0.58, fric = 0.98, appliedAgg = 1.10, appliedTf = 2.05, kvFloor = 0.52, paceGain = 1.00, clearance = 0.45, safety = 1.15 },
+  { from = 1019, to = 1032, name = "Tiergarten 290km/h Braking",    agg = 1.10, tf = 1.95, kv = 0.58, fric = 1.00, appliedAgg = 1.25, appliedTf = 2.05, kvFloor = 0.52, paceGain = 1.04, clearance = 0.45, safety = 1.15 },
 
-  { from = 1033, to = 1038, name = "Hohenrain Final Chicane",       agg = 1.04, tf = 1.98, kv = 0.52, fric = 0.98, appliedAgg = 1.12, appliedTf = 2.05, kvFloor = 0.52, clearance = 0.60, safety = 1.30 }
+  { from = 1033, to = 1038, name = "Hohenrain Final Chicane",       agg = 1.05, tf = 1.95, kv = 0.52, fric = 0.98, appliedAgg = 1.18, appliedTf = 2.00, kvFloor = 0.52, paceGain = 1.00, clearance = 0.60, safety = 1.30 }
 
 }
 
@@ -242,7 +352,16 @@ local PERE_KV_STEP_UP     = 0.035   -- horizon re-grows smoothly on exit
 
 
 
-local function getSectorTuning(nodeIdx)
+-- Interior windows of repeated full-throttle telemetry, with room to
+-- restore the sector tune before braking or tighter bends.
+local FLAT_OUT_TRIAL_WINDOWS = {
+  {155, 168}, -- Kottenborn
+  {483, 490}, -- Lauda-Linksknick
+  {515, 532}, -- Bergwerk exit into Kesselchen
+  {974, 995}, -- Doettinger Hoehe
+}
+
+local function getSectorTuning(nodeIdx, flatOutTrial)
 
   local source
 
@@ -258,6 +377,15 @@ local function getSectorTuning(nodeIdx)
 
   local flatOut = (nodeIdx >= 93 and nodeIdx <= 117) or (nodeIdx >= 274 and nodeIdx <= 298) or (nodeIdx >= 523 and nodeIdx <= 590) or (nodeIdx >= 948 and nodeIdx <= 1007)
 
+  local aggression = source.appliedAgg or (flatOut and 1.75 or math.min(1.65, source.agg + (elevated and 0.12 or 0.35)))
+  if flatOutTrial then
+    for _, window in ipairs(FLAT_OUT_TRIAL_WINDOWS) do
+      if nodeIdx >= window[1] and nodeIdx <= window[2] then
+        aggression = 2.0
+        break
+      end
+    end
+  end
   local curbZone = source.name:find('Chicane') or source.name:find('S%-Curves')
 
     or source.name:find('Karussell') or source.name:find('Wippermann')
@@ -270,7 +398,7 @@ local function getSectorTuning(nodeIdx)
 
     paceGain = source.paceGain or 1,
 
-    agg = source.appliedAgg or (flatOut and 1.65 or math.min(1.50, source.agg + (elevated and 0.04 or 0.28))),
+    agg = aggression,
 
     tf = source.appliedTf or (source.tf + (elevated and 0 or 0.25)),
 
@@ -280,7 +408,7 @@ local function getSectorTuning(nodeIdx)
 
     -- Native AI still measures surface/tire grip; avoid the old 1.85-2x overrides.
 
-    fric = elevated and source.fric or math.min(1.08, source.fric + 0.06),
+    fric = elevated and source.fric or math.min(1.12, source.fric + 0.08),
 
     -- Peregrinus reduces road-edge clearance at its default 0.5 setting.
 
@@ -318,7 +446,7 @@ local NATIVE_BOOTSTRAP = [[
 
   -- Flugplatz a third time.
 
-  if ai.gt3NativeRaceVersion ~= 650042 then
+  if ai.gt3NativeRaceVersion ~= 650101 then
 
     if ai.endGt3TireSession then ai.endGt3TireSession() end
 
@@ -332,7 +460,7 @@ local NATIVE_BOOTSTRAP = [[
 
     local ok, native = pcall(require, 'gt3/nativeAi')
 
-    if not ok or type(native) ~= 'table' or native.gt3NativeRaceVersion ~= 650042 then
+    if not ok or type(native) ~= 'table' or native.gt3NativeRaceVersion ~= 650101 then
 
       controller.setFreeze(1)
 
@@ -360,15 +488,18 @@ local NATIVE_BOOTSTRAP = [[
 
 -- Keep stock AI compatible when the optional enhancement is absent.
 
-local function clearanceCommand(tuning, sessionAgg, sessionTf)
+local function clearanceCommand(tuning, sessionAgg, sessionTf, rosterEntry)
+
+  local style=driverStyle(rosterEntry)
 
   return string.format([[
 
     if ai then
 
-      ai.setParameters({gt3SessionAggression=%.4f,gt3SessionTurnForce=%.4f})
+      ai.setParameters({gt3SessionAggression=%.4f,gt3SessionTurnForce=%.4f,
+          gt3DriverCornerReserve=%.4f,gt3RacecraftAttackPace=%.3f})
 
-      ai.setParameters({gt3RaceEnabled = true, gt3RoadEdgeClearance = %.2f, gt3ExitPace = %s, gt3CornerPaceGain = %.3f, gt3SurfaceGripReserve = 1.00, gt3ExitLatVelMult = 0.09, gt3ExitLatGGate = 1.4, gt3StabilitySlipDeg = 6.0, gt3StabilitySeverityRad = 8.0, gt3CrestLoadReserve = 0.5, gt3OpeningLineRepairEnabled = true, gt3LineTrackingEnabled = true, gt3SurfaceCornerBudgetEnabled = true, gt3FrontVelocityConnectionEnabled = true, gt3TirePeakBudgetEnabled = true, gt3NativePowerPaceEnabled = true, gt3ClearAirPaceEnabled = true, gt3BrakeSlewEnabled = false, gt3BrakeTorqueScalingEnabled = false, gt3BrakeTrailFadeEnabled = false, understeerThrottleControl = 'off', oversteerThrottleControl = 'on', underSteerBrakeControl = 'off'})
+      ai.setParameters({gt3RaceEnabled = true, gt3RoadEdgeClearance = %.2f, gt3ExitPace = %s, gt3CornerPaceGain = %.3f, gt3SurfaceGripReserve = 1.00, gt3ExitLatVelMult = 0.16, gt3ExitLatGGate = 2.2, gt3StabilitySlipDeg = 6.2, gt3StabilitySeverityRad = 8.0, gt3CrestLoadReserve = 0.70, gt3OpeningLineRepairEnabled = true, gt3LineTrackingEnabled = true, gt3SurfaceCornerBudgetEnabled = true, gt3FrontVelocityConnectionEnabled = true, gt3TirePeakBudgetEnabled = true, gt3NativePowerPaceEnabled = true, gt3ClearAirPaceEnabled = true, gt3BrakeSlewEnabled = true, gt3BrakeTorqueScalingEnabled = true, gt3BrakeTrailFadeEnabled = true, gt3BrakeTorquePaceEnabled = true, gt3PhysicalApproachPaceEnabled = true, understeerThrottleControl = 'off', oversteerThrottleControl = 'on', underSteerBrakeControl = 'off'})
 
       if not ai.gt3NativeRaceVersion then
 
@@ -384,7 +515,7 @@ local function clearanceCommand(tuning, sessionAgg, sessionTf)
 
     if ai and ai.setLateralOffsetScale then ai.setLateralOffsetScale(0.10) end
 
-  ]], sessionAgg or tuning.agg, sessionTf or tuning.tf, tuning.clearance, tostring(tuning.exitPace == true), tuning.paceGain or 1, tuning.safety)
+  ]], sessionAgg or tuning.agg, sessionTf or tuning.tf, style.cornerReserve, style.attackPace, tuning.clearance, tostring(tuning.exitPace == true), tuning.paceGain or 1, tuning.safety)
 
 end
 
@@ -429,6 +560,8 @@ end
 
 
 function C:resetState()
+
+  self.gt3FlatOutAggressionTrial = false
 
   self.raceActive = false
 
@@ -481,6 +614,8 @@ function C:resetState()
   self.vehicleRosterMap = {}
 
   self.racecraftState = {}
+
+  self.racecraftAttackHold = {}
 
   -- Per-car lap / sector timing for the broadcast HUD. Filled by recordTiming()
 
@@ -602,7 +737,7 @@ function C:startFullTelemetry()
 
       local config={runId=self.fullTelemetryRunId,mission=manifest.mission,level=manifest.level,sampleHz=sampleHz,outputRoot=FS:getUserPath(),
 
-        role=(id==self.playerVehicleId and not ALL_AI_MODE) and 'player' or 'ai',nodes=nodes,sectors=SECTOR_TUNINGS,
+        role=(id==self.playerVehicleId and not self:isAllAi()) and 'player' or 'ai',nodes=nodes,sectors=SECTOR_TUNINGS,
 
         vehicleConfig=veh.getField and veh:getField('partConfig',''),vehicleModel=veh.getJBeamFilename and veh:getJBeamFilename()}
 
@@ -658,13 +793,13 @@ function C:updateFullTelemetry(dtSim)
 
     if veh then
 
-      local n=self.lastNode[id] or 0; local tuning=getSectorTuning(n)
+      local n=self.lastNode[id] or 0; local tuning=getSectorTuning(n, self.gt3FlatOutAggressionTrial)
 
       local k=self.nodeCurvFwd and self.nodeCurvFwd[n+1]
 
       local context={missionSimTime=self.fullTelemetryClock,govAgg=self.activeAggression[id],govTf=self.activeTurnForce[id],govKv=self.activeKv[id],
 
-        govFric=self.activeFrictionMult[id],govSafety=self.activeSafety[id],govClearance=(ALL_AI_MODE or id~=self.playerVehicleId) and tuning.clearance or nil,
+        govFric=self.activeFrictionMult[id],govSafety=self.activeSafety[id],govClearance=(self:isAllAi() or id~=self.playerVehicleId) and tuning.clearance or nil,
 
         kappaAhead=k,curvApplied=self.activeKv[id] and self.activeKv[id]<tuning.kv or false}
 
@@ -746,7 +881,7 @@ function C:updateVehicleIds(transData)
 
   -- flowgraph's transitionStack table).
 
-  if ALL_AI_MODE and self.playerVehicleId then
+  if self:isAllAi() and self.playerVehicleId then
 
     local roster=self.aiVehIds or {}
 
@@ -1016,7 +1151,7 @@ function C:stageGrid(transData)
 
   for _, id in ipairs(self.aiVehIds) do
 
-    if ALL_AI_MODE or id ~= self.playerVehicleId then
+    if self:isAllAi() or id ~= self.playerVehicleId then
 
       local veh = be:getObjectByID(id)
 
@@ -1070,7 +1205,7 @@ end
 
 
 
-function C:launchRaceChecked(transData)
+function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
   self:updateVehicleIds(transData)
 
@@ -1094,7 +1229,7 @@ function C:launchRaceChecked(transData)
 
   -- through the nearby barrier as if the grid had completed setup.
 
-  for _,id in ipairs(self.aiVehIds) do
+  for _,id in ipairs(sessionMode == 'formation' and {} or self.aiVehIds) do
 
     local veh=assert(be:getObjectByID(id),'Grid participant missing: '..tostring(id))
 
@@ -1110,23 +1245,15 @@ function C:launchRaceChecked(transData)
 
   end
 
-  self.raceActive = true
-
-  self.raceStartTime = os.clock()
-
-  self.raceClock = 0
-
-  self.fullTelemetrySuppressed=false
-
-  self.fullTelemetryClock=0; self.fullTelemetryContextAt=nil
-
-
-
-  log('I', 'GT3-Governor', string.format('=== GREEN FLAG! Unleashing %d GT3 AI Opponents ===', #self.aiVehIds))
-
-  ui_message('GREEN FLAG! GT3 Racers Unleashed', 5, 'gt3')
-
-
+  if not sessionMode then
+    self.raceActive = true
+    self.raceStartTime = os.clock()
+    self.raceClock = 0
+    self.fullTelemetrySuppressed = false
+    self.fullTelemetryClock, self.fullTelemetryContextAt = 0, nil
+    log('I', 'GT3-Governor', string.format('=== GREEN FLAG! Unleashing %d GT3 AI Opponents ===', #self.aiVehIds))
+    ui_message('GREEN FLAG! GT3 Racers Unleashed', 5, 'gt3')
+  end
 
   local aiPath = self:getRaceAiPath()
 
@@ -1136,7 +1263,12 @@ function C:launchRaceChecked(transData)
 
 
 
-  for _, id in ipairs(self.aiVehIds) do
+  local ids = self.aiVehIds
+  if formationSlots then
+    ids = {}
+    for _, slot in ipairs(formationSlots) do ids[#ids+1] = slot.id end
+  end
+  for _, id in ipairs(ids) do
 
     local veh = be:getObjectByID(id)
 
@@ -1146,7 +1278,7 @@ function C:launchRaceChecked(transData)
 
       self.stuckState[id] = nil
 
-      local initTuning = getSectorTuning(0)
+      local initTuning = getSectorTuning(0, self.gt3FlatOutAggressionTrial)
 
       self.activeSafety[id] = initTuning.safety
 
@@ -1200,11 +1332,7 @@ function C:launchRaceChecked(transData)
 
         end
 
-        if controller and controller.getControllerSafe('gt3TractionControl') then
 
-          controller.getControllerSafe('gt3TractionControl').setLevel(1)
-
-        end
 
         if controller and controller.getControllerSafe('gt3PitLimiter') then
 
@@ -1217,6 +1345,10 @@ function C:launchRaceChecked(transData)
 
 
       -- 2. Unleash Peregrinus-enhanced racing AI engine
+
+      if id ~= self.playerVehicleId or not sessionMode then
+        veh:queueLuaCommand([[local tc=controller.getController('gt3TractionControl'); if tc then tc.setLevel(1) end]])
+      end
 
       local launchCmd
 
@@ -1266,9 +1398,9 @@ function C:launchRaceChecked(transData)
 
               staticFrictionCoefMult = %.2f,
 
-              throttleSkill = 0.98,
+              throttleSkill = 1.0,
 
-              brakeSkill = 0.98,
+              brakeSkill = 1.0,
 
               safetyDistance = 0.5,
 
@@ -1312,9 +1444,9 @@ function C:launchRaceChecked(transData)
 
               staticFrictionCoefMult = %.2f,
 
-              throttleSkill = 0.98,
+              throttleSkill = 1.0,
 
-              brakeSkill = 0.98,
+              brakeSkill = 1.0,
 
               safetyDistance = 0.5,
 
@@ -1334,7 +1466,7 @@ function C:launchRaceChecked(transData)
 
       end
 
-      veh:queueLuaCommand(NATIVE_BOOTSTRAP .. launchCmd .. clearanceCommand(initTuning))
+      veh:queueLuaCommand(NATIVE_BOOTSTRAP .. launchCmd .. clearanceCommand(initTuning,nil,nil,self.vehicleRosterMap[id]))
 
       local coastModel=veh.getJBeamFilename and veh:getJBeamFilename() or ''
 
@@ -1342,11 +1474,37 @@ function C:launchRaceChecked(transData)
 
       veh:queueLuaCommand('if ai.setGt3CoastCalibration then ai.setGt3CoastCalibration('..serialize(COAST_CALIBRATION)..','..serialize(coastModel)..','..serialize(coastConfig)..') end')
 
+      local surfaceConfig=coastConfig
+      if sessionMode and coastModel == 'scintilla' then
+        -- The six bundled liveries differ from the calibrated car only in paint.
+        -- A garage reload can also clear partConfig on the enrolled player.
+        local configName=coastConfig:match('([^/]+)%.pc$') or coastConfig
+        local livery
+        for _, entry in ipairs(self.roster) do
+          if entry.config == configName then livery=entry.config; break end
+        end
+        if id == self.playerVehicleId or (livery and livery == configName) then
+          surfaceConfig='sro_gt3_sequential'
+        end
+      end
       local surfaceContext=deepcopy(self:loadSurfaceModelContext())
 
       surfaceContext.widthM=veh.getInitialWidth and veh:getInitialWidth();surfaceContext.lengthM=veh.getInitialLength and veh:getInitialLength()
 
-      veh:queueLuaCommand('if ai.loadGt3SurfaceModel then local ok=ai.loadGt3SurfaceModel('..serialize(SURFACE_MODEL_PATH)..','..serialize(coastModel)..','..serialize(coastConfig)..','..serialize(surfaceContext)..'); ai.setParameters({gt3SurfaceLineEnabled=ok and '..tostring(SURFACE_LINE_ENABLED)..',gt3SurfaceForceEnabled=ok and '..tostring(SURFACE_FORCE_ENABLED)..',gt3OpeningLineRepairEnabled=ok and '..tostring(OPENING_LINE_REPAIR_ENABLED)..',gt3LineTrackingEnabled='..tostring(LINE_TRACKING_ENABLED)..',gt3SurfaceCornerBudgetEnabled='..tostring(SURFACE_CORNER_BUDGET_ENABLED)..',gt3FrontVelocityConnectionEnabled='..tostring(FRONT_VELOCITY_CONNECTION_ENABLED)..',gt3TirePeakBudgetEnabled='..tostring(TIRE_PEAK_BUDGET_ENABLED)..',gt3NativePowerPaceEnabled='..tostring(NATIVE_POWER_PACE_ENABLED)..',gt3ClearAirPaceEnabled='..tostring(CLEAR_AIR_PACE_ENABLED)..',gt3BrakeSlewEnabled='..tostring(BRAKE_SLEW_ENABLED)..',gt3BrakeTorqueScalingEnabled='..tostring(BRAKE_TORQUE_SCALING_ENABLED)..',gt3BrakeTrailFadeEnabled='..tostring(BRAKE_TRAIL_FADE_ENABLED)..',gt3StabilitySlipDeg=6.0,gt3StabilitySeverityRad=8.0,gt3SurfaceGripReserve=1.00}) end')
+      veh:queueLuaCommand('if ai.loadGt3SurfaceModel then local ok=ai.loadGt3SurfaceModel('..serialize(SURFACE_MODEL_PATH)..','..serialize(coastModel)..','..serialize(surfaceConfig)..','..serialize(surfaceContext)..'); ai.setParameters({gt3SurfaceLineEnabled=ok and '..tostring(SURFACE_LINE_ENABLED)..',gt3SurfaceForceEnabled=ok and '..tostring(SURFACE_FORCE_ENABLED)..',gt3OpeningLineRepairEnabled=ok and '..tostring(OPENING_LINE_REPAIR_ENABLED)..',gt3LineTrackingEnabled='..tostring(LINE_TRACKING_ENABLED)..',gt3SurfaceCornerBudgetEnabled='..tostring(SURFACE_CORNER_BUDGET_ENABLED)..',gt3FrontVelocityConnectionEnabled='..tostring(FRONT_VELOCITY_CONNECTION_ENABLED)..',gt3TirePeakBudgetEnabled='..tostring(TIRE_PEAK_BUDGET_ENABLED)..',gt3NativePowerPaceEnabled='..tostring(NATIVE_POWER_PACE_ENABLED)..',gt3ClearAirPaceEnabled='..tostring(CLEAR_AIR_PACE_ENABLED)..',gt3BrakeSlewEnabled='..tostring(BRAKE_SLEW_ENABLED)..',gt3BrakeTorqueScalingEnabled='..tostring(BRAKE_TORQUE_SCALING_ENABLED)..',gt3BrakeTrailFadeEnabled='..tostring(BRAKE_TRAIL_FADE_ENABLED)..',gt3BrakeTorquePaceEnabled='..tostring(BRAKE_TORQUE_PACE_ENABLED)..',gt3PhysicalApproachPaceEnabled='..tostring(PHYSICAL_APPROACH_PACE_ENABLED)..',gt3StabilitySlipDeg=6.2,gt3StabilitySeverityRad=8.0,gt3SurfaceGripReserve=1.00}) end')
+
+      local standaloneSettings=getStandaloneSettings(self,surfaceContext,self.vehicleRosterMap[id])
+
+      if standaloneSettings~='' then
+
+        veh:queueLuaCommand('if ai and ai.setParameters then ai.setParameters({'..standaloneSettings..'}) end')
+
+      end
+
+      -- Solo telemetry validated this heading correction through Kesselchen.
+      -- A multi-car grid has its own lane transitions and uses the prior join.
+      local headingZone=#self.aiVehIds==1 and '{9300,11300}' or 'false'
+      veh:queueLuaCommand('if ai and ai.setParameters then ai.setParameters({gt3HeadingTransportZone='..headingZone..'}) end')
 
       local previewNodes={}
 
@@ -1412,7 +1570,7 @@ function C:launchRaceChecked(transData)
 
       self:loadNodes()
 
-      local zoneSpecs={{id=119,r=280,pace=1.42},{id=552,r=180,pace=1.38},{id=315,r=160,pace=1.0},{id=366,r=85,pace=1.0},{id=266,r=155,pace=1.22}}
+      local zoneSpecs={{id=119,r=280,pace=1.48},{id=552,r=180,pace=1.45},{id=315,r=160,pace=1.18},{id=366,r=85,pace=1.18},{id=266,r=155,pace=1.32}}
 
       local zones={}
 
@@ -1426,6 +1584,9 @@ function C:launchRaceChecked(transData)
 
       veh:queueLuaCommand('if ai and ai.setParameters then ai.setParameters({gt3KinkZones='..serialize(zones)..'}) end')
 
+      if sessionMode == 'warmup' then
+        veh:queueLuaCommand('if ai.setGt3SessionPace then ai.setParameters({gt3SoloBattleFollowOnly=true}); ai.setGt3SessionPace("warmup", 120/3.6) end')
+      end
     end
 
   end
@@ -1436,49 +1597,120 @@ end
 
 -- Flowgraph State Lifecycle Hooks
 
-function C:onFlowgraphStateStarted(stateName, state, transData)
+-- Pre-race flowgraph states. A scenario restart re-enters one of these while
+-- the previous attempt is still on its finish screen (or on track), so they
+-- are where the driver is handed back to the GT3 Garage.
+local garageStates = {
+  ['Start Screen']=true, Setup=true, Countdown=true,
+  ['Spawn Vehicles']=true, ['Fade Transition']=true
+}
 
-  log('I', 'GT3-Governor', 'Flowgraph state started: ' .. tostring(stateName))
-
-  transData=transData or (state and state.transitionStack)
-
-  self:updateVehicleIds(transData)
-
-
-
-  if stateName == 'Race' then
-
-    self:startRaceLaunch(transData)
-
-  elseif stateName == 'Countdown' or stateName == 'Start Screen' or stateName == 'Setup' or stateName == 'Spawn Vehicles' or stateName == 'Fade Transition' then
-
-    self.launchError = nil
-
-    self:stageGrid(transData)
-
-  elseif stateName == 'Finish Screen' or stateName == 'Fail Screen' then
-
-    self:stageGrid(transData)
-
+-- Drops the previous attempt's session (parked AI, timers, flowgraph wrappers)
+-- and opens a fresh garage warm-up for the restart. A garage that is already
+-- open is left alone; the Race state opens the warm-up, as on first load.
+function C:openGarage()
+  local session = self.sessionFlow
+  if session then
+    if session.phase == 'GARAGE_WARMUP' then return end
+    session:stop()
+    self.sessionFlow = nil
   end
-
+  if self.mission and self.mission.gt3ValidationGridSize then return end
+  if not (self.mission and self.mission.mgr) then return end
+  extensions.load('gt3SessionFlow')
+  self.sessionFlow = extensions.gt3SessionFlow.new(self)
+  self.sessionFlow:patchGraph()
 end
 
+function C:onFlowgraphStateStarted(stateName, state, transData)
+  log('I', 'GT3-Governor', 'Flowgraph state started: ' .. tostring(stateName))
+  transData = transData or (state and state.transitionStack)
+  self:updateVehicleIds(transData)
 
+  -- Only a session that already ran can be a restart. A countdown that belongs
+  -- to the running launch is not one either.
+  local session = self.sessionFlow
+  local previous = session and (session.phase == 'FINISHED' or session.phase == 'RACING')
+
+  if session then
+    if stateName == 'Race' then
+      if previous then self:openGarage() end
+      -- The garage session reads the cached route, which a restart cleared.
+      self:loadNodes()
+      if self.sessionFlow then
+        local ok, err = pcall(self.sessionFlow.enter, self.sessionFlow, transData)
+        if not ok then log('E', 'GT3-Governor', 'Garage warm-up failed: ' .. tostring(err)) end
+      end
+    elseif stateName == 'Finish Screen' or stateName == 'Fail Screen' then
+      session:finish()
+      self:stageGrid(transData)
+    elseif previous and garageStates[stateName] then
+      self.launchError = nil
+      self:openGarage()
+      self:loadNodes()
+      self:stageGrid(transData)
+    elseif stateName == 'Setup' and session.ids then
+      self:openGarage()
+      self:loadNodes()
+    end
+    return
+  end
+
+  if stateName == 'Race' then
+    self:startRaceLaunch(transData)
+  elseif garageStates[stateName] then
+    self.launchError = nil
+    self:openGarage()
+    self:stageGrid(transData)
+  elseif stateName == 'Finish Screen' or stateName == 'Fail Screen' then
+    self:stageGrid(transData)
+  end
+end
+
+function C:restoreValidationSpawnGroup()
+  local saved=self.gt3ValidationSpawnGroup
+  if saved and core_multiSpawn and core_multiSpawn.spawnGroup==saved.wrapper then
+    core_multiSpawn.spawnGroup=saved.original
+  end
+  self.gt3ValidationSpawnGroup=nil
+end
+
+function C:useMatchedValidationGrid()
+  self:restoreValidationSpawnGroup()
+  if not core_multiSpawn or type(core_multiSpawn.spawnGroup)~='function' then return end
+  local original=core_multiSpawn.spawnGroup
+  local function wrapper(group,amount,options)
+    if options and options.name=='gt3-racers' then
+      self:restoreValidationSpawnGroup()
+      group=deepcopy(group)
+      for _,entry in ipairs(group) do
+        if entry.model=='scintilla' then entry.config='sro_gt3_sequential' end
+      end
+    end
+    return original(group,amount,options)
+  end
+  self.gt3ValidationSpawnGroup={wrapper=wrapper,original=original}
+  core_multiSpawn.spawnGroup=wrapper
+end
 
 function C:onStart()
+  local gridSize = self.mission and self.mission.gt3ValidationGridSize
+  local variables = gridSize and self.mission.mgr and self.mission.mgr.variables
+  if variables then
+    variables:changeInstant('racerCount',gridSize-1)
+    variables:changeInstant('playerStartIndex',gridSize)
+    self:useMatchedValidationGrid()
+  end
 
   self:stopFullTelemetry('mission_start_reset')
-
   self:resetState()
-
+  -- A restart must drop the previous attempt's session before the new one
+  -- opens, otherwise its graph wrappers and parked grid leak into the run.
+  self:openGarage()
   self:updateVehicleIds()
-
   self:loadNodes()
-
   self:getRaceAiPath()
-
-  self:stageGrid()
+  if not self.sessionFlow then self:stageGrid() end
 
   if extensions.gt3CrewChief then
     extensions.reload('gt3CrewChief')
@@ -1490,20 +1722,16 @@ function C:onStart()
   end
 
   log('I', 'GT3-Governor', '=== GT3 Mission Started - Opponents Staged ===')
-
 end
-
-
-
--- Handles vehicle reset/recovery during race
 
 function C:onVehicleReset(id)
 
+  if self.sessionFlow and self.sessionFlow.phase ~= 'RACING' then return end
   self:updateVehicleIds()
 
-  if self.playerVehicleId and id == self.playerVehicleId and not ALL_AI_MODE then
+  if self.playerVehicleId and id == self.playerVehicleId and not self:isAllAi() then
 
-    -- Player vehicle: never touch controls (except in ALL_AI_MODE, where the
+    -- Player vehicle: never touch controls (except in self:isAllAi(), where the
 
     -- governor drives it like any other racer)
 
@@ -1525,7 +1753,7 @@ function C:onVehicleReset(id)
 
           local curN = self.lastNode[id] or 0
 
-          local tuning = getSectorTuning(curN)
+          local tuning = getSectorTuning(curN, self.gt3FlatOutAggressionTrial)
 
           veh:queueLuaCommand(NATIVE_BOOTSTRAP .. string.format([[
 
@@ -1559,9 +1787,9 @@ function C:onVehicleReset(id)
 
                 staticFrictionCoefMult = %.2f,
 
-                throttleSkill = 0.98,
+                throttleSkill = 1.0,
 
-                brakeSkill = 0.98,
+                brakeSkill = 1.0,
 
                 safetyDistance = 0.5,
 
@@ -1577,7 +1805,7 @@ function C:onVehicleReset(id)
 
             end
 
-          ]], tuning.agg, tuning.tf, tuning.kv, tuning.fric) .. clearanceCommand(tuning))
+          ]], tuning.agg, tuning.tf, tuning.kv, tuning.fric) .. clearanceCommand(tuning,nil,nil,self.vehicleRosterMap[id]))
 
         end
 
@@ -1593,7 +1821,23 @@ end
 
 
 
+function C:startRollingTiming()
+  self.progressTracker = raceProgress.new(self.cachedNodes)
+  self.timing = {}
+  self.raceClock = 0
+  self.raceStartTime = os.clock()
+  self.raceActive = true
+  self.fullTelemetrySuppressed = false
+  self.fullTelemetryClock = 0
+  self.fullTelemetryContextAt = nil
+end
+
 function C:onUpdate(dtReal, dtSim, dtRaw)
+
+  if self.sessionFlow then
+    self.sessionFlow:update(dtSim or 0)
+    if self.sessionFlow.phase ~= 'RACING' then return end
+  end
 
   if self.raceActive then self.raceClock=(self.raceClock or 0)+(dtSim or 0) end
 
@@ -1683,7 +1927,7 @@ function C:onUpdate(dtReal, dtSim, dtRaw)
 
       for _, id in ipairs(self.aiVehIds) do
 
-        if ALL_AI_MODE or id ~= self.playerVehicleId then
+        if self:isAllAi() or id ~= self.playerVehicleId then
 
           local veh = be:getObjectByID(id)
 
@@ -1713,8 +1957,6 @@ function C:onUpdate(dtReal, dtSim, dtRaw)
 
   end
 
-
-
   self.traceTimer = self.traceTimer + (dtSim or 0.02)
 
   if self.traceTimer >= 2 then
@@ -1737,7 +1979,7 @@ function C:onUpdate(dtReal, dtSim, dtRaw)
 
         -- and re-issue the mission values when they drift.
 
-        local guardTuning = getSectorTuning(self.lastNode[id] or 0)
+        local guardTuning = getSectorTuning(self.lastNode[id] or 0, self.gt3FlatOutAggressionTrial)
 
         veh:queueLuaCommand(string.format([[
 
@@ -1875,7 +2117,7 @@ function C:onUpdate(dtReal, dtSim, dtRaw)
 
             if relaunch then
 
-              local tuning = getSectorTuning(self.lastNode[id] or 0)
+              local tuning = getSectorTuning(self.lastNode[id] or 0, self.gt3FlatOutAggressionTrial)
 
               if relaunch == 1 then
 
@@ -1913,7 +2155,7 @@ function C:onUpdate(dtReal, dtSim, dtRaw)
 
                       ai.setParameters({ turnForceCoef = %.2f, lookAheadKv = %.2f,
 
-                        staticFrictionCoefMult = %.2f, throttleSkill = 0.98, brakeSkill = 0.98,
+                        staticFrictionCoefMult = %.2f, throttleSkill = 1.0, brakeSkill = 1.0,
 
                         safetyDistance = 0.5, shortestPathBias = 0.7, understeerThrottleControl = 'off',
 
@@ -1971,7 +2213,7 @@ function C:onUpdate(dtReal, dtSim, dtRaw)
 
                     ai.setParameters({ turnForceCoef = %.2f, lookAheadKv = %.2f,
 
-                      staticFrictionCoefMult = %.2f, throttleSkill = 0.98, brakeSkill = 0.98,
+                      staticFrictionCoefMult = %.2f, throttleSkill = 1.0, brakeSkill = 1.0,
 
                       safetyDistance = 0.5, shortestPathBias = 0.7, understeerThrottleControl = 'off',
 
@@ -2097,7 +2339,7 @@ function C:onUpdate(dtReal, dtSim, dtRaw)
 
         self.lastNode[id] = bestNode.id
 
-        local tuning = getSectorTuning(bestNode.id)
+        local tuning = getSectorTuning(bestNode.id, self.gt3FlatOutAggressionTrial)
 
         local agg = tuning.agg
 
@@ -2223,9 +2465,9 @@ function C:onUpdate(dtReal, dtSim, dtRaw)
 
                   staticFrictionCoefMult = %.2f,
 
-                  throttleSkill = 0.98,
+                  throttleSkill = 1.0,
 
-                  brakeSkill = 0.98,
+                  brakeSkill = 1.0,
 
                   safetyDistance = %.2f,
 
@@ -2243,7 +2485,7 @@ function C:onUpdate(dtReal, dtSim, dtRaw)
 
             ]], rAgg, rTf, kvDyn, fric, rSafety)
 
-            veh:queueLuaCommand(cmd .. clearanceCommand(tuning,rAgg,rTf))
+            veh:queueLuaCommand(cmd .. clearanceCommand(tuning,rAgg,rTf,self.vehicleRosterMap[id]))
 
 
 
@@ -2277,6 +2519,11 @@ end
 
 function C:onStop()
 
+  if self.sessionFlow then
+    self.sessionFlow:stop()
+    self.sessionFlow = nil
+  end
+  self:restoreValidationSpawnGroup()
   self:stopFullTelemetry('mission_stopped')
 
   for _, id in ipairs(self.aiVehIds or {}) do
@@ -2327,6 +2574,10 @@ end
 
 function C:getRaceState()
 
+  if self.sessionFlow and self.sessionFlow.phase ~= 'RACING' and self.sessionFlow.phase ~= 'FINISHED' then
+    return {vehicles={},raceActive=false,state='grid',sessionPhase=self.sessionFlow.phase,
+      totalLaps=self.mission.missionTypeData.lapCount}
+  end
   self:loadNodes()
 
   if not self.progressTracker then return {vehicles={},raceActive=self.raceActive or false} end
@@ -2391,11 +2642,12 @@ function C:getRaceState()
 
         isPlayer = (id == self.playerVehicleId),
 
-        aiControlled = ALL_AI_MODE or id ~= self.playerVehicleId,
+        aiControlled = self:isAllAi() or id ~= self.playerVehicleId,
 
         driverName = roster.driverName or ('Car ' .. id),
 
         carNumber = roster.carNumber or tostring(id),
+        driverStyle = DRIVER_STYLES[roster.driverStyle] and roster.driverStyle or 'qualifier',
 
         position = 0, -- filled after sort
 
@@ -2424,6 +2676,11 @@ function C:getRaceState()
         lastSectors = tm.lastSectors,
 
         sectorBest = tm.sectorBest,
+        -- Fastest-lap trace for the live delta (player reference used by the HUD).
+        referenceTrace = tm.referenceTrace,
+        referenceLapTime = tm.referenceLapTime,
+        referenceLapNo = tm.referenceLapNo,
+        sectorCrossing = tm.sectorCrossing,
 
         lapStart = tm.lapStart,
 
@@ -2487,6 +2744,7 @@ function C:getRaceState()
 
   table.sort(vehicles, function(a, b) return a.progress > b.progress end)
 
+
   local leaderProgress = vehicles[1] and vehicles[1].progress or 0
 
   for i, v in ipairs(vehicles) do
@@ -2515,7 +2773,7 @@ function C:getRaceState()
 
 
 
-  local focusedId = be:getPlayerVehicleID(0)
+  local focusedId = be.getPlayerVehicleID and be:getPlayerVehicleID(0) or nil
 
   local focusedPresent = false
 
@@ -2562,6 +2820,7 @@ function C:getRaceState()
     totalLaps = totalLaps,
 
     raceActive = self.raceActive or false,
+    rollingStart = self.sessionFlow ~= nil,
 
     -- broadcast session block (see gt3RaceControl.lua / docs/UI.md)
 
@@ -2589,7 +2848,12 @@ end
 
 local function progressToTimeGap(progressBehind, progressAhead, speedKph)
 
-  if progressAhead <= progressBehind then return 0 end
+  -- Inverted order (car behind reports higher progress than the one ahead, e.g.
+  -- during a lap transition) produces a meaningless negative or zero gap.
+  -- Return math.huge so the latch treats this as "no car ahead", which lets it
+  -- naturally arm on the next valid reading instead of snapping to 0 and
+  -- immediately releasing the attack or defend flag.
+  if progressAhead <= progressBehind then return math.huge end
 
   local metersAhead = progressAhead - progressBehind
 
@@ -2625,8 +2889,19 @@ end
 
 
 
+local function recordSector(t, now)
+  local elapsed = now - t.sectorStart
+  if elapsed <= 3 or elapsed >= 900 then return end
+  local sector = t.sector
+  local previousBest = t.sectorBest[sector]
+  t.sectors[sector] = elapsed
+  t.sectorCrossing = {lap=t.lap, sector=sector, time=elapsed, previousBest=previousBest, at=now}
+  if not previousBest or elapsed < previousBest then t.sectorBest[sector] = elapsed end
+end
+
 function C:recordTiming(id, progress, lap)
 
+  if self.sessionFlow and progress < 0 then return end
   local tracker = self.progressTracker
 
   if not tracker or not tracker.length or tracker.length <= 0 then return end
@@ -2644,6 +2919,12 @@ function C:recordTiming(id, progress, lap)
       lap = lap, lapStart = now, sector = 1, sectorStart = now,
 
       sectors = {}, sectorBest = {}, lapNo = lap,
+
+      -- Player reference-lap trace for the live delta. Sampled at 0.5 s while
+      -- the lap runs, then kept when that lap becomes the fastest.
+      traceSamples = {}, traceSampleAt = nil,
+
+      referenceTrace = nil, referenceLapTime = nil, referenceLapNo = nil,
 
     }
 
@@ -2665,15 +2946,33 @@ function C:recordTiming(id, progress, lap)
 
       if lapTime > 30 and lapTime < 1800 then
 
+        if t.sector == SECTOR_COUNT then recordSector(t, now) end
+
         t.lastLap = lapTime
 
         t.lastLapNo = t.lap
+
+        -- Close the trace with the exact crossing sample so the UI can compute
+        -- a delta right up to the line.
+        local trace = t.traceSamples or {}
+
+        trace[#trace + 1] = { f = 1, t = lapTime }
+
+        t.traceSamples = trace
 
         if not t.bestLap or lapTime < t.bestLap then
 
           t.bestLap = lapTime
 
           t.bestLapNo = t.lap
+
+          -- The fastest lap becomes the live-delta reference until it is beaten.
+
+          t.referenceTrace = trace
+
+          t.referenceLapTime = lapTime
+
+          t.referenceLapNo = t.lap
 
         end
 
@@ -2689,6 +2988,10 @@ function C:recordTiming(id, progress, lap)
 
       t.sectors = {}
 
+      t.traceSamples = {}
+
+      t.traceSampleAt = nil
+
     else
 
       -- Backwards jump (reset to an earlier lap): rebase silently.
@@ -2700,6 +3003,10 @@ function C:recordTiming(id, progress, lap)
       t.sectorStart = now
 
       t.sectors = {}
+
+      t.traceSamples = {}
+
+      t.traceSampleAt = nil
 
     end
 
@@ -2723,17 +3030,7 @@ function C:recordTiming(id, progress, lap)
 
   if sec > t.sector then
 
-    local sectorTime = now - (t.sectorStart or now)
-
-    if sectorTime > 3 and sectorTime < 900 then
-
-      t.sectors[t.sector] = sectorTime
-
-      local best = t.sectorBest[t.sector]
-
-      if not best or sectorTime < best then t.sectorBest[t.sector] = sectorTime end
-
-    end
+    if sec == t.sector + 1 then recordSector(t, now) end
 
     t.sector = sec
 
@@ -2747,6 +3044,26 @@ function C:recordTiming(id, progress, lap)
 
   end
 
+  -- Live delta sampling: about two points a second, plus the first point of
+  -- each lap, so the reference trace always starts at the line.
+  if not t.traceSampleAt or now - t.traceSampleAt >= 0.5 then
+
+    t.traceSampleAt = now
+
+    local samples = t.traceSamples
+
+    if not samples then samples = {}; t.traceSamples = samples end
+
+    local elapsed = now - (t.lapStart or now)
+
+    if elapsed > 0 and (frac > 0 or #samples == 0) then
+
+      samples[#samples + 1] = { f = frac, t = elapsed }
+
+    end
+
+  end
+
 end
 
 
@@ -2755,11 +3072,22 @@ end
 
 -- Called every frame from onUpdate during the race.
 
+-- Arm a battle flag early and hold it until the gap clearly opens. A 1.0 s
+-- trigger only satisfies once the attacker is already inside a second, and it
+-- chatters as the gap breathes by a few metres, so the AI never commits to a
+-- pass and never gets the attack pace it needs to finish one.
+local ATTACK_ARM_GAP = 1.6
+local ATTACK_HOLD_GAP = 2.6
+local ATTACK_HOLD_SECONDS = 2.0
 function C:updateRacecraft()
 
   if not self.progressTracker then return end
 
   self.racecraftState = {}
+
+  local attackHold = self.racecraftAttackHold
+  if not attackHold then attackHold = {}; self.racecraftAttackHold = attackHold end
+  local now = self.raceClock or 0
 
   local vehicles = {}
 
@@ -2785,13 +3113,18 @@ function C:updateRacecraft()
 
       local progress,lap=self.progressTracker:update(id,pos)
 
-      local speedKph = veh:getVelocity():length() * 3.6
+      local vel = veh:getVelocity()
+      local speedKph = vel:length() * 3.6
+      local dir = veh:getDirectionVector()
+      local up = veh:getDirectionVectorUp()
 
       self:recordTiming(id, progress, lap)
 
       vehicles[#vehicles+1] = {
 
         id = id, progress = progress, lap = lap, speed = speedKph,
+        pos = pos, vel = vel, width = 2.23, length = 4.71,
+        dir = dir, up = up,
 
         isPlayer = (id == self.playerVehicleId),
 
@@ -2807,6 +3140,9 @@ function C:updateRacecraft()
 
 
 
+  local raceControl=extensions and extensions.gt3RaceControl
+  local yellow=raceControl and raceControl.getLocalYellowSector and raceControl.getLocalYellowSector()
+  local trackLength=self.progressTracker and self.progressTracker.length or 0
   for i, v in ipairs(vehicles) do
 
     local rc = {
@@ -2818,8 +3154,15 @@ function C:updateRacecraft()
       gapAhead = math.huge, gapBehind = math.huge,
 
     }
+    if yellow and trackLength>0 then
+      local fraction=math.max(0,math.min(1,v.progress/trackLength-(v.lap-1)))
+      rc.localYellow=math.min(3,math.floor(fraction*3)+1)==yellow
+    end
 
 
+
+    local ego = {pos = v.pos + v.dir * (v.length*.5), dirVec = v.dir, rightVec = v.dir:cross(v.up),
+      upVec = v.up, vel = v.vel, speed = v.vel:dot(v.dir), width = v.width, length = v.length}
 
     -- Car ahead
 
@@ -2831,12 +3174,20 @@ function C:updateRacecraft()
 
       if rc.gapAhead < 2.0 then rc.drafting = true end
 
-      if rc.gapAhead < 1.0 then
-
+      local metresAhead = ahead.progress - v.progress
+      local score=racecraft.trafficThreat(ego,ahead)
+      local hold=attackHold[v.id]
+      if hold and now>hold.expires then attackHold[v.id]=nil;hold=nil end
+      -- A caught car at equal pace must still arm the attack: the flag
+      -- supplies the attack pace and the offset-lane search. Relying on
+      -- closing speed alone makes the follower keep matching the leader.
+      local armed = metresAhead<140 and (rc.gapAhead<ATTACK_ARM_GAP
+        or (metresAhead<100 and score>=racecraft.THREAT_SCORE)
+        or (hold and rc.gapAhead<ATTACK_HOLD_GAP))
+      if armed then
         rc.battle = true
-
         rc.attacking = true
-
+        attackHold[v.id] = {expires=now+ATTACK_HOLD_SECONDS}
       end
 
     end
@@ -2851,12 +3202,9 @@ function C:updateRacecraft()
 
       rc.gapBehind = progressToTimeGap(behind.progress, v.progress, behind.speed)
 
-      if rc.gapBehind < 1.0 then
-
+      if racecraft.defenseThreat(ego,behind)>=racecraft.THREAT_SCORE then
         rc.battle = true
-
         rc.defending = true
-
       end
 
     end
@@ -2911,7 +3259,10 @@ function C:publishRacecraftIntent()
 
     local defend=rc.defending==true and not rc.blueFlag
 
-    local key=tostring(attack)..':'..tostring(defend)
+    local blue=rc.blueFlag==true
+    local yellow=rc.localYellow==true
+
+    local key=tostring(attack)..':'..tostring(defend)..':'..tostring(blue)..':'..tostring(yellow)
 
     if self.activeRcIntent[id]~=key then
 
@@ -2919,7 +3270,8 @@ function C:publishRacecraftIntent()
 
       if veh and veh.queueLuaCommand then
 
-        veh:queueLuaCommand('if ai and ai.setParameters then ai.setParameters({gt3RacecraftAttack='..tostring(attack)..',gt3RacecraftDefend='..tostring(defend)..'}) end')
+        veh:queueLuaCommand(string.format('if ai and ai.setParameters then ai.setParameters({gt3RacecraftAttack=%s,gt3RacecraftDefend=%s,gt3RacecraftBlueFlag=%s,gt3RacecraftLocalYellow=%s}) end',
+          tostring(attack),tostring(defend),tostring(blue),tostring(yellow)))
 
         self.activeRcIntent[id]=key
 
@@ -2944,16 +3296,9 @@ function C:applyRacecraftModifiers(agg, tf, safety, rc)
 
 
   -- Traffic proximity changes passing decisions, not available tyre force.
-
-  -- A defending car previously received +15% aggression and 30% less safety;
-
-  -- a drafting attacker stacked +10% and +5%. Those uncalibrated overrides
-
-  -- exceeded the calibrated sector demand in failing paired-car runs.
-
-  -- Native avoidance and slipstream physics remain responsible for the pass.
-
-
+  -- Sector demand and tyre limits are calibrated per sector in SECTOR_TUNINGS;
+  -- battle flags (gt3RacecraftAttack / gt3RacecraftDefend) handle passing logic,
+  -- slingshot speed, following limits, and lane holding inside nativeAi/nativeRacecraft.
 
   -- Blue flag: yield to faster lapping car
 

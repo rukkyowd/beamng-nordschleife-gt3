@@ -1,0 +1,39 @@
+/*
+ * GT3 broadcast HUD theme (v5).
+ *
+ * One source of truth for the frosted-glass broadcast language shared by every
+ * GT3 app. Apps link this file instead of re-declaring fonts and colour tokens
+ * in each app.html. Keep app-specific layout in the app, keep visual values here.
+ */
+@font-face{font-family:'GT3 Archivo';font-weight:500;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Medium.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:700;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Bold.ttf') format('truetype')}
+@font-face{font-family:'GT3 Archivo';font-weight:900;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Black.ttf') format('truetype')}
+
+:root{
+  /* surfaces */
+  --gt3-panel:rgba(6,8,11,.58);
+  --gt3-panel-2:rgba(4,6,9,.68);
+  --gt3-line:rgba(255,255,255,.10);
+  --gt3-line-2:rgba(255,255,255,.06);
+
+  /* text */
+  --gt3-white:#f4f6f8;
+  --gt3-dim:#c3ccd4;
+  --gt3-faint:#a8b3bd;
+  --gt3-ink:#060709;
+
+  /* broadcast accents */
+  --gt3-accent:#FF5A14;
+  --gt3-accent-2:#ff8a3d;
+  --gt3-gain:#f4f6f8;
+  --gt3-loss:#FF5A14;
+  --gt3-amber:#FFB800;
+  --gt3-yellow:#FFB800;
+  --gt3-purple:#C040FF;
+  --gt3-blue:#a9bccd;
+  --gt3-flag-green:#35d07f;
+
+  /* type */
+  --gt3-font:'GT3 Archivo','Archivo SemiExpanded','Bahnschrift SemiCondensed','Arial Narrow',Arial,sans-serif;
+  --gt3-text-shadow:0 1px 2px rgba(0,0,0,.98),1px 0 1px rgba(0,0,0,.9),-1px 0 1px rgba(0,0,0,.9),0 -1px 1px rgba(0,0,0,.9);
+}

@@ -10,8 +10,9 @@ from gt3_speed_envelope import tire_budget,corner_ceiling,G
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/'reports/surface_model'
 
-def build(mission=ROOT/'gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla'):
-    line=json.loads((OUT/'line_candidate.json').read_text());cap=json.loads((OUT/'capability.json').read_text())
+def build(mission=ROOT/'gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla',*,report=None):
+    report=report or OUT
+    line=json.loads((report/'line_candidate.json').read_text());cap=json.loads((report/'capability.json').read_text())
     assert line['optimizer']['success'] and line['validation']['footprintViolations']==0,'Line is not geometrically accepted'
     assert line['validation'].get('wallFootprintViolations')==0,'Line lacks a passing collision-wall footprint check'
     rows=line['stations'];n=len(rows);model=cap['aeroDownforceModel']
@@ -99,11 +100,11 @@ def build(mission=ROOT/'gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scin
             availableLongitudinalAccelMps2=available,junctionBoundsUnverified=r['junctionBoundsUnverified']))
     moving=speed>0
     duration=float(np.sum(2*ds/np.maximum(speed+np.roll(speed,-1),1e-9)))
-    evidence=[json.loads(l) for l in (OUT/'capability_evidence.jsonl').open()]
+    evidence=[json.loads(l) for l in (report/'capability_evidence.jsonl').open()]
     minimum_observed_load=min(r['normalLoadAccelMps2']/G for r in evidence)
     result=dict(schemaVersion=1,level=line['level'],vehicle=cap['vehicle'],inputFingerprint=line['inputFingerprint'],
-        lineSha256=hashlib.sha256((OUT/'line_candidate.json').read_bytes()).hexdigest(),
-        capabilitySha256=hashlib.sha256((OUT/'capability.json').read_bytes()).hexdigest(),
+        lineSha256=hashlib.sha256((report/'line_candidate.json').read_bytes()).hexdigest(),
+        capabilitySha256=hashlib.sha256((report/'capability.json').read_bytes()).hexdigest(),
         runtimeEnabled=False,lineLengthM=line['lineLengthM'],distanceBasis='integrated spline arc length',calibratedMaximumSpeedKph=max_speed*3.6,
         aerodynamicCoefficient=coefficient,frictionSource='speed-binned raw engine coefficient p10 *0.95; not an invented grip multiplier',
         brakingLongitudinalReserve=reserve,solverSweeps=sweeps,solverConverged=sweep<29,
@@ -120,8 +121,16 @@ def build(mission=ROOT/'gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scin
             'Coasting is calibrated only for the existing narrow gear/speed bin. Unknown coast cases are explicitly marked.',
             'Drag is included in observed net engine force; independent drag vs tire combined-force separation remains incomplete.',
             'Wide asphalt junction race limits and runtime dynamics remain unverified.'])
-    (OUT/'speed_candidate.json').write_text(json.dumps(result,separators=(',',':')))
+    (report/'speed_candidate.json').write_text(json.dumps(result,separators=(',',':')))
     print(json.dumps({k:result[k] for k in ('solverSweeps','solverConverged','idealizedSteadyLapTimeSeconds','minSpeedKph','maxSpeedKph','runtimeEnabled')},indent=2))
+    return result
+
+def has_runnable_envelope(result):
+    minimum = result.get('minSpeedKph', 0)
+    duration = result.get('idealizedSteadyLapTimeSeconds', 0)
+    return bool(result.get('solverConverged') and np.isfinite(minimum)
+                and minimum > 0 and np.isfinite(duration) and duration > 0)
+
 
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)

@@ -6,6 +6,6 @@ local out={pendingTask=gameplay_missions_missionManager.getCurrentTaskdataTypeOr
   player=be:getPlayerVehicleID(0),run=script and script.fullTelemetryRunId,surfaceContext=script and script.surfaceModelContext,
   buttons=ui and ui.uiLayout and ui.uiLayout.buttons,vehicles={}}
 for i=0,be:getObjectCount()-1 do
-  local v=be:getObject(i);out.vehicles[#out.vehicles+1]={id=v:getID(),model=v:getJBeamFilename(),speedKph=v:getVelocity():length()*3.6}
+  local v=be:getObject(i);out.vehicles[#out.vehicles+1]={id=v:getID(),model=v:getJBeamFilename(),config=v:getField('partConfig',''),speedKph=v:getVelocity():length()*3.6}
 end
 return jsonEncode(out)

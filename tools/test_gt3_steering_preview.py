@@ -3,7 +3,7 @@ from lupa.luajit21 import LuaRuntime
 root=Path(__file__).resolve().parents[1]
 lua=LuaRuntime(unpack_returned_tuples=True)
 policy=lua.execute((root/'lua/common/gt3/nativeGripPlanner.lua').read_text())
-pere=(root.parent/'peregrinusRacingFramework_v014/lua/vehicle/pereAiModule.lua').read_text()
+pere=(root/'lua/common/gt3/peregrinus/pereAiModule.lua').read_text()
 start=pere.index('function M.calculateDynamicTargetLength(')
 end=pere.index('    if plan.planCount >= 3 then',start)
 lua.execute('M={state={raceMode="off"}};local max,min=math.max,math.min\n'+pere[start:end]+'return targetLength end')

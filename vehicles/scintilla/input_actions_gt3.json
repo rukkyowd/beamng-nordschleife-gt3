@@ -71,7 +71,7 @@
 		"title": "Crew Chief: Test radio",
 		"desc": "Plays one radio line so you can confirm the crew chief is audible",
 		"ctx": "elua",
-		"onDown":"if extensions.gt3CrewChief then extensions.gt3CrewChief.queryRadio('hold') end guihooks.trigger('GT3CrewChief', {cmd='test'})"
+		"onDown":"guihooks.trigger('GT3CrewChief', {cmd='test'})"
 	},
 	"gt3_crewchief_panel":{
 		"order": 13,

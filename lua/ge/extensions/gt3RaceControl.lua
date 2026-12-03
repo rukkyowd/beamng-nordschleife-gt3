@@ -70,6 +70,10 @@ M.setEnabled = function(enabled) if enabled then refreshMission() end end
 local NODE_COUNT = 1039   -- pathnodes in race.race.json
 local PUBLISH_HZ = 10
 local publishAccum = 0
+-- Idle feed: re-broadcast at 10 Hz only while the field, the flags or the
+-- session actually change; a parked grid costs 2 Hz instead.
+local IDLE_HZ = 2
+local lastFeedSig, lastFeedAt, broadcastCount = nil, 0, 0
 local pilotClock,pilotGeneration,pilotRequestSerial=0,0,0
 local pilotScript,pilotRaceTime=nil,nil
 local pilotCache,pilotRequests={},{}
@@ -193,6 +197,11 @@ local function resetYellow()
   }
 end
 resetYellow()
+
+function M.getLocalYellowSector()
+  local yellow=bridgePrev.yellow
+  return yellow.active and yellow.sector or nil
+end
 
 local function pushEvent(list, key, text, kind, lap)
   if seenEvents[key] then return end
@@ -319,7 +328,7 @@ local function buildEvents(state, standings, stateName, speedById)
   if active and not bridgePrev.active then
     resetEvents()
     pushEvent(events, 'green', 'GREEN FLAG \226\128\148 GT3 FIELD UNLEASHED', 'green', lap)
-  elseif not active and bridgePrev.active then
+  elseif stateName == 'finished' and bridgePrev.active then
     pushEvent(events, 'chequered', 'CHEQUERED FLAG \226\128\148 SESSION COMPLETE', 'finish', lap)
   end
   bridgePrev.active = active
@@ -408,9 +417,15 @@ local function buildV4(state)
       sectors = v.sectors,
       lastSectors = v.lastSectors,
       sectorBest = v.sectorBest,
+      sectorCrossing = v.sectorCrossing,
+      lastLapNo = v.lastLapNo,
       lapElapsed = v.lapElapsed,
       totalTime = v.totalTime,
       finished = v.finished == true,
+      -- Fastest-lap trace for the live delta, only attached to the player row.
+      referenceTrace = v.isPlayer and v.referenceTrace or nil,
+      referenceLapTime = v.isPlayer and v.referenceLapTime or nil,
+      referenceLapNo = v.isPlayer and v.referenceLapNo or nil,
       aiControlled = v.aiControlled == true,
       inPit = v.inPit or nil,
       -- `false or nil` was nil, so the blue-flag chip could never light; keep
@@ -445,6 +460,8 @@ local function buildV4(state)
     finishTime = finishTime,
     finished = sessionFinished,
     green = stateName == 'racing',
+    rollingStart = state.rollingStart == true,
+    phase = state.sessionPhase,
     aiMode = playerV ~= nil and playerV.aiControlled == true,
     cars = state.cars or #vehicles,
     nodeCount = NODE_COUNT,
@@ -502,6 +519,15 @@ local function buildV4(state)
       bestLap = playerV.bestLap,
       interval = playerV.interval,
       gapLeader = playerV.gapToLeader,
+      lapElapsed = playerV.lapElapsed,
+      lapFrac = playerV.lapFrac,
+      -- The fastest-lap trace already rides on the player's standings row
+      -- (the timing panel reads it there); keeping a second copy here just
+      -- serialized the same array twice on every broadcast.
+      referenceLapTime = playerV.referenceLapTime,
+      referenceLapNo = playerV.referenceLapNo,
+      lastSectors = playerV.lastSectors,
+      sectorBest = playerV.sectorBest,
       aiControlled = playerV.aiControlled == true,
       finished = playerV.finished == true,
       totalTime = playerV.totalTime,
@@ -548,8 +574,40 @@ end
 -- flow ships a ui/setUILayout node that hardcodes 'timeTrialMission' (and even
 -- re-applies it on client post-start), so we re-assert our own layout until it
 -- sticks, then leave the user in control of the editor.
-local LAYOUT_KEY = 'aiRace'
-local layoutState = { mission = nil, attempts = 0, lastTry = 0 }
+-- Use the mission layout so a previously saved generic aiRace layout cannot
+-- hide broadcast apps or override their packaged dimensions.
+local LAYOUT_KEY = 'aiRaceMission'
+local COMPACT_LAYOUT_KEY = 'aiRaceMissionCompact'
+local layoutState = { mission = nil, attempts = 0, lastTry = 0, compact = false }
+
+-- Any aiRaceMission* layout is ours: the compact reflow and any user-saved
+-- mission variant must not be overridden by the enforcement loop.
+local function isOurLayout(key)
+  return type(key) == 'string' and key:sub(1, #LAYOUT_KEY) == LAYOUT_KEY
+end
+
+local function desiredLayoutKey()
+  return layoutState.compact and COMPACT_LAYOUT_KEY or LAYOUT_KEY
+end
+
+-- Packaged base/compact layouts must match the current viewport; any other
+-- aiRaceMission* variant belongs to the user, so leave it alone.
+local function layoutSettled(key)
+  if not isOurLayout(key) then return false end
+  if key == LAYOUT_KEY or key == COMPACT_LAYOUT_KEY then return key == desiredLayoutKey() end
+  return true
+end
+
+-- Called by the full-screen UI overlay with the actual viewport height. Short
+-- screens (720p / 900p) get the compact reflow instead of overlapping stacks.
+function M.setCompactLayout(compact)
+  compact = compact == true
+  if layoutState.compact == compact then return end
+  layoutState.compact = compact
+  layoutState.attempts = 0
+  layoutState.lastTry = 0
+  log('I', 'GT3-Live', 'compact layout ' .. (compact and 'enabled' or 'disabled'))
+end
 
 local function currentLayoutKey()
   if not extensions.ui_appLayouts or not extensions.ui_appLayouts.getCurrentLayout then return nil end
@@ -561,34 +619,97 @@ end
 
 local function enforceLayout()
   if not extensions.ui_appLayouts or not extensions.ui_appLayouts.setUsedLayout then return end
-  local ok = pcall(extensions.ui_appLayouts.setUsedLayout, LAYOUT_KEY)
-  log('I', 'GT3-Live', 'broadcast layout apply (' .. LAYOUT_KEY .. '): ' .. tostring(ok))
+  local key = desiredLayoutKey()
+  local ok = pcall(extensions.ui_appLayouts.setUsedLayout, key)
+  log('I', 'GT3-Live', 'broadcast layout apply (' .. key .. '): ' .. tostring(ok))
 end
 
-function M.publish()
-  if not gameplay_missions_missionManager or not gameplay_missions_missions then return end
+-- Fetch the foreground GT3 mission's race state, re-arming the layout fight.
+local function missionState()
+  if not gameplay_missions_missionManager or not gameplay_missions_missions then return nil end
   local id = gameplay_missions_missionManager.getForegroundMissionId()
   if not id or id:lower() ~= targetMission:lower() then
-    if layoutState.mission ~= nil then layoutState = { mission = nil, attempts = 0, lastTry = 0 } end
-    return
+    if layoutState.mission ~= nil then
+      local compact = layoutState.compact
+      layoutState = { mission = nil, attempts = 0, lastTry = 0, compact = compact }
+    end
+    return nil
   end
   -- Re-arm the layout fight when a (re)start of the mission is detected.
   if layoutState.mission ~= id then
-    layoutState = { mission = id, attempts = 0, lastTry = 0 }
+    local compact = layoutState.compact
+    layoutState = { mission = id, attempts = 0, lastTry = 0, compact = compact }
   end
   -- Mission manager does not manage this mission; bail before publishing.
   local mission = gameplay_missions_missions.getMissionById(id)
-  if not mission or not mission.script or not mission.script.getRaceState then return end
+  if not mission or not mission.script or not mission.script.getRaceState then return nil end
   local ok, state = pcall(function() return mission.script:getRaceState() end)
-  if ok and state then
-    updatePilotTelemetry(mission.script,state)
-    local ok2, payload = pcall(buildV4, state)
-    if ok2 and payload then
-      guihooks.trigger('GT3RaceState', payload)
-      return payload
-    end
+  if not ok or not state then return nil end
+  return state, mission
+end
+
+-- Cheap change detector for the idle feed: everything the panels draw is in
+-- here. 0.5 m of travel is about 1/41600 of the 20.8 km lap.
+local function stateSignature(state)
+  local parts = {}
+  local vehicles = state.vehicles or {}
+  for i, v in ipairs(vehicles) do
+    parts[i] = string.format('%d|%d|%d|%d|%.1f', v.id or 0, v.position or 0, v.lap or 0,
+      math.floor((v.lapFrac or 0) * 41600), v.gapToLeader or 0)
   end
-  return nil
+  local yellow = bridgePrev.yellow
+  parts[#parts + 1] = table.concat({
+    tostring(state.state), tostring(state.raceActive), tostring(state.totalLaps),
+    tostring(state.sessionPhase), tostring(state.rollingStart), tostring(state.finished),
+    tostring(state.focusedVehicleId), tostring(state.cars or #vehicles),
+    (yellow and yellow.active) and ('y' .. tostring(yellow.sector)) or 'g',
+  }, ':')
+  return table.concat(parts, ';')
+end
+
+local function emitPayload(state)
+  local started = os.clock()
+  local ok, payload = pcall(buildV4, state)
+  if not ok or not payload then return nil end
+  guihooks.trigger('GT3RaceState', payload)
+  broadcastCount = broadcastCount + 1
+  if broadcastCount % 60 == 0 then
+    log('D', 'GT3-Live', string.format('payload ms=%.2f standings=%d',
+      (os.clock() - started) * 1000, #(payload.standings or {})))
+  end
+  return payload
+end
+
+function M.publish()
+  local state, mission = missionState()
+  if not state then return nil end
+  updatePilotTelemetry(mission.script, state)
+  local payload = emitPayload(state)
+  if payload then lastFeedSig, lastFeedAt = stateSignature(state), os.clock() end
+  return payload
+end
+
+local feedPaused = false
+
+-- The events app pauses the feed while the game window is hidden.
+function M.setFeedPaused(paused)
+  feedPaused = paused == true
+  return feedPaused
+end
+
+-- Continuous feed: 10 Hz while something moves, 2 Hz while nothing does. The
+-- apps' stale watchdog is 1.5 s, so the idle floor keeps every panel live.
+local function publishFeed()
+  local state, mission = missionState()
+  if not state then return nil end
+  local sig = stateSignature(state)
+  local now = os.clock()
+  local idleInterval = feedPaused and 1 or (1 / IDLE_HZ)
+  if sig == lastFeedSig and now - lastFeedAt < idleInterval then return nil end
+  updatePilotTelemetry(mission.script, state)
+  local payload = emitPayload(state)
+  if payload then lastFeedSig, lastFeedAt = sig, now end
+  return payload
 end
 
 -- Continuous feed for the UI apps (~10 Hz) while a GT3 mission is foreground.
@@ -597,14 +718,14 @@ function M.onUpdate(dt)
   publishAccum = publishAccum + dt
   if publishAccum < 1 / PUBLISH_HZ then return end
   publishAccum = 0
-  M.publish()
+  publishFeed()
 
   -- Layout enforcement: ~1 Hz while our mission is foreground and the current
   -- layout isn't ours (the flowgraph may re-assert timeTrialMission for a few
   -- seconds after the loading screen); after 25 tries it degrades to a slow
   -- 5 s retry so a stubborn override still gets corrected.
   if layoutState.mission then
-    if currentLayoutKey() == LAYOUT_KEY then
+    if layoutSettled(currentLayoutKey()) then
       layoutState.attempts = 25 -- settled; stop fast checks until next mission start
     else
       local now = os.clock()

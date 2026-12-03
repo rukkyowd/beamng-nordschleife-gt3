@@ -23,3 +23,7 @@ $RECYCLE.BIN/
 
 # Log files
 *.log
+
+# Generated voice pack bundle: rebuilt from the tracked WAVs by
+# tools/build_voicepack_js.js. Kept on disk for the game, never committed.
+ui/modules/apps/GT3CrewChief/audio/*/voicepack.js

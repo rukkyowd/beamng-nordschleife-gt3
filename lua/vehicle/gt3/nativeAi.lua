@@ -27,9 +27,11 @@
 --jit.off()
 local M = {}
 M._gt3Surface=require("gt3/nativeSurface650")
+M._gt3SoloPlanner=require("gt3/raceSoloPlanner")
+M._gt3SoloBattle=require("gt3/raceSoloBattle")
 M.loadGt3SurfaceModel=function(...)
   local ok,reason=M._gt3Surface.load(...)
-  M._gt3Racecraft.setRoadProjection(ok and M._gt3Surface.projectPreferred or nil,
+  M._gt3Racecraft.setRoadProjection(ok and M._gt3Surface.project or nil,
     ok and M._gt3Surface.profile.lengthM or nil)
   return ok,reason
 end
@@ -59,7 +61,7 @@ local gt3PaceEnvelope=require('gt3/nativePaceEnvelope')
 M.setGt3Track=gt3PaceEnvelope.configure
 M._gt3ObstacleAwareness=require('gt3/nativeObstacleAwareness')
 M._gt3ObstacleTimer=0
-M.gt3NativeRaceVersion = 650042 -- v3.5: raceApproach brake engage 3.5→5.5 m/s², release 2.0→3.6 m/s²
+M.gt3NativeRaceVersion = 650101 -- qualifying-limit pace & physical brake/corner model
 M.mode = 'disabled' -- this is the main mode
 M.peregrinusAiMarker = "PEREGRINUS_AI_ENHANCEMENT"
 M.manualTargetName = nil
@@ -122,8 +124,10 @@ local ego = {
   race_dT_min = 0.1,
   race_dT_max = 0.3,
   race_d = 4, -- distance thredshold, unless my distance from vehicle ahead is greater than this, I'll want to go faster than him
-  race_time_gap = 0.3,
-  race_catchAgg = 1,
+  -- PERERACING RACE TUNING START (tight pack racing, v0.16)
+  race_time_gap = 0.2,
+  race_catchAgg = 1.5,
+  -- PERERACING RACE TUNING END
   race_brakeAgg = 0
 }
 
@@ -373,6 +377,10 @@ local function resetInternalStates()
   M._gt3Racecraft.reset()
   M._gt3Health.reset()
   M._gt3Coast.reset()
+  M._gt3SoloPlanner.reset()
+  M._gt3SoloBattle.reset()
+  M.gt3SoloPlanState=nil
+  M.gt3SoloReacquire=nil
   M.gt3RetirementReason=nil
   trafficStates.block = {timer = 0, coef = 0, timerLimit = 6, block = false}
   trafficStates.side = {timer = 0, cTimer = 0, side = 1, displacement = 0, timerLimit = 6, passLen = 0, passMargin = 0}
@@ -441,6 +449,14 @@ function M._applyGt3SessionSettings()
   if parameters.gt3SessionAggression then
     M.extAggression=parameters.gt3SessionAggression
     setAggressionInternal()
+    -- The AI owns the pedals and depends on automatic shifts. The viewed
+    -- vehicle can pick up Realistic gearbox mode while the AI still drives.
+    local main=controller.mainController
+    local gearboxMode=main and (main.gearboxBehavior or electrics.values.gearboxMode)
+    local formation=M.gt3SessionPace and M.gt3SessionPace.mode=='formation'
+    if gearboxMode=='realistic' and not formation and not M.gt3RetirementReason and not parameters.gt3ValidationHoldLeadGear then
+      main.setGearboxMode('arcade')
+    end
   end
   if parameters.gt3SessionTurnForce then parameters.turnForceCoef=parameters.gt3SessionTurnForce end
   M.raceMode='on'
@@ -576,7 +592,7 @@ local function castRay(rpos, rdir, rayDist)
   return obj:castRayStatic(rpos, rdir, rayDist)
 end
 
-local function driveToTarget(targetPos, throttle, brake, targetSpeed)
+local function driveToTarget(targetPos, throttle, brake, targetSpeed, clearBrakePreview)
   if not targetPos then return end
 
   local plan = currentRoute and currentRoute.plan
@@ -601,7 +617,8 @@ local function driveToTarget(targetPos, throttle, brake, targetSpeed)
     -- at 1.0 pedal (11,000 Nm on 1202 kg chassis). Scaling moderate deceleration requests
     -- against mechanical capability prevents 2.5x torque shock on brake onsets while
     -- preserving 100% threshold stopping power for emergency stops (>0.85).
-    if parameters.gt3BrakeTorqueScalingEnabled == true and brake > 0 and brake < 0.85 then
+    if parameters.gt3BrakeTorqueScalingEnabled == true and brake > 0 and brake < 0.85
+      and not (M.gt3PedalDecision and M.gt3PedalDecision.brakeTorqueActuatorGain) then
       local scale = math.min(1.0, 0.55 + brake * 0.45)
       brake = brake * scale
     end
@@ -611,7 +628,7 @@ local function driveToTarget(targetPos, throttle, brake, targetSpeed)
     if parameters.gt3BrakeTrailFadeEnabled == true and ego.speed > 10 and brake > 0 then
       local steerAngle = abs(dirAngle)
       if steerAngle > 0.04 then
-        local trailFade = clamp(1 - (steerAngle - 0.04) * 0.85, 0.40, 1.0)
+        local trailFade = clamp(1 - (steerAngle - 0.04) * 0.55, 0.65, 1.0)
         brake = brake * trailFade
       end
     end
@@ -620,9 +637,15 @@ local function driveToTarget(targetPos, throttle, brake, targetSpeed)
       M._gt3BrakeSlew.reset(0)
       M.gt3BrakeSlew = nil
     else
+      local lateralLoad=abs(sensors.gx)
+      local powerOn=throttle>.3 and targetSpeed>ego.speed+1 and lateralLoad<1.5*g
+      -- The physical preview checks the coming path directly. A smoothed target
+      -- still near the car's speed can lag that confirmed release.
+      local clearRelease=clearBrakePreview
+        and lateralLoad<1.8*g and abs(ego.rightVec:dot(ego.vel))<ego.speed*.10
       local applied, slewRate = M._gt3BrakeSlew.limit(brake, dt,
-        parameters.gt3BrakeSlewRisePerSec or 8,
-        parameters.gt3BrakeSlewFallPerSec or 2.5)
+        parameters.gt3BrakeSlewRisePerSec,
+        parameters.gt3BrakeSlewFallPerSec,powerOn or clearRelease)
       brake = applied
       M.gt3BrakeSlew = {requested = requested, applied = applied, rate = slewRate,
         clipped = requested > 0 and applied < requested - .01}
@@ -646,6 +669,16 @@ local function driveToTarget(targetPos, throttle, brake, targetSpeed)
 
   local dirVel = ego.vel:dot(ego.dirVec)
   local absegoSpeed = abs(dirVel)
+  local racePower = parameters.gt3RaceEnabled and parameters.gt3NativePowerPaceEnabled
+    and dirVel>12 and plan and plan.gt3NativePowerPace and brake<=.02
+  if racePower then
+    -- Allow normal race-tyre slip. Keep the full intervention as the car
+    -- approaches the existing body-slip recovery threshold.
+    local bodySlip=math.deg(math.atan2(abs(ego.rightVec:dot(ego.vel)),dirVel))
+    local lateralLoad=abs(sensors.gx)/9.80665
+    local intervention=max(clamp((bodySlip-2.5)/3,0,1),clamp((lateralLoad-1.35)/.5,0,1))
+    throttleOverCoef=1-(1-throttleOverCoef)*intervention
+  end
   local throttleUnderCoef = 1
   local brakeUnderCoef = 1
 
@@ -653,11 +686,15 @@ local function driveToTarget(targetPos, throttle, brake, targetSpeed)
     local inTacticalManeuver = (plan.gt3DefenseTarget ~= nil)
       or (M._gt3Racecraft.state and (M._gt3Racecraft.state.alongside or M._gt3Racecraft.state.mode == 'hold_lane'))
       or (currentRoute and currentRoute.plan_index ~= nil)
-    local correction,info=M._gt3LineTracking.update({enabled=(not inTacticalManeuver),
-      reference=M._gt3Surface.projectPreferred(ego.pos),position=ego.pos,velocity=ego.gt3FrontVelocity,
-      joinFraction=plan.gt3SurfaceJoinFraction or 0,clearAir=M._gt3ClearAir(),traffic=plan.gt3BaselineTraffic,
+    -- The native target already follows the selected exit and smooth return.
+    -- Preferred-line feedback would pull against that verified connection.
+    local reference=M._gt3Surface.projectPreferred(ego.pos)
+    local clearAir=M._gt3ClearAir()
+    local correction,info=M._gt3LineTracking.update({enabled=not inTacticalManeuver and not plan.gt3SurfaceConnectionUsesExitKerb,
+      reference=reference,position=ego.pos,velocity=ego.gt3FrontVelocity,
+      joinFraction=plan.gt3SurfaceJoinFraction or 0,clearAir=clearAir,traffic=plan.gt3BaselineTraffic,
       egoAnchored=parameters.gt3EgoAnchoredConnectionEnabled==true,speed=ego.speed,forward=dirVel,
-      bodySlipDeg=math.deg(math.atan2(ego.rightVec:dot(ego.vel),max(.1,abs(dirVel)))),
+      bodySlipDeg=math.deg(math.atan2(ego.rightVec:dot(ego.vel),max(.1,abs(dirVel)))),yawRateRight=obj:getYawAngularVelocity(),
       recovering=(twt.state or 0)~=0 or (internalState.crash.maneuver or 0)~=0,lookahead=plan.gt3SteeringLookAheadM},dt)
     dirAngle=clamp(dirAngle+correction,-1,1);M.gt3LineTracking=info
   else M._gt3LineTracking.reset();M.gt3LineTracking={active=false,reason='disabled',correction=0} end
@@ -690,10 +727,13 @@ local function driveToTarget(targetPos, throttle, brake, targetSpeed)
   -- wheel speed
   local throttleTcsCoef = 1
   local brakeABSCoef = 1
+  local driveSlipRatio
+  local driveSlipRestoreRate,exitPowerBlend
   if absegoSpeed > 0.05 then
     if sensors.gz <= 0.1 then
       local totalSlip = 0
       local propSlip = 0
+      local drivenWheels, measuredDrivenWheels, loadedWheels, loadedDrivenWheels = 0, 0, 0, 0
       local totalDownForce = 0
       local lwheels = wheels.wheels
       for i = 0, tableSizeC(lwheels) - 1 do
@@ -701,10 +741,20 @@ local function driveToTarget(targetPos, throttle, brake, targetSpeed)
         if not wd.isBroken then
           local lastSlip = wd.lastSlip
           local downForce = wd.downForceRaw
+          if downForce>100 then loadedWheels=loadedWheels+1 end
           totalSlip = totalSlip + lastSlip * downForce
           totalDownForce = totalDownForce + downForce
           if wd.isPropulsed then
             propSlip = max(propSlip, lastSlip)
+            if racePower then
+              drivenWheels=drivenWheels+1
+              if downForce>500 then loadedDrivenWheels=loadedDrivenWheels+1 end
+              local slip=M._gt3AxleBrake.longitudinalSlip(wd,obj,ego.dirVec,ego.upVec,3)
+              if slip then
+                measuredDrivenWheels=measuredDrivenWheels+1
+                driveSlipRatio=max(driveSlipRatio or 0,slip)
+              end
+            end
           end
         end
       end
@@ -723,7 +773,40 @@ local function driveToTarget(targetPos, throttle, brake, targetSpeed)
       propSlip = propSlip * slipMultiplier
       -- PERERACING HOOK END --
       local tcsCoef = max(0.05, absegoSpeed - propSlip * propSlip) / absegoSpeed
-      throttleTcsCoef = smoothTcs:get(tcsCoef, dt)
+      local raceBraking = parameters.gt3RaceEnabled and parameters.gt3NativePowerPaceEnabled and brake > .02
+      if parameters.gt3RaceEnabled and parameters.gt3NativePowerPaceEnabled then
+        if raceBraking then
+          smoothTcs:set(1)
+        elseif driveSlipRatio and measuredDrivenWheels==drivenWheels then
+          tcsCoef=1-.95*clamp((driveSlipRatio-.09)/.12,0,1)
+          if parameters.gt3SettledExitPowerEnabled and racePower and throttle>=.95
+            and brake<=.01 and throttleOverCoef<1 and loadedWheels==4 and loadedDrivenWheels==2
+            and plan.gt3RaceClearAir and not plan.gt3BaselineTraffic and not plan.gt3AttackTarget
+            and not plan.gt3DefenseTarget and not plan.gt3SurfaceConnectionUsesExitKerb
+            and plan.gt3SurfaceConnectionFeasible==true and (plan.gt3SurfaceJoinFraction or 0)>=.999 then
+            local slipDeg=math.deg(math.atan2(ego.rightVec:dot(ego.vel),dirVel))
+            exitPowerBlend=M._gt3SlidePower.exitPowerBlend(slipDeg,abs(sensors.gx)/g,driveSlipRatio)
+            throttleOverCoef=throttleOverCoef+(1-throttleOverCoef)*exitPowerBlend
+          end
+          if tcsCoef>smoothTcs:value() then
+            local settledPower=loadedWheels==4 and throttle>=.95 and brake<=.01
+              and not plan.gt3SurfaceConnectionUsesExitKerb and not plan.gt3BaselineTraffic
+              and not plan.gt3AttackTarget and not plan.gt3DefenseTarget
+            driveSlipRestoreRate=M._gt3GripPlanner.driveSlipRestoreRate(driveSlipRatio,
+              abs(sensors.gx)/g,abs(ego.rightVec:dot(ego.vel))/dirVel,settledPower)
+          end
+        elseif dirVel <= 12 then
+          tcsCoef = 1 - .95 * clamp((propSlip / max(4, absegoSpeed) - .14) / .16, 0, 1)
+          driveSlipRestoreRate = 12
+        end
+      end
+      if not raceBraking then
+        if driveSlipRestoreRate then
+          throttleTcsCoef=smoothTcs:getWithRate(tcsCoef,dt,driveSlipRestoreRate)
+        else
+          throttleTcsCoef=smoothTcs:get(tcsCoef,dt)
+        end
+      end
     else
       brakeABSCoef = 0
       throttleTcsCoef = 0
@@ -736,7 +819,8 @@ local function driveToTarget(targetPos, throttle, brake, targetSpeed)
     brakeAbsCoefficient=brakeABSCoef,brakeUndersteerCoefficient=brakeUnderCoef,
     oversteerThrottleCoef=throttleOverCoef,understeerThrottleCoef=throttleUnderCoef,
     appliedThrottleCoef=throttleCoef,appliedBrakeCoef=brakeCoef,
-    requestedThrottle=throttle,requestedBrake=brake}
+    requestedThrottle=throttle,requestedBrake=brake,driveSlipRatio=driveSlipRatio,
+    driveSlipRestoreRate=driveSlipRestoreRate,settledExitPowerBlend=exitPowerBlend}
   if parameters.gt3RaceEnabled and brake>0 then
     local coefficient,lock,available=M._gt3AxleBrake.limit(wheels.wheels,obj,ego.dirVec,ego.upVec,brakeCoef,dt)
     brakeCoef=coefficient
@@ -1017,6 +1101,10 @@ local function driveToTarget(targetPos, throttle, brake, targetSpeed)
     local aggSq = square(aggression + max(0, -(ego.dirVec:dot(gravityDir))))
     local rate = max(throttleSmoother[throttleSmoother:value() < throttle], 10 * aggSq * aggSq)
     throttle = throttleSmoother:getWithRateUncapped(throttle, dt, rate)
+    if parameters.gt3RaceEnabled and brake>.06 and not (M.gt3PedalDecision and (M.gt3PedalDecision.reason=='coast_meets_preview' or M.gt3PedalDecision.reason=='native_power_coast_headroom')) then
+      throttleSmoother:set(0)
+      throttle=0
+    end
 
     driveCar(dirAngle, throttle, brake, pbrake)
   end
@@ -2191,6 +2279,7 @@ end
 local function solver_b_acc_profile(plan)
   for i = plan.planCount, 2, -1 do
     local n1, n2 = plan[i-1], plan[i]
+    n1.gt3SolvedBrakeApproach=nil
     local vx_possible_next
     if plan.stopSeg <= i-1 then
       vx_possible_next = 0
@@ -2199,26 +2288,35 @@ local function solver_b_acc_profile(plan)
       if min(n1.speed, n1.trafficSqVel) < n2SpeedSq then -- max velocity at i-1 is less than velocity at i (not a deceleration phase)
         vx_possible_next = sqrt(min(n1.speed, n1.trafficSqVel))
       else
-        -- available longitudinal acceleration at node i
-        local ax_possible_current = M._gt3Surface.acceleration(n2SpeedSq,n2,true) or acc_eval(n2SpeedSq, n2.acc_max, abs(n2.curvature), n2.gt3BrakeAccel)
-        -- possible velocity at node i-1 given available longitudinal acceleration at node i
-        vx_possible_next = n2SpeedSq + 2 * n1.length * ax_possible_current
+        local surface=M._gt3Surface
+        local solve=surface.profile and (surface.profile.solveBrakingEnvelope==true
+          or (n1.gt3SoloForceGeometry and n2.gt3SoloForceGeometry))
+        local entrySpeedSq=solve and surface.brakingEntrySpeedSq(n2SpeedSq,min(n1.speed,n1.trafficSqVel),n1,n2)
+        if entrySpeedSq then
+          vx_possible_next=sqrt(entrySpeedSq)
+          n1.gt3SolvedBrakeApproach=true
+        else
+          -- available longitudinal acceleration at node i
+          local ax_possible_current = M._gt3Surface.acceleration(n2SpeedSq,n2,true) or acc_eval(n2SpeedSq, n2.acc_max, abs(n2.curvature), n2.gt3BrakeAccel)
+          -- possible velocity at node i-1 given available longitudinal acceleration at node i
+          vx_possible_next = n2SpeedSq + 2 * n1.length * ax_possible_current
 
-        -- available longitudinal acceleration at node i-1 given velocity estimate at node i-1
-        local ax_possible_next = M._gt3Surface.acceleration(vx_possible_next,n1,true) or acc_eval(vx_possible_next, n1.acc_max, abs(n1.curvature), n1.gt3BrakeAccel)
-        -- possible velocity at i-1 given available longitudinal acceleration at node i-1
-        local vx_tmp = n2SpeedSq + 2 * n1.length * ax_possible_next
+          -- available longitudinal acceleration at node i-1 given velocity estimate at node i-1
+          local ax_possible_next = M._gt3Surface.acceleration(vx_possible_next,n1,true) or acc_eval(vx_possible_next, n1.acc_max, abs(n1.curvature), n1.gt3BrakeAccel)
+          -- possible velocity at i-1 given available longitudinal acceleration at node i-1
+          local vx_tmp = n2SpeedSq + 2 * n1.length * ax_possible_next
 
-        if vx_possible_next > vx_tmp then
-          -- available longitudinal acceleration at node i-1 given new velocity estimate at node i-1
-          ax_possible_next = M._gt3Surface.acceleration(vx_tmp,n1,true) or acc_eval(vx_tmp, n1.acc_max, abs(n1.curvature), n1.gt3BrakeAccel)
-          -- improve velocity estimate at i-1 given available longitudinal acceleration at node i-1
-          vx_tmp = n2SpeedSq + 2 * n1.length * ax_possible_next
-          -- keep the velocity that satisfies longitudinal acceleration constraints at node i-1 and node i
-          vx_possible_next = min(vx_possible_next, vx_tmp)
+          if vx_possible_next > vx_tmp then
+            -- available longitudinal acceleration at node i-1 given new velocity estimate at node i-1
+            ax_possible_next = M._gt3Surface.acceleration(vx_tmp,n1,true) or acc_eval(vx_tmp, n1.acc_max, abs(n1.curvature), n1.gt3BrakeAccel)
+            -- improve velocity estimate at i-1 given available longitudinal acceleration at node i-1
+            vx_tmp = n2SpeedSq + 2 * n1.length * ax_possible_next
+            -- keep the velocity that satisfies longitudinal acceleration constraints at node i-1 and node i
+            vx_possible_next = min(vx_possible_next, vx_tmp)
+          end
+
+          vx_possible_next = sqrt(min(n1.speed, min(n1.trafficSqVel, vx_possible_next))) -- respect traffic speed
         end
-
-        vx_possible_next = sqrt(min(n1.speed, min(n1.trafficSqVel, vx_possible_next))) -- respect traffic speed
       end
     end
 
@@ -2293,6 +2391,7 @@ local function calculateTrafficTargetSpeed(plan, trafficObjects)
       v.posRear:setSub2(v.posMiddle, v.vx)
       v.length = v.vx:length() * 2
       v.width = v.vy:length() * 2
+      if parameters.gt3RaceEnabled then v.gt3Threat=M._gt3Racecraft.trafficThreat(ego,v) end
     end
     for i = 1, plan.planCount - 1 do
       local n1, n2 = plan[i], plan[i+1]
@@ -2313,7 +2412,8 @@ local function calculateTrafficTargetSpeed(plan, trafficObjects)
         local check_ahead = (ego.length * push3(ego.dirVec) - ego.pos + v.posFront):dot(ego.dirVec) > 0 --(v.posFront - (ego.pos - ego.length * ego.dirVec)):dot(ego.dirVec) > 0
         plan.distancesV = check_ahead and min(ego.pos:squaredDistance(v.posMiddle), plan.distancesV) or plan.distancesV
 
-        if overlapsOBB_OBB(v.posMiddle, v.vx, v.vy, v.vz, segC, segVx, segVy, segVz) then
+        if (not parameters.gt3RaceEnabled or v.gt3Threat>=M._gt3Racecraft.THREAT_SCORE)
+          and overlapsOBB_OBB(v.posMiddle, v.vx, v.vy, v.vz, segC, segVx, segVy, segVz) then
           stopFlag = true
           local vRearXnorm, vFrontXnorm = v.posRear:xnormOnLine(n1.pos, n2.pos), v.posFront:xnormOnLine(n1.pos, n2.pos)
           --plan.distances = min(distOnPlan, plan.distances)
@@ -2332,7 +2432,9 @@ local function calculateTrafficTargetSpeed(plan, trafficObjects)
             ego.race_d = 0.5 * ego.length
             -- PERERACING HOOK START --
             local pressure = pereAiModule.getPressureFactor(parameters, aggression)
-            local timeGap  = ego.race_time_gap * (1 - pressure * 0.75)
+            -- PERERACING RACE TUNING START (ramming guard, v0.16)
+            local timeGap  = ego.race_time_gap * (1 - pressure * 0.65)
+            -- PERERACING RACE TUNING END
             local catchAgg = ego.race_catchAgg * (1 + pressure * 2.0)
 
             local ego2PlDist = ego2PlDist_0 - ego.speed * timeGap
@@ -2351,8 +2453,11 @@ local function calculateTrafficTargetSpeed(plan, trafficObjects)
             plan.trafficMinProjSpeed = min(velProjOnSeg, plan.trafficMinProjSpeed)
           end
 
-          tableRemove(trafficObjects, j)
-          trafficObjCount = trafficObjCount - 1
+          -- The racecraft pass and following checks still need this observation.
+          if not parameters.gt3RaceEnabled then
+            tableRemove(trafficObjects, j)
+            trafficObjCount = trafficObjCount - 1
+          end
         end
 
         --if plan.trafficTargetSpeed == 0 then break end -- unseful with stop flag because If trafficTargetSpeed is 0, the loop will break (I passed through oberlapOBB)
@@ -2376,6 +2481,11 @@ local function calculateTrafficTargetSpeed(plan, trafficObjects)
   end
   -- PERERACING HOOK END --
   plan.trafficTargetSpeed = sqrt(plan.trafficTargetSpeed)
+  -- A caught car is an overtake target even after the closing speed has gone.
+  -- Expose it through the plan so the lane search (a very large function) does
+  -- not have to add another traffic snapshot upvalue.
+  plan.gt3CloseTargetAhead = parameters.gt3RaceEnabled and parameters.gt3RacecraftAttack==true
+    and M._gt3Racecraft.closeTargetAhead(trafficObjects,ego)
 end
 
 local function offsetPlan(plan, altPlan, side)
@@ -3160,10 +3270,9 @@ local function raceplanAhead(route, baseRoute, pmode)
     M._gt3GripPlanner.annotate(n1,curvCeiling,crestCeiling,parameters.gt3RaceEnabled)
     n1.speed = min(curvCeiling, crestCeiling) -- available centripetal acceleration * radius
     M._gt3Surface.applyCeiling(n1)
-    -- v3.4.6: applyCeiling clamped n.speed with the surface ceiling.
-    -- Re-fold crest and curvature caps to guarantee curvature limits cannot be breached.
-    if n1.gt3CrestCapSq and n1.gt3CrestCapSq<n1.speed then n1.speed=n1.gt3CrestCapSq end
-    if curvCeiling<n1.speed then n1.speed=curvCeiling end
+    local attackPace=(parameters.gt3RacecraftAttack and parameters.gt3RaceEnabled)
+      and (parameters.gt3RacecraftAttackPace or 1.015) or 1
+    M._gt3Surface.applyAeroPace(n1,sqrt(max(0,curvCeiling)),attackPace)
   end
   plan[plan.planCount].acc_max = plan[plan.planCount-1].acc_max
 
@@ -3545,7 +3654,7 @@ local function planAhead(route, baseRoute)
       else
         traffic.totalCachedVehicles = traffic.totalCachedVehicles + 1
 
-        if ego.speed > 1 and v.vel:dot(ego.dirVec) > 0 and ((parameters.gt3RaceEnabled and M._gt3Racecraft.withinRoadHeight(ego,v.posFront,4)) or (not parameters.gt3RaceEnabled and abs(v.posFront.z - ego.pos.z)<4)) then
+        if ego.speed > 1 and v.vel:dot(ego.dirVec) > 0 and ((parameters.gt3RaceEnabled and M._gt3Racecraft.withinRoadHeight(ego,v.posFront,2)) or (not parameters.gt3RaceEnabled and abs(v.posFront.z - ego.pos.z)<4)) then
           local xnorm = v.posFront:xnormOnLinePointVec(midPos, ego.dirVec)
           if xnorm > -ego.length and xnorm < ego.length then
             vRightVec:setCross(v.dirVec, v.dirVecUp)
@@ -4089,10 +4198,9 @@ local function planAhead(route, baseRoute)
       M._gt3GripPlanner.annotate(n1,curvCeiling,crestCeiling,parameters.gt3RaceEnabled)
       n1.speed = min(curvCeiling, crestCeiling) -- available centripetal acceleration * radius
       M._gt3Surface.applyCeiling(n1)
-      -- v3.4.6: applyCeiling clamped n.speed with the surface ceiling.
-      -- Re-fold crest and curvature caps to guarantee curvature limits cannot be breached.
-      if n1.gt3CrestCapSq and n1.gt3CrestCapSq<n1.speed then n1.speed=n1.gt3CrestCapSq end
-      if curvCeiling<n1.speed then n1.speed=curvCeiling end
+      local attackPace=(parameters.gt3RacecraftAttack and parameters.gt3RaceEnabled)
+        and (parameters.gt3RacecraftAttackPace or 1.015) or 1
+      M._gt3Surface.applyAeroPace(n1,sqrt(max(0,curvCeiling)),attackPace)
     end
     plan[plan.planCount].acc_max = plan[plan.planCount-1].acc_max
 
@@ -5502,7 +5610,7 @@ local function throttleBrakeController(plan)
   local throttle_target = throttleAccModel:getX(acc_target)
 
   -- Smooth throttle command
-  local rateTAM = throttle_target >= throttleAccModelSmoother.state and linearScale(aggression, 0.3, 1, 0.8, 5) or 1e30
+  local rateTAM = throttle_target >= throttleAccModelSmoother.state and linearScale(aggression, 0.3, 1, 1.5, 12) or 1e30
   local throttle = throttleAccModelSmoother:getWithRate(throttle_target, dt, rateTAM)
 
   -- Brake control
@@ -5521,14 +5629,24 @@ end
 
 M.updateGFX = nop
 -- Keep traffic-state captures outside updateGFX's LuaJIT upvalue limit.
-M._gt3CommitPass=function() M._gt3Racecraft.commitPass(traffic.objects,ego) end
+M._gt3CommitPass=function(plan)
+  return M._gt3Racecraft.canCommitOnApproach(plan,ego) and M._gt3Racecraft.commitPass(traffic.objects,ego)
+end
 M._gt3HoldPass=function() return M._gt3Racecraft.holdPass(traffic.objects,ego,dt) end
 M._gt3ClearAir=function()
   for id,car in pairs(mapmgr.getObjects() or {}) do
     local p=id~=objectId and (car.posMiddle or car.pos)
     if p then
-      local dx,dy,dz=p.x-ego.pos.x,p.y-ego.pos.y,p.z-ego.pos.z
-      if dx*dx+dy*dy<10000 and M._gt3Racecraft.roadRelation(ego,p)~=false then return false end
+      local dx,dy=p.x-ego.pos.x,p.y-ego.pos.y
+      if dx*dx+dy*dy<10000 then
+        -- Equal-speed and adjacent-lane cars should not disable the race
+        -- approach. With no velocity evidence, retain the same-road guard.
+        if car.vel then
+          if M._gt3Racecraft.trafficThreat(ego,car)>=M._gt3Racecraft.THREAT_SCORE then return false end
+        elseif M._gt3Racecraft.withinRoadHeight(ego,p,2) then
+          return false
+        end
+      end
     end
   end
   return true
@@ -5536,7 +5654,7 @@ end
 M._gt3FollowingLimit=function()
   local n=currentRoute and currentRoute.plan and currentRoute.plan[1]
   local available=n and (M._gt3Surface.acceleration(ego.speedSq,n,true) or acc_eval(ego.speedSq,n.acc_max,abs(n.curvature),n.gt3BrakeAccel))
-  local brakingMult=(parameters.gt3RacecraftAttack and .92) or .85
+  local brakingMult=(parameters.gt3RacecraftAttack and .95) or .90
   local braking=min(ego.staticFrictionCoef*g*brakingMult,available or math.huge)
   return M._gt3Racecraft.followingLimit(traffic.objects,ego,braking,parameters)
 end
@@ -5549,9 +5667,242 @@ M._gt3PhysicalBrakePlan=function(plan)
   if parameters.gt3PhysicalApproachPaceEnabled==true and plan.gt3BrakeActuator and a and b
     and a.gt3SurfaceForceActive and a.gt3SurfaceForce then
     local available,normal,lateral=M._gt3Surface.forceBudget(ego.speedSq,a.gt3SurfaceForce)
-    return available*.85,min(a.speed or 0,b.speed or 0),lateral
+    return available*.90,min(a.speed or 0,b.speed or 0),lateral
   end
 end
+-- Braking authority used by the battle following model. Kept separate from
+-- the native traffic planner so the standalone controller can share it.
+M._gt3SoloBraking=function()
+  local n=currentRoute and currentRoute.plan and currentRoute.plan[1]
+  local available=n and (M._gt3Surface.acceleration(ego.speedSq,n,true)
+    or acc_eval(ego.speedSq,n.acc_max,abs(n.curvature),n.gt3BrakeAccel))
+  return min(ego.staticFrictionCoef*g*.90,available or math.huge)
+end
+-- The standalone controller returns before the native planner refreshes
+-- traffic.objects, so build a small live opponent list from the same map
+-- source. Width and length come from the existing cache where possible.
+M._gt3SoloOpponents=function(snapshotTime)
+  local list={}
+  for plID,vI in pairs(mapmgr.getObjects() or {}) do
+    if plID~=objectId and vI.pos then
+      local cached=traffic.cache[plID]
+      local width=obj:getObjectInitialWidth(plID) or (cached and cached.width) or 1.9
+      local length=obj:getObjectInitialLength(plID) or (cached and cached.length) or 4.5
+      local p,heading,velocity=vI.pos,vI.dirVec,vI.vel
+      local position={x=p.x,y=p.y,z=p.z}
+      local dir=heading and {x=heading.x,y=heading.y,z=heading.z}
+      local vel=velocity and {x=velocity.x,y=velocity.y,z=velocity.z} or {x=0,y=0,z=0}
+      local x,y,z=obj:getObjectFrontPositionXYZ(plID)
+      local middle=position
+      if x and y and z and dir then
+        middle={x=x-dir.x*length*.5,y=y-dir.y*length*.5,z=z-dir.z*length*.5}
+      end
+      list[#list+1]={id=vI.id or plID,snapshotTime=snapshotTime,pos=position,posMiddle=middle,vel=vel,dirVec=dir,
+        hasVelocity=velocity~=nil,width=width,length=length,touching=vI.objectCollisions and vI.objectCollisions[objectId]}
+    end
+  end
+  return list
+end
+M.setGt3SessionPace=function(mode, speed, lane, leader, token)
+  M.gt3SessionPace = mode and {mode=mode,speed=speed,lane=lane,leader=leader,token=token} or nil
+  M._gt3SoloBattle.reset()
+  M._gt3SoloPlanner.reset()
+  M.gt3SoloReacquire=nil
+  return M.mode=='manual' and parameters.gt3StandaloneSoloEnabled
+    and M._gt3Surface.activeLine(parameters) and M._gt3Surface.activeForce(parameters)
+end
+
+-- Test the complete drive controller through the mission's existing input
+-- ownership and timing, before the native steering and pedal planners.
+M._stepGt3SoloPlanner=function()
+  local measure=parameters.gt3MeasureStandaloneCost and os.clock()
+  local previous=M.gt3SoloPlanState
+  M.gt3SoloPlanState=nil
+  local blocked
+  if not parameters.gt3StandaloneSoloEnabled then blocked='standalone_disabled'
+  elseif M.mode~='manual' then blocked='standalone_ai_mode'
+  elseif M.speedMode and M.speedMode~='off' then blocked='standalone_speed_override'
+  elseif not M._gt3Surface.activeForce(parameters) or not M._gt3Surface.activeLine(parameters) then
+    blocked='standalone_surface_unavailable'
+  end
+  if blocked then
+    if parameters.gt3SoloBattleEnabled and ((previous and previous.active) or M.gt3SoloReacquire) then
+      M.gt3SoloReacquire=3
+    end
+    M._gt3SoloBattle.reset()
+    if M._gt3SoloPlanner.plan then M._gt3SoloPlanner.reset() end
+    M.gt3SoloPlanState={active=false,owner='native',reason=blocked}
+    return false
+  end
+  if M.gt3SoloReacquire then
+    local reference=M._gt3Surface.projectPreferred(ego.pos)
+    local tangent=reference and reference.tangent
+    local aligned=tangent and ego.dirVec.x*tangent[1]+ego.dirVec.y*tangent[2]+ego.dirVec.z*tangent[3]>.60
+    M.gt3SoloReacquire=aligned and M.gt3SoloReacquire-1 or 3
+    if M.gt3SoloReacquire>0 then
+      M.gt3SoloPlanState={active=false,owner='native',reason='standalone_reacquiring'}
+      return false
+    end
+    M.gt3SoloReacquire=nil
+  end
+  local driverName=parameters.gt3ValidationDriverProfile or parameters.gt3RaceDriverProfile
+  local driver=driverName and M._gt3SoloPlanner.driverProfiles[driverName]
+  local battle
+  local session=M.gt3SessionPace
+  if session and session.mode=='formation' then
+    if not session.gearConfirmed then
+      local gearbox=powertrain.getDevice('gearbox')
+      if gearbox and gearbox.setGearIndex and gearbox.maxGearIndex>=3 then
+        -- BeamNG's sequential device accepts only one forward shift at a time.
+        if gearbox.gearIndex==3 then
+          session.gearConfirmed=true
+          obj:queueGameEngineLua(string.format('extensions.gt3SessionFlow.gearConfirmed(%d,%d,3)',session.token,objectId))
+        elseif gearbox.targetGearIndex==nil or gearbox.targetGearIndex==gearbox.gearIndex or gearbox.gearIndex==0 then
+          gearbox:setGearIndex(3)
+        end
+      end
+      driveCar(0,0,0,1)
+      return true
+    end
+    if session.token and ego.speed >= 95/3.6 then
+      local matched=0
+      for _, wheel in pairs(wheels.wheels) do
+        if not wheel.isBroken and abs((wheel.wheelSpeed or 0)-ego.speed)<ego.speed*.15 then
+          matched=matched+1
+        end
+      end
+      if matched==4 and electrics.values.gearIndex==3 then
+        obj:queueGameEngineLua(string.format('extensions.gt3SessionFlow.wheelsConfirmed(%d,%d)',session.token,objectId))
+        session.token=nil
+      end
+    end
+    local lead=session.leader and (mapmgr.getObjects() or {})[session.leader]
+    battle=M._gt3SoloPlanner.formationPace(M._gt3Surface,ego,session,lead)
+  elseif type(parameters.gt3ValidationLeadSpeedMps)=='number' then
+    battle={mode='validation_lead',speedCap=max(0,parameters.gt3ValidationLeadSpeedMps),
+      offsetM=parameters.gt3ValidationLeadOffsetM}
+  elseif parameters.gt3SoloBattleEnabled then
+    local braking=M._gt3SoloBraking()
+    if previous and previous.active then braking=min(braking,previous.usableBrakingMps2 or braking) end
+    local observation
+    if parameters.gt3SoloBattlePathEnabled and previous and previous.egoSpeedMps and dt>0 then
+      local slip=M.gt3PedalDiagnostics and M.gt3PedalDiagnostics.driveSlipRatio or 0
+      local authority=1-.60*clamp((slip-.08)/.14,0,1)
+      if previous.throttle>.65 and (previous.usableDriveMps2 or 0)>2 then
+        local measured=(ego.speed-previous.egoSpeedMps)/dt
+        if measured>0 then authority=min(authority,clamp(measured/previous.usableDriveMps2,.55,1)) end
+      end
+      observation={condition=previous.gripCondition,driveAuthority=authority,
+        clearAirPaceMps=previous.clearAirPaceMps,usableDriveMps2=previous.usableDriveMps2,
+        passPreviewDistanceM=previous.passPreviewDistanceM,
+        riskWindows=parameters.gt3SoloRiskWindows,brakeReserveWindows=parameters.gt3SoloBrakeReserveWindows,
+        aeroScale=previous.aeroPreviewScale,driver=driver}
+    end
+    local trafficSnapshot=M._gt3SoloOpponents(M._gt3SoloBattle.clock+dt)
+    battle=M._gt3SoloBattle.update(M._gt3Surface,ego,trafficSnapshot,parameters,dt,braking,observation)
+    if parameters.gt3ValidationPaceLimitMps then
+      battle.validationPaceLimitMps=parameters.gt3ValidationPaceLimitMps
+      if battle.trafficLine and parameters.gt3ValidationPaceLimitMps<(battle.speedCap or math.huge) then
+        battle.trafficPaceSource='validation_speed_cap'
+      end
+      battle.speedCap=min(battle.speedCap or math.huge,parameters.gt3ValidationPaceLimitMps)
+    elseif type(parameters.gt3ValidationPaceBias)=='number' then
+      battle.paceBias=parameters.gt3ValidationPaceBias
+    elseif not driver and obj and obj.getId then
+      battle.paceBias=((obj:getId()%5)-2)*.0075
+    end
+  elseif not M._gt3ClearAir() then
+    M._gt3SoloBattle.reset()
+    if M._gt3SoloPlanner.plan then M._gt3SoloPlanner.reset() end
+    M.gt3SoloPlanState={active=false,owner='native',reason='standalone_traffic_blocked'}
+    return false
+  end
+  if session and session.mode=='warmup' then
+    battle=battle or {mode='warmup'}
+    battle.path=nil
+    battle.offsetM=0
+    battle.speedCap=min(battle.speedCap or math.huge,session.speed)
+  end
+  M._gt3Surface.selectLineRepair(parameters,not session)
+  local condition=M._gt3Surface.gripCondition(ego,parameters)
+  local tireState={drivenLoaded=0}
+  local wheelCount,load=0,0
+  for _,wheel in pairs(wheels.wheels or {}) do
+    if not wheel.isBroken and type(wheel.downForceRaw)=='number' then
+      wheelCount=wheelCount+1
+      load=load+max(0,wheel.downForceRaw)
+    end
+    if wheel.isPropulsed and not wheel.isBroken and (wheel.downForceRaw or 0)>250 then
+      tireState.drivenLoaded=tireState.drivenLoaded+1
+      local slip=M._gt3AxleBrake.longitudinalSlip(wheel,obj,ego.dirVec,ego.upVec,3)
+      if slip then tireState.driveSlip=max(tireState.driveSlip or 0,slip) end
+    end
+  end
+  local brakeActuator=M._gt3BrakeActuator
+  local brakeConfigured=brakeActuator.configure(v and v.data and v.data.nodes)
+  if wheelCount==4 and brakeConfigured then tireState.normalLoad=load/brakeActuator.mass end
+  local aeroSampleDelay=0
+  if parameters.gt3MeasuredAeroPreview and battle and battle.draftGapM and ego.speed>=40 and brakeConfigured then
+    aeroSampleDelay=(previous and previous.aeroSampleDelay or 0)-dt
+    tireState.measuredAeroScale=previous and previous.aeroMeasuredScale
+    if aeroSampleDelay<=0 then
+      aeroSampleDelay=.12
+      local ok,force=pcall(function() return obj:calcTotalAeroForces() end)
+      local measured=ok and force and -force:dot(ego.upVec)
+      local profile=M._gt3Surface.profile
+      -- The configured force envelope includes more aero than the chassis
+      -- getter reports in clean air. Normalize against the measured baseline.
+      local clean=.80*profile.downforceCoefficient*min(ego.speed,profile.calibratedMaxSpeedMps)^2*brakeActuator.mass
+      tireState.measuredAeroScale=measured and measured>0 and clean>100 and clamp(measured/clean,.25,1) or nil
+    end
+  end
+  local convertBrake=brakeConfigured and function(request,budget)
+    return brakeActuator.pedal(request,budget,wheels.wheels)
+  end or nil
+  local command,reason=M._gt3SoloPlanner.step(M._gt3Surface,ego,dt,-obj:getYawAngularVelocity(),condition,tireState,convertBrake,
+    parameters.gt3SoloRiskWindows,aggression,parameters.gt3SoloBrakeLeadWindows,
+    parameters.gt3SoloLateralDampingWindows,parameters.gt3SoloYawDampingWindows,parameters.gt3SoloBrakeReserveWindows,
+    battle,driver)
+  if not command then
+    if session and session.mode=='formation' then
+      driveCar(0,0,.35,0)
+      return true
+    end
+    if parameters.gt3SoloBattleEnabled and previous and previous.active then M.gt3SoloReacquire=3 end
+    M._gt3SoloBattle.reset()
+    M.gt3SoloPlanState={active=false,owner='native',reason=reason}
+    return false
+  end
+  command.active=true
+  command.owner='standalone'
+  command.battle=battle
+  command.driverProfile=driver and driverName or nil
+  if parameters.gt3MeasuredAeroPreview then
+    command.aeroSampleDelay=aeroSampleDelay
+    command.aeroMeasuredScale=tireState.measuredAeroScale
+  end
+  if measure then command.controllerCostMs=(os.clock()-measure)*1000 end
+  if parameters.gt3SoloBattlePathEnabled then command.egoSpeedMps=ego.speed end
+  local parkingBrake=0
+  if battle and battle.speedCap~=nil and battle.speedCap<3 and ego.speed<2.5 and command.brake>.015 then
+    -- Arcade converts service brake input at walking speed into reverse drive.
+    -- Use the parking brake for the last part of the stop and the hold.
+    parkingBrake=min(1,max(.25,command.brake*3))
+    command.brake=0
+  end
+  command.parkingBrake=parkingBrake
+  M.gt3SoloPlanState=command
+  M.gt3NativeTargetSpeed=command.target
+  M.gt3PedalDecision={reason=command.reason,action=(command.brake>.02 or parkingBrake>0) and 'brake' or (command.throttle>.02 and 'throttle' or 'coast')}
+  M.gt3PedalDiagnostics={requestedThrottle=command.throttle,requestedBrake=command.brake,driveSlipRatio=tireState.driveSlip}
+  if M._gt3Diagnostics then
+    M._gt3Diagnostics.rawThrottle=command.throttle
+    M._gt3Diagnostics.rawBrake=command.brake
+  end
+  driveCar(command.steering,command.throttle,command.brake,parkingBrake)
+  return true
+end
+
 local function updateGFX(dtGFX)
   dt = dtGFX
   M._applyGt3SessionSettings()
@@ -5559,9 +5910,21 @@ local function updateGFX(dtGFX)
   -- Run before map/route/ignition early returns, including route-done holds.
   if parameters.gt3RaceEnabled then
     M.gt3RetirementReason=M._gt3Health.update(dt,obj:getPosition(),obj:getVelocity():length(),
-      currentRoute and currentRoute.plan and currentRoute.plan.targetSpeed or 0,
+      (M.gt3SoloPlanState and M.gt3SoloPlanState.target) or
+        (currentRoute and currentRoute.plan and currentRoute.plan.targetSpeed) or 0,
       lastCommand.throttle,powertrain.getDevicesByCategory('engine'))
-    if M.gt3RetirementReason then driveCar(0,0,1,1);return end
+    if M.gt3RetirementReason then
+      M._gt3SoloBattle.reset()
+      if M._gt3SoloPlanner.plan then M._gt3SoloPlanner.reset() end
+      M.gt3SoloPlanState={active=false,owner='retirement_hold',reason=M.gt3RetirementReason}
+      -- In Arcade, service brake at low speed selects reverse instead of
+      -- holding all four brakes. A retired car has no further shift task.
+      local main=controller.mainController
+      local gearboxMode=main and (main.gearboxBehavior or electrics.values.gearboxMode)
+      if gearboxMode=='arcade' and main.setGearboxMode then main.setGearboxMode('realistic') end
+      driveCar(0,0,1,1)
+      return
+    end
   end
 
   if mapData ~= mapmgr.mapData then
@@ -5604,6 +5967,7 @@ local function updateGFX(dtGFX)
     ego.gt3BaseFrictionCoef,ego.gt3SelectedTireGrip,parameters.gt3RaceEnabled)
 
   dataLogger.logData()
+  if M._stepGt3SoloPlanner() then return end
 
   if M.mode == 'slotTraffic' then
     slotTrafficTarget.age = slotTrafficTarget.age + dt
@@ -5775,7 +6139,8 @@ local function updateGFX(dtGFX)
 
 
         -- create Left plan
-        if mainPlan.distancesV < 10000 then
+        local committed=parameters.gt3RaceEnabled and currentRoute.plan_index and M._gt3HoldPass()
+        if committed or mainPlan.distancesV < 10000 then
           -- Initialize Left plan
           mainPlan.buildN = true
           if not currentRoute.planL then
@@ -5800,6 +6165,12 @@ local function updateGFX(dtGFX)
           -- Search the best plan
           local plan_index
           local trafficLimited = (mainPlan.trafficTargetSpeed or math.huge) + .5 < (mainPlan.originaltargetSpeed or mainPlan.targetSpeed)
+          -- Matching a caught car keeps trafficLimited false, which used to
+          -- disable every attack bypass in the lane search. Treat a close
+          -- opponent as a pass target so the offset plans are evaluated even
+          -- when no closing speed has built up yet.
+          local closeAhead = mainPlan.gt3CloseTargetAhead
+          local attackTraffic = parameters.gt3RacecraftAttack and (trafficLimited or closeAhead)
           local current_cost = (trafficLimited and parameters.gt3RacecraftAttack) and min(mainPlan.targetSpeed, mainPlan.trafficTargetSpeed or mainPlan.targetSpeed) or mainPlan.targetSpeed
           local current_trafficSpeed = mainPlan.trafficTargetSpeed
           local current_throttle = clamp((mainPlan.targetSpeed - ego.speed) * parameters.throttleKp, 0, 1)
@@ -5815,17 +6186,19 @@ local function updateGFX(dtGFX)
           do
             local kplan = currentRoute.planL
             -- speed_check: if attacking in traffic, alternative lane does not need to beat unobstructed geometry
-            if not (parameters.gt3RacecraftAttack and trafficLimited) and kplan.targetSpeed <= current_cost + speed_margin then goto continue end
+            if not (attackTraffic) and kplan.targetSpeed <= current_cost + speed_margin then goto continue end
             -- time_check: check if alternative plan is faster (minor time)
-            if not (parameters.gt3RacecraftAttack and trafficLimited) and kplan.planLen >= (cost_time - time_margin) * kplan.targetSpeed then goto continue end
+            if not (attackTraffic) and kplan.planLen >= (cost_time - time_margin) * kplan.targetSpeed then goto continue end
             -- traffic_check: check if trafficTargetSpeed of alternative plan is greater than current one
-            if not (parameters.gt3RacecraftAttack and trafficLimited) then
+            if not (attackTraffic) then
               if kplan.trafficTargetSpeed <= current_trafficSpeed + speed_margin then goto continue end
             else
-              if kplan.trafficTargetSpeed < current_trafficSpeed * 0.95 and (kplan.distances or 0) <= (mainPlan.distances or 0) then goto continue end
+              local laneBlocked = (kplan.trafficTargetSpeed or math.huge) + .5
+                < (kplan.originaltargetSpeed or kplan.targetSpeed or 0)
+              if laneBlocked and (kplan.distances or 0) <= (mainPlan.distances or 0) then goto continue end
             end
             -- throttle_check: check if alternative plan is rising the throttle value (only when I'm not braking or I'm braking for traffic conditions)
-            local throttle_check = M._gt3Racecraft.allowPassThrottle(parameters,mainPlan,lastCommand.throttle,current_throttle,clamp((kplan.targetSpeed-ego.speed)*parameters.throttleKp,0,1),delta_throttle)
+            local throttle_check = M._gt3Racecraft.allowPassThrottle(parameters,mainPlan,lastCommand.throttle,current_throttle,clamp((kplan.targetSpeed-ego.speed)*parameters.throttleKp,0,1),delta_throttle,attackTraffic)
             if not throttle_check then goto continue end
             -- side_check: avoid overtake if it is against side avoidance manouver
             if ((mainPlan.dispLat and mainPlan.dispLat ~= 0) and -mainPlan.dispLat or 1) <= 0 then goto continue end
@@ -5834,14 +6207,8 @@ local function updateGFX(dtGFX)
             local dSqLengthInv = 1 / (d:squaredLength() + 1e-30)
             local kcurvature = 2 * abs(d:dot(n)) * dSqLengthInv
             local axSq = square(0.5 * max(egoSqspeed - square(kplan[kplan.targetSeg].speed), 0)) * dSqLengthInv
-            local acc_limit = square(mainPlan[1].acc_max)
-            if not (parameters.gt3RacecraftAttack and trafficLimited) then
-              acc_limit = max(0, acc_limit - axSq)
-            else
-              acc_limit = acc_limit * 0.7
-            end
-            local acc_check = square(egoSqspeed * kcurvature) >= acc_limit
-            if acc_check then goto continue end
+            if not M._gt3Racecraft.allowPassAcceleration(square(egoSqspeed*kcurvature),axSq,
+                square(mainPlan[1].acc_max),attackTraffic) then goto continue end
             -- commit plan
             current_cost = kplan.targetSpeed
             plan_index = 1
@@ -5853,17 +6220,19 @@ local function updateGFX(dtGFX)
           do
             local kplan = currentRoute.planR
             -- speed_check: if attacking in traffic, alternative lane does not need to beat unobstructed geometry
-            if not (parameters.gt3RacecraftAttack and trafficLimited) and kplan.targetSpeed < current_cost + speed_margin then goto continue end
+            if not (attackTraffic) and kplan.targetSpeed < current_cost + speed_margin then goto continue end
             -- time_check: check if alternative plan is faster (minor time)
-            if not (parameters.gt3RacecraftAttack and trafficLimited) and kplan.planLen > (cost_time - time_margin) * kplan.targetSpeed then goto continue end
+            if not (attackTraffic) and kplan.planLen > (cost_time - time_margin) * kplan.targetSpeed then goto continue end
             -- traffic_check: check if trafficTargetSpeed of alternative plan is greater than current one
-            if not (parameters.gt3RacecraftAttack and trafficLimited) then
+            if not (attackTraffic) then
               if kplan.trafficTargetSpeed < current_trafficSpeed + speed_margin then goto continue end
             else
-              if kplan.trafficTargetSpeed < current_trafficSpeed * 0.95 and (kplan.distances or 0) <= (mainPlan.distances or 0) then goto continue end
+              local laneBlocked = (kplan.trafficTargetSpeed or math.huge) + .5
+                < (kplan.originaltargetSpeed or kplan.targetSpeed or 0)
+              if laneBlocked and (kplan.distances or 0) <= (mainPlan.distances or 0) then goto continue end
             end
             -- throttle_check: check if alternative plan is rising the throttle value (only when I'm not braking or I'm braking for traffic conditions)
-            local throttle_check = M._gt3Racecraft.allowPassThrottle(parameters,mainPlan,lastCommand.throttle,current_throttle,clamp((kplan.targetSpeed-ego.speed)*parameters.throttleKp,0,1),delta_throttle)
+            local throttle_check = M._gt3Racecraft.allowPassThrottle(parameters,mainPlan,lastCommand.throttle,current_throttle,clamp((kplan.targetSpeed-ego.speed)*parameters.throttleKp,0,1),delta_throttle,attackTraffic)
             if not throttle_check then goto continue end
             -- side_check: avoid overtake if it is against side avoidance manouver
             if ((mainPlan.dispLat and mainPlan.dispLat ~= 0) and mainPlan.dispLat or 1) <= 0 then goto continue end
@@ -5872,14 +6241,8 @@ local function updateGFX(dtGFX)
             local dSqLengthInv = 1 / (d:squaredLength() + 1e-30)
             local kcurvature = 2 * abs(d:dot(n)) * dSqLengthInv
             local axSq = square(0.5 * max(egoSqspeed - square(kplan[kplan.targetSeg].speed), 0)) * dSqLengthInv
-            local acc_limit = square(mainPlan[1].acc_max)
-            if not (parameters.gt3RacecraftAttack and trafficLimited) then
-              acc_limit = max(0, acc_limit - axSq)
-            else
-              acc_limit = acc_limit * 0.7
-            end
-            local acc_check = square(egoSqspeed * kcurvature) >= acc_limit
-            if acc_check then goto continue end
+            if not M._gt3Racecraft.allowPassAcceleration(square(egoSqspeed*kcurvature),axSq,
+                square(mainPlan[1].acc_max),attackTraffic) then goto continue end
             -- commit plan
             current_cost = kplan.targetSpeed
             plan_index = 2
@@ -5890,12 +6253,22 @@ local function updateGFX(dtGFX)
           -- Committ the best plan
           currentRoute.reAltplan = false
           mainPlan.prevdistances = mainPlan.distances
-          if plan_index then
-            if parameters.gt3RaceEnabled then M._gt3CommitPass() end
+          if committed then plan_index=currentRoute.plan_index end
+          if plan_index and (committed or not parameters.gt3RaceEnabled
+              or M._gt3CommitPass(plan_index == 1 and currentRoute.planL or currentRoute.planR)) then
             currentRoute.plan_index = plan_index
             currentRoute.offset = plan_index == 1 and currentRoute.planL.offset or currentRoute.planR.offset
-            -- If distance to the vehicle ahead is less than catching distance, I'll push the overtake using targetSpeed from geometry only
-            if mainPlan.distances > ego.race_d then
+            -- Drive the committed lane's envelope. The unshifted plan is
+            -- still blocked by the car being passed, so keeping its traffic
+            -- cap would make the attacker lift alongside instead of
+            -- completing the move. The lane plan's own traffic cap still
+            -- protects a third car occupying the chosen lane.
+            local lanePlan = plan_index == 1 and currentRoute.planL or currentRoute.planR
+            local laneSpeed = lanePlan and (lanePlan.originaltargetSpeed or lanePlan.targetSpeed)
+            local laneTraffic = lanePlan and (lanePlan.trafficTargetSpeed or math.huge) or math.huge
+            if parameters.gt3RaceEnabled and lanePlan and laneSpeed then
+              mainPlan.targetSpeed = min(mainPlan.originaltargetSpeed or laneSpeed, laneSpeed, laneTraffic)
+            elseif mainPlan.distances > ego.race_d then
               mainPlan.targetSpeed = mainPlan.originaltargetSpeed
             end
             -- Monitor distance between targetPos of current plan and desidered plan, do a full switch if my targetPos is too close or goes beyond the desired one
@@ -5904,7 +6277,7 @@ local function updateGFX(dtGFX)
             if square(targetError) < 0.8 or (plan_index == 1 and targetError < 0) or (plan_index == 2 and targetError > 0) then
               currentRoute.reAltplan = true
             end
-          elseif not (parameters.gt3RaceEnabled and currentRoute.plan_index and M._gt3HoldPass()) then
+          else
             currentRoute.plan_index = nil
             currentRoute.offset = nil
           end
@@ -6238,8 +6611,9 @@ local function updateGFX(dtGFX)
     M.gt3Following=nil
     if parameters.gt3RaceEnabled then
       local following=M._gt3FollowingLimit()
-      if following and following.speedMps<plan.targetSpeed then
-        plan.targetSpeed=following.speedMps;M.gt3Following=following
+      if following and following.brakeFraction>0 then
+        plan.targetSpeed=min(plan.targetSpeed,following.speedMps)
+        M.gt3Following=following
       end
     end
     local throttle, brake = throttleBrakeController(plan)
@@ -6249,15 +6623,22 @@ local function updateGFX(dtGFX)
       plan.gt3NativePowerPace=parameters.gt3NativePowerPaceEnabled==true and (parameters.gt3ExitPace~=false) and (inBattle or M._gt3ClearAir())
       plan.gt3BrakeResponse=parameters.gt3BrakeResponsePaceEnabled==true and (inBattle or M._gt3ClearAir()) and M._gt3BrakeResponse or nil
       plan.gt3BrakeActuator=M._gt3BrakeActuatorPlan()
+      plan.gt3BrakePreviewRiseRate=parameters.gt3ProgressiveBrakePreviewEnabled and parameters.gt3BrakeSlewEnabled
+        and not inBattle and (parameters.gt3BrakeSlewRisePerSec or 14) or nil
       plan.gt3PhysicalBrakeBudget,plan.gt3PhysicalProfileMin,plan.gt3PhysicalLateralAccel=M._gt3PhysicalBrakePlan(plan)
       throttle,brake,M.gt3PedalDecision=M._gt3Coast.decide(plan,ego,dt,lastCommand,electrics.values.gearIndex,M.speedMode,throttle,brake,(M.gt3ObstacleReading and M.gt3ObstacleReading.targetSpeed) or (M.gt3Following and M.gt3Following.speedMps))
+      if M.gt3Following then
+        throttle,brake=0,max(brake,M.gt3Following.brakeFraction)
+      end
     end
     if M._gt3Diagnostics then
       M._gt3Diagnostics.rawThrottle = throttle
       M._gt3Diagnostics.rawBrake = brake
     end
 
-    driveToTarget(targetPos, throttle, brake)
+    local clearBrakePreview=parameters.gt3RaceEnabled and plan.gt3RaceClearAir
+      and not M.gt3Following and M._gt3BrakeSlew.canReleaseForPreview(M.gt3PedalDecision)
+    driveToTarget(targetPos, throttle, brake, nil, clearBrakePreview)
   end
 end
 
@@ -6753,7 +7134,8 @@ M.getPilotTelemetry = function()
   return {actuator={active=parameters.gt3RaceEnabled==true and M.updateGFX==updateGFX,
       throttle=e.throttle,brake=e.brake,steering=e.steering_input},
     plan={zone=action,reason=M.gt3PedalDecision and M.gt3PedalDecision.reason,
-      entrySpeed=plan and plan.targetSpeed,brakeEnvelope=plan and plan.targetSpeed,
+      entrySpeed=(M.gt3SoloPlanState and M.gt3SoloPlanState.target) or (plan and plan.targetSpeed),
+      brakeEnvelope=(M.gt3SoloPlanState and M.gt3SoloPlanState.targetCeiling) or (plan and plan.targetSpeed),
       lateralG=sensors and sensors.gx and sensors.gx/9.80665,slipAngle=slip,
       racecraft=tactical.mode,recovery=M.gt3Stability and M.gt3Stability.active and 'SLIDE RECOVERY' or nil}}
 end
@@ -6784,7 +7166,17 @@ M.getFullTelemetryState = function()
     racecraftMode=M._gt3Racecraft.state and M._gt3Racecraft.state.mode,
     racecraftOffsetM=M._gt3Racecraft.state and M._gt3Racecraft.state.offsetM,racecraftLaneTargetM=M._gt3Racecraft.state and M._gt3Racecraft.state.laneTargetM,
     racecraftAttacking=parameters.gt3RacecraftAttack==true,racecraftDefending=parameters.gt3RacecraftDefend==true,
+    racecraftCommittedOpponent=M._gt3Racecraft.passOpponent,
+    racecraftCommittedSide=currentRoute and currentRoute.plan_index,
+    racecraftPassAge=M._gt3Racecraft.passOpponent and M._gt3Racecraft.passAge or nil,
+    racecraftPassOverlapped=M._gt3Racecraft.passOpponent and M._gt3Racecraft.passOverlapped or nil,
+    racecraftPassReleaseReason=M._gt3Racecraft.passReleaseReason,
+    racecraftPassUnseenS=M._gt3Racecraft.passUnseen>0 and M._gt3Racecraft.passUnseen or nil,
+    racecraftDefenseSide=M._gt3Racecraft.side,
+    racecraftDefenseLockRemainingS=M._gt3Racecraft.defendHold>0 and M._gt3Racecraft.defendHold or nil,
+    racecraftDefenseTargetM=plan and plan.gt3DefenseTarget,
     followingTargetSpeed=M.gt3Following and M.gt3Following.speedMps,followingGapM=M.gt3Following and M.gt3Following.gapM,
+    followingBrakeFraction=M.gt3Following and M.gt3Following.brakeFraction,
     surfaceJoinFraction=plan and plan.gt3SurfaceJoinFraction,surfaceTrafficBypass=plan and plan.gt3BaselineTraffic}
   local obstacle=M.gt3ObstacleReading
   for k,v in pairs(M.gt3PedalDiagnostics or {}) do result[k]=v end
@@ -6817,8 +7209,11 @@ M.getFullTelemetryState = function()
         roadCenterXYZ=point(p.posOrig),halfWidth=p.halfWidth,targetSpeed=p.speed,pathIndex=p.pathidx,
         curvature=p.curvature,verticalCurvature=p.curvatureZ,accelerationBudget=p.acc_max,brakingAccelerationBudget=p.gt3BrakeAccel,
         horizontalSpeedCeiling=p.gt3HorizontalSpeed,crestSpeedCeiling=p.gt3VerticalSpeed,
+        extraCornerSpeedMps=p.gt3SurfaceExtraCornerSpeed and p.gt3SurfaceExtraCornerSpeed>0 and p.gt3SurfaceExtraCornerSpeed or nil,
         crestKinkSpeedCeiling=p.gt3CrestCapSq and sqrt(max(0,p.gt3CrestCapSq)),
         surfaceCornerBudgetUsed=p.gt3SurfaceCornerBudgetUsed,
+        solvedBrakeApproach=p.gt3SolvedBrakeApproach,soloForceGeometry=p.gt3SoloForceGeometry,
+        surveyedCornerCeilingMps=p.gt3SurveyedCornerCeiling,
         connectionActive=p.gt3ConnectionActive,surfaceClipped=p.gt3SurfaceClipped,surfaceForceGeometry=p.gt3SurfaceForceGeometry,
         surfaceLateralCurvature=p.gt3SurfaceForce and p.gt3SurfaceForce.kL,
         surfaceNormalCurvature=p.gt3SurfaceForce and p.gt3SurfaceForce.kN,
@@ -6857,9 +7252,30 @@ M.getFullTelemetryState = function()
   result.surfaceModelError=M._gt3Surface.error
   result.surfaceLineEnabled=M._gt3Surface.activeLine(parameters)
   result.surfaceForceEnabled=M._gt3Surface.activeForce(parameters)
+  result.soloForcePlanEnabled=parameters.gt3SoloForcePlanEnabled==true
+  result.gearboxMode=electrics.values.gearboxMode
+  result.progressiveBrakePreviewEnabled=parameters.gt3ProgressiveBrakePreviewEnabled==true
+  result.settledExitPowerEnabled=parameters.gt3SettledExitPowerEnabled==true
+  result.standaloneSoloPlanner=M.gt3SoloPlanState
+  result.soloBattleEnabled=parameters.gt3SoloBattleEnabled==true
+  result.kallenhardExitLineActive=M._gt3Surface.kallenhardLineRepair~=nil
+  result.eiskurveLineActive=M._gt3Surface.eiskurveLineRepair~=nil
+  result.eschbachLineActive=M._gt3Surface.eschbachLineRepair~=nil
+  result.hatzenbachLineActive=M._gt3Surface.hatzenbachLineRepair~=nil
+  result.mutkurveExitLineActive=M._gt3Surface.mutkurveExitLineRepair~=nil
+  if M.gt3SoloPlanState and M.gt3SoloPlanState.active then
+    result.targetSpeed=M.gt3SoloPlanState.target
+    result.rawThrottle=M.gt3SoloPlanState.throttle
+    result.rawBrake=M.gt3SoloPlanState.brake
+    result.geometryTargetSpeed=M.gt3SoloPlanState.target
+    result.signedCurvatureDemand=M.gt3SoloPlanState.lateralCurvature
+    result.curvatureDemand=abs(M.gt3SoloPlanState.lateralCurvature or 0)
+  end
   result.surfacePlannerMode=plan and plan.gt3SurfaceMode
   result.surfaceModelSourceHash=M._gt3Surface.profile and M._gt3Surface.profile.sourceHashes['line_candidate.json']
-  result.experimentalBaselineId=M._gt3Surface.profile and M._gt3Surface.profile.restoredBaseline.id
+  result.surfaceExitKerbSurveyHash=M._gt3Surface.profile and M._gt3Surface.profile.sourceHashes['exit_kerb_dense_screen.json']
+  local restoredBaseline=M._gt3Surface.profile and M._gt3Surface.profile.restoredBaseline
+  result.experimentalBaselineId=restoredBaseline and restoredBaseline.id
   result.openingLineRepairActive=M._gt3Surface.lineRepair~=nil
   result.nativeControllerRevision=M.gt3NativeRaceVersion
   result.lineTracking=M.gt3LineTracking
@@ -6869,6 +7285,11 @@ M.getFullTelemetryState = function()
   result.surfaceCrestGeometryUsesOriginalDistances=plan and plan.gt3SurfaceOriginalCrestGeometry or false
   result.surfaceConnectionUsesFrontVelocity=plan and plan.gt3SurfaceConnectionUsesFrontVelocity or false
   result.surfaceConnectionLengthM=plan and plan.gt3SurfaceConnectionLength
+  result.surfaceConnectionPeakAddedCurvature=plan and plan.gt3SurfaceConnectionPeakAddedCurvature
+  result.surfaceConnectionUsesExitKerb=plan and plan.gt3SurfaceConnectionUsesExitKerb or nil
+  result.surfaceConnectionHeadingTransport=plan and plan.gt3SurfaceConnectionHeadingTransport or nil
+  result.surfaceConnectionHeadingTransportZone=parameters.gt3HeadingTransportZone
+  result.surfaceJunctionJoinSmoothed=plan and plan.gt3SurfaceJunctionJoinSmoothed or nil
   result.surfaceConnectionClearanceM=plan and plan.gt3SurfaceConnectionClearance
   result.surfaceConnectionFeasible=plan and plan.gt3SurfaceConnectionFeasible
   result.surfaceConnectionForceChecked=plan and plan.gt3SurfaceConnectionForceChecked or false

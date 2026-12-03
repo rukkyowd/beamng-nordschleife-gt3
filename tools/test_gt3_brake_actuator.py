@@ -34,7 +34,7 @@ local function vec(x,y,z)return{x=x,y=y,z=z,dot=function(a,b)return a.x*b.x+a.y*
 local ego={speed=35,pos=vec(0,0,0),vel=vec(35,0,0),dirVec=vec(1,0,0),rightVec=vec(0,1,0),staticFrictionCoef=1.5}
 local plan={planCount=10,targetSpeed=45,egoXnormOnSeg=0}
 for i=1,10 do plan[i]={pos=vec((i-1)*30,0,0),length=30,gt3HorizontalSpeed=100,gt3VerticalSpeed=100,speed=100}end
-plan[2].gt3HorizontalSpeed=math.sqrt(35^2-60*(.5+.0006*35^2+5.5))
+plan[2].gt3HorizontalSpeed=math.sqrt(35^2-60*(.5+.0006*35^2+7.5))
 local function run()coast.reset();return coast.decide(plan,ego,.05,{throttle=0,brake=0},4,nil,1,0,nil)end
 local t,baseline=run();assert(t==0 and baseline>0)
 plan.gt3BrakeActuator=actuator

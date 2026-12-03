@@ -40,6 +40,17 @@ assert(plan[1].gt3SurfaceForce.gripReserve==1,'reserve override cannot exceed no
 parameters.gt3SurfaceGripReserveOverride=nil
 surface.annotatePlan(plan,ego,parameters)
 assert(plan[1].gt3SurfaceForce.gripReserve==.95,'normal configured reserve remains authoritative without test override')
+parameters.gt3SurfaceGripReserve=1
+parameters.gt3DriverCornerReserve=.97
+surface.annotatePlan(plan,ego,parameters)
+assert(plan[1].gt3SurfaceForce.gripReserve==.97 and plan[1].gt3SurfaceForce.conditionScale==.6,
+ 'driver style only changes the planning reserve')
+parameters.gt3SurfaceGripReserveOverride=1
+surface.annotatePlan(plan,ego,parameters)
+assert(plan[1].gt3SurfaceForce.gripReserve==1,'matched test can run each driver at nominal planning reserve')
+parameters.gt3SurfaceGripReserveOverride=nil
+parameters.gt3DriverCornerReserve=nil
+parameters.gt3SurfaceGripReserve=.95
 local snap={schema=2,tyreGripTable={},wheelFlashGripState={}}
 for id=0,3 do snap.tyreGripTable[id]=1.2;snap.wheelFlashGripState[id]={modelCurveEnabled=true,modelCurveProfile='race',gripMultiplier=1.5};extensions.luukstyrethermalsandwear._gripRefresh.applied[id]=1.2 end
 extensions.luukstyrethermalsandwear.forzaRewindCaptureState=function()return snap end

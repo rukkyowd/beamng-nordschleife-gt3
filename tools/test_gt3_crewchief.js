@@ -1,701 +1,370 @@
-#!/usr/bin/env node
-/*
- * test_gt3_crewchief.js
- * --------------------------------------------------------------------------
- * Pure-logic tests for the GT3 Crew Chief director and phrasebook, plus an
- * asset audit that every clip id referenced in app.js exists in the shipped
- * pack manifest. No BeamNG and no browser required.
- *
- *   node tools/test_gt3_crewchief.js
- *   node tools/test_gt3_crewchief.js --verbose
- */
 'use strict';
 
-var fs = require('fs');
-var path = require('path');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const { spawnSync } = require('node:child_process');
+const app = require('../ui/modules/apps/GT3CrewChief/app.js');
 
-var MOD_ROOT = path.resolve(__dirname, '..');
-var APP_DIR = path.join(MOD_ROOT, 'ui/modules/apps/GT3CrewChief');
-var PACK_DIR = path.join(APP_DIR, 'audio/crewchief_en');
+let passed = 0;
+let failed = 0;
+function test(name, body) {
+  try {
+    body();
+    passed++;
+    console.log('  ok   ' + name);
+  } catch (error) {
+    failed++;
+    console.error('  FAIL ' + name + ': ' + error.message);
+  }
+}
 
-/* app.js expects a browser-ish global and registers an Angular directive. */
-global.window = global;
-var memStore = {};
-global.localStorage = {
-  getItem: function (k) { return Object.prototype.hasOwnProperty.call(memStore, k) ? memStore[k] : null; },
-  setItem: function (k, v) { memStore[k] = String(v); },
-  removeItem: function (k) { delete memStore[k]; },
-  clear: function () { memStore = {}; }
+const base = {
+  now: 10000, raceTime: 10, state: 'racing', playerId: 1, pos: 1,
+  spatial: { side: '', commit: false, backingOut: false }
 };
-global.angular = { module: function () { return { directive: function () {} }; } };
-
-var CC = require(path.join(APP_DIR, 'app.js'));
-
-var failures = 0, passed = 0;
-function test(name, fn) {
-  try { fn(); passed++; console.log('  ok   ' + name); }
-  catch (e) { failures++; console.log('  FAIL ' + name + '\n         ' + e.message); }
+const split = { lap: 2, sector: 1, at: 10, time: 137.4, previousBest: 137.7 };
+const frame = (extra) => ({ ...base, ...extra });
+const find = (calls, id) => calls.find(call => call.id === id);
+function started() {
+  const director = new app.RadioDirector();
+  director.tick(frame());
+  return director;
 }
-function eq(actual, expected, what) {
-  if (actual !== expected) {
-    throw new Error((what || 'value') + ': expected ' + JSON.stringify(expected) +
-                    ', got ' + JSON.stringify(actual));
+
+test('managed spotter never clears a side call that did not play', () => {
+  const radio = new app.RadioDirector(true);
+  radio.tick(base);
+  const queued = find(radio.tick(frame({ spatial: { side: 'left' } })), 'racecraft.side');
+  assert(queued);
+  assert(!find(radio.tick(frame({ now: 12000 })), 'racecraft.clear'));
+});
+test('managed spotter clears the direction the engine actually played', () => {
+  const radio = new app.RadioDirector(true);
+  radio.tick(base);
+  const queued = find(radio.tick(frame({ spatial: { side: 'left' } })), 'racecraft.side');
+  radio.acknowledge(queued);
+  const clear = find(radio.tick(frame({ now: 12000 })), 'racecraft.clear');
+  assert.deepEqual(clear.clips, ['cc4.spotter.clearLeft.1']);
+  radio.acknowledge(clear);
+  assert(!find(radio.tick(frame({ now: 14000 })), 'racecraft.clear'));
+});
+test('an old playback acknowledgment cannot transfer side state to another driver', () => {
+  const radio = new app.RadioDirector(true);
+  radio.tick(base);
+  const queued = find(radio.tick(frame({ spatial: { side: 'right' } })), 'racecraft.side');
+  radio.tick(frame({ playerId: 7 }));
+  radio.acknowledge(queued);
+  assert(!find(radio.tick(frame({ playerId: 7, now: 12000 })), 'racecraft.clear'));
+});
+test('an unplayed still-there reminder cannot create a new side alert', () => {
+  const radio = new app.RadioDirector(true);
+  radio.tick(base);
+  const frameOnLeft = frame({ spatial: { side: 'left' } });
+  radio.acknowledge(find(radio.tick(frameOnLeft), 'racecraft.side'));
+  assert(find(radio.tick({ ...frameOnLeft, now: 13500 }), 'racecraft.still'));
+  assert(!find(radio.tick({ ...frameOnLeft, now: 15100 }), 'racecraft.side'));
+});
+test('green fires immediately on entry', () => assert.equal(new app.RadioDirector().tick(frame({ raceTime: 0 }))[0].priority, 100));
+test('joining a running session does not announce a second green', () => assert(!find(new app.RadioDirector().tick(base), 'start.green')));
+test('green fires once for repeated racing frames', () => assert.equal(started().tick(base).length, 0));
+test('green remains immediate during mute', () => assert.equal(new app.RadioDirector().tick(frame({ muted: true, raceTime: 0 }))[0].id, 'start.green'));
+test('chequered is immediate', () => assert(find(started().tick(frame({ state: 'finished' })), 'finish.chequered').immediate));
+test('chequered revalidation rejects a restart', () => assert(!find(started().tick(frame({ state: 'finished' })), 'finish.chequered').hold(base)));
+test('fastest lap is immediate', () => {
+  const call = find(started().tick(frame({ fastestLap: { id: 1, lap: 2, time: 422 } })), 'pace.fastest');
+  assert(call.immediate);
+});
+test('another driver does not trigger personal fastest audio', () => {
+  assert.equal(started().tick(frame({ fastestLap: { id: 2, lap: 2, time: 422 } })).length, 0);
+});
+test('blue flag has priority 100 and validates against current flag', () => {
+  const call = find(started().tick(frame({ blueFlag: true })), 'safety.blue');
+  assert.equal(call.priority, 100);
+  assert(!call.hold(base));
+});
+test('yellow requires an active caution', () => {
+  const call = find(started().tick(frame({ flag: 'yellow' })), 'safety.hazard');
+  assert.equal(call.priority, 100);
+  assert(!call.hold(frame({ flag: 'green' })));
+});
+test('yellow and puncture register independently and revalidate on repair', () => {
+  const vehicleHealth = { generation: 1, wheels: { FL: { deflated: true } } };
+  const calls = started().tick(frame({ flag: 'yellow', vehicleHealth }));
+  assert(find(calls, 'safety.hazard'));
+  const call = find(calls, 'safety.damage.tyre.FL');
+  assert.deepEqual(call.clips, ['cc4.dmg.lfPuncture.1']);
+  assert(call.hold(frame({ vehicleHealth })));
+  assert(!call.hold(frame({ vehicleHealth: null })));
+  assert(!call.hold(frame({ vehicleHealth: { ...vehicleHealth, generation: 2 } })));
+  assert(!call.hold(frame({ vehicleHealth: { generation: 1, wheels: { FL: { deflated: false } } } })));
+});
+test('health query distinguishes all puncture corners, broken wheels and heat', () => {
+  const wheels = { FL: { broken: true } };
+  assert.deepEqual(app.healthQueryClips({ wheels, brakeTemp: 800 }), ['phrase.wheelDamage', 'phrase.brakesHot']);
+  for (const [corner, id] of Object.entries({ FL: 'lf', FR: 'rf', RL: 'lr', RR: 'rr' })) {
+    assert.deepEqual(app.healthQueryClips({ wheels: { [corner]: { deflated: true } } }), ['cc4.dmg.' + id + 'Puncture.1']);
   }
-}
-function deepEq(actual, expected, what) {
-  eq(JSON.stringify(actual), JSON.stringify(expected), what);
-}
-function ok(cond, what) { if (!cond) throw new Error(what || 'expected truthy'); }
-
-function makeState(o) {
-  o = o || {};
-  var pos = o.pos !== undefined ? o.pos : 3;
-  var interval = o.interval !== undefined ? o.interval : 4.0;
-  return {
-    version: 4,
-    session: {
-      state: o.state || 'racing',
-      lap: o.lap !== undefined ? o.lap : 1,
-      laps: o.laps !== undefined ? o.laps : 3,
-      sessionTime: o.raceTime !== undefined ? o.raceTime : 6,
-      sectorCount: 3
-    },
-    playerId: 1,
-    standings: [
-      { id: 2, pos: 1, interval: 0 },
-      { id: 3, pos: 2, interval: 2.0 },
-      { id: 1, pos: pos, interval: interval, blueFlag: !!o.blueFlag, isPlayer: true,
-        // In a normal race the leader's lap and the player's lap agree; tests
-        // that care about a lap-down driver pass playerLap explicitly.
-        lap: o.playerLap !== undefined ? o.playerLap : (o.lap !== undefined ? o.lap : 1),
-        lastLap: o.lastLap !== undefined ? o.lastLap : null,
-        bestLap: o.bestLap !== undefined ? o.bestLap : null },
-      { id: 4, pos: 4, interval: o.behindInterval !== undefined ? o.behindInterval : 6.0 }
-    ],
-    vehicles: [
-      { id: 2, pos: 1, status: o.statusAhead || null },
-      { id: 3, pos: 2, status: o.statusAhead || null }
-    ],
-    fastestLap: o.fastestLap || { id: 2, time: 100 },
-    player: { draft: { state: o.draft || 'clean air', gap: 5, level: 0 } },
-    flags: { session: o.state === 'finished' ? 'cheq' : 'green' }
-  };
-}
-
-function ctxAt(st, t, electrics, damage) {
-  return CC.buildContext(st, electrics || {}, damage || null, t);
-}
-
-console.log('\nGT3 Crew Chief - director / phrasebook tests\n');
-
-/* ------------------------------------------------------------ phrasebook */
-
-test('number atoms compose tens and units', function () {
-  deepEq(CC.Phrasebook.num(7), ['num.7']);
-  deepEq(CC.Phrasebook.num(45), ['num.40', 'num.5']);
-  deepEq(CC.Phrasebook.num(90), ['num.90']);
-  deepEq(CC.Phrasebook.num(103), ['num.1', 'num.hundred', 'num.3']);
+  assert.deepEqual(app.healthQueryClips(null), ['phrase.healthUnavailable']);
+  assert.deepEqual(app.healthQueryClips({ wheels: {} }), ['phrase.healthUnavailable']);
+});
+test('unheard damage retries and acknowledged damage waits for a new incident', () => {
+  const director = new app.RadioDirector(true);
+  const vehicleHealth = { generation: 1, wheels: { FL: { broken: true }, RR: { deflated: true } } };
+  const damageId = 'safety.damage.wheel.FL';
+  assert(find(director.tick(frame({ vehicleHealth })), damageId));
+  assert(!find(director.tick(frame({ now: 11000, vehicleHealth })), damageId));
+  const retry = director.tick(frame({ now: 13200, vehicleHealth }));
+  assert(find(retry, 'safety.damage.tyre.RR'));
+  director.acknowledge(find(retry, damageId));
+  assert(!find(director.tick(frame({ now: 17000, vehicleHealth })), damageId));
+  director.tick(frame({ now: 17500, vehicleHealth: { generation: 1, wheels: { FL: { broken: false } } } }));
+  assert(find(director.tick(frame({ now: 18000, vehicleHealth })), damageId));
+});
+test('overheating outranks spotting and traffic stays quiet alongside', () => {
+  const calls = started().tick(frame({ waterTemp: 106, spatial: { side: 'left' }, pos: 2 }));
+  assert.deepEqual(calls.map(call => call.priority), [80, 70]);
+});
+test('water call invalidates on recovery', () => {
+  const call = find(started().tick(frame({ waterTemp: 106 })), 'reliability.engine');
+  assert(!call.hold(frame({ waterTemp: 103 })));
+});
+test('overheating cooldown is category-wide', () => {
+  const d = started();
+  d.tick(frame({ waterTemp: 106 }));
+  assert.equal(d.tick(frame({ now: 10600, brakeEfficiency: .75 })).length, 0);
+});
+test('a brake temperature spike leaves the timing transmission available', () => {
+  const calls = started().tick(frame({ brakeTempMax: 800, sectorCrossing: split, leaderSector: 136.7 }));
+  assert(find(calls, 'lap_delta.split'));
+  assert(!calls.some(call => call.priority >= 80));
+});
+test('measured brake fade is a reliability warning and revalidates on recovery', () => {
+  const call = find(started().tick(frame({ brakeEfficiency: .79 })), 'reliability.brakeFade');
+  assert.equal(call.priority, 80);
+  assert(call.hold(frame({ brakeEfficiency: .79 })));
+  assert(!call.hold(frame({ brakeEfficiency: .85 })));
+  assert(!call.hold(base));
+});
+test('mute filters spotting and traffic', () => {
+  assert.equal(started().tick(frame({ muted: true, pos: 2, spatial: { side: 'left' } })).length, 0);
+});
+test('broadcast preserves flags and drops coaching', () => {
+  const calls = started().tick(frame({ broadcast: true, blueFlag: true, waterTemp: 108, spatial: { side: 'left' }, pos: 2 }));
+  assert.deepEqual(calls.map(call => call.id), ['safety.blue']);
 });
 
-test('decimals speak digit by digit', function () {
-  deepEq(CC.Phrasebook.oneDecimal(1.24), ['num.1', 'num.point', 'num.2']);
-  deepEq(CC.Phrasebook.oneDecimal(12), ['num.1', 'num.2', 'num.point', 'num.0']);
-});
-
-/* ---------------------------------------------------------------- context */
-
-test('buildContext tolerates an empty payload', function () {
-  var c = CC.buildContext(null, null, null, 123);
-  eq(c.state, 'grid');
-  eq(c.pos, null);
-  eq(c.now, 123);
-});
-
-test('buildContext reads player row and car ahead', function () {
-  var c = CC.buildContext(makeState({ pos: 2, interval: 1.1, statusAhead: 'DEFENDING' }), {}, null, 0);
-  eq(c.playerId, 1);
-  eq(c.pos, 2);
-  eq(c.interval, 1.1);
-  eq(c.statusAhead, 'DEFENDING');
-});
-
-test('buildContext derives fuel, water temp and aids', function () {
-  var c = CC.buildContext(makeState(), {
-    gt3TCLevel: 4, gt3ABSLevel: 7, gt3EngineMap: 1,
-    fuelVolume: 12, fuelCapacity: 100, watertemp: 111
-  }, null, 0);
-  eq(c.tc, 4); eq(c.abs, 7); eq(c.map, 1);
-  ok(Math.abs(c.fuelPct - 0.12) < 1e-9, 'fuelPct');
-  eq(c.waterTemp, 111);
-});
-
-test('buildContext accepts the camelCase water-temp fallback', function () {
-  var c = CC.buildContext(makeState(), { waterTemperature: 99 }, null, 0);
-  eq(c.waterTemp, 99);
-});
-
-test('worstDamage picks the worst named part', function () {
-  var d = CC.worstDamage({ wheels: { frontLeft: { tire: 0.91 }, rearRight: { tire: 0.2 } } });
-  eq(d.key, 'wheels.frontLeft.tire');
-  ok(Math.abs(d.value - 0.91) < 1e-9, 'value');
-});
-
-test('damage call maps tyres to the puncture line', function () {
-  var c = CC.buildContext(makeState(), {}, { wheels: { frontLeft: { tire: 0.9 } } }, 0);
-  deepEq(CC.CALLS_BY_ID['safety.damage'].say(c), ['phrase.puncture']);
-});
-
-/* --------------------------------------------------------------- director */
-
-test('green fires once and never repeats', function () {
-  var d = new CC.Director();
-  var st = makeState({ raceTime: 6 });
-  var a = d.tick(ctxAt(st, 1000), false);
-  eq(a && a.play.id, 'start.green');
-  d.finished();
-
-  var seen = 0;
-  for (var t = 2000; t <= 6000; t += 200) {
-    var b = d.tick(ctxAt(st, t), false);
-    if (b && b.play.id === 'start.green') seen++;
-    if (b) d.finished();
-  }
-  eq(seen, 0, 'repeat count');
-});
-
-test('position change is announced after it settles', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 6, pos: 3 }), t), false);   // baseline + green
-  d.finished();
-
-  t += 2000;
-  d.tick(ctxAt(makeState({ raceTime: 6, pos: 2 }), t), false);   // sees the change
-  var a = d.tick(ctxAt(makeState({ raceTime: 6, pos: 2 }), t + 1600), false); // holds
-  eq(a && a.play.id, 'pace.position');
-  deepEq(a.play.clips, ['word.position', 'num.2']);
-});
-
-test('a position that flickers back is never announced', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 6, pos: 3 }), t), false);
-  d.finished();
-  t += 2000;
-  d.tick(ctxAt(makeState({ raceTime: 6, pos: 2 }), t), false);      // flicker to P2
-  d.tick(ctxAt(makeState({ raceTime: 6, pos: 3 }), t + 400), false); // back to P3
-  var a = d.tick(ctxAt(makeState({ raceTime: 6, pos: 3 }), t + 2400), false);
-  eq(a, null, 'no call for the flicker');
-});
-
-test('gap needs a baseline, then speaks tenths', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 6, interval: 4.0 }), t), false);
-  d.finished();
-
-  t += 2000;
-  var a = d.tick(ctxAt(makeState({ raceTime: 6, interval: 4.7 }), t), false);
-  eq(a && a.play.id, 'pace.gapAhead');
-  deepEq(a.play.clips, ['word.gap', 'word.ahead', 'num.4', 'num.point', 'num.7']);
-});
-
-test('gap call respects its cooldown', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 6, interval: 4.0 }), t), false);
-  d.finished();
-
-  t += 2000;
-  d.tick(ctxAt(makeState({ raceTime: 6, interval: 4.7 }), t), false);
-  d.finished();
-
-  t += 1000;
-  var a = d.tick(ctxAt(makeState({ raceTime: 6, interval: 5.6 }), t), false);
-  eq(a, null);
-});
-
-test('global spacing blocks back-to-back low priority calls', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 6, pos: 3, interval: 4.0 }), t), false);
-  d.finished();
-
-  t += 2000;
-  d.tick(ctxAt(makeState({ raceTime: 6, pos: 2, interval: 4.0 }), t), false);
-  var a = d.tick(ctxAt(makeState({ raceTime: 6, pos: 2, interval: 4.0 }), t + 1600), false);
-  eq(a && a.play.id, 'pace.position');
-  d.finished();
-
-  // 300 ms later the gap moves ~1 s: inside minSpacingMs, so it must stay quiet.
-  var b = d.tick(ctxAt(makeState({ raceTime: 6, pos: 2, interval: 5.0 }), t + 1900), false);
-  eq(b, null);
-});
-
-test('blue flag interrupts a lower-priority transmission', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 6, pos: 3 }), t), false); // green, priority 90
-
-  t += 200;
-  var a = d.tick(ctxAt(makeState({ raceTime: 6, pos: 3, blueFlag: true }), t), true);
-  eq(a && a.play.id, 'safety.blueFlag');
-  eq(a.interrupt, true);
-});
-
-test('equal-priority safety does not interrupt itself', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 6 }), t), false);
-  d.finished();
-  t += 2000;
-  var a = d.tick(ctxAt(makeState({ raceTime: 6, blueFlag: true }), t), false);
-  eq(a && a.play.id, 'safety.blueFlag');
-
-  t += 100;
-  var b = d.tick(ctxAt(makeState({ raceTime: 6, blueFlag: true }),
-    t, {}, { wheels: { frontLeft: { tire: 0.9 } } }), true);
-  eq(b, null);
-});
-
-test('mute drops coaching but keeps safety and reliability', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 6, pos: 3 }), t), false);
-  d.finished();
-
-  d.mute(20);
-  t += 2000;
-  var a = d.tick(ctxAt(makeState({ raceTime: 6, pos: 2 }), t), false);
-  eq(a, null, 'coaching position call');
-
-  t += 2000;
-  var b = d.tick(ctxAt(makeState({ raceTime: 6, pos: 2, blueFlag: true }), t), false);
-  eq(b && b.play.id, 'safety.blueFlag', 'safety call while muted');
-});
-
-test('a queued call is dropped when its condition expires', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 6, interval: 4.0 }), t), false); // green, speaking
-
-  t += 100;
-  var a = d.tick(ctxAt(makeState({ raceTime: 6, interval: 4.8 }), t), true);
-  eq(a, null);
-  ok(d.queue.some(function (u) { return u.id === 'pace.gapAhead'; }), 'gap queued');
-
-  t += 100;
-  d.tick(ctxAt(makeState({ raceTime: 6, interval: 12 }), t), true);
-  ok(!d.queue.some(function (u) { return u.id === 'pace.gapAhead'; }), 'gap dropped');
-});
-
-test('final lap fires once when the leader reaches the distance', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 6, lap: 2, playerLap: 2, pos: 3 }), t), false);
-  d.finished();
-
-  t += 2000;
-  var a = d.tick(ctxAt(makeState({ raceTime: 6, lap: 3, playerLap: 3, pos: 3 }), t), false);
-  eq(a && a.play.id, 'pace.finalLap');
-
-  t += 2000;
-  var b = d.tick(ctxAt(makeState({ raceTime: 6, lap: 3, playerLap: 3, pos: 3 }), t), false);
-  eq(b, null);
-});
-
-test('a lap-down driver is not told it is the final lap', function () {
-  // The leader is on lap 3 while the player is still on lap 2. session.lap is
-  // the leader's lap, so keying the call off it would say "final lap" early.
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 6, lap: 3, playerLap: 2, pos: 5 }), t), false);
-  d.finished();
-
-  t += 2000;
-  var a = d.tick(ctxAt(makeState({ raceTime: 6, lap: 3, playerLap: 2, pos: 5 }), t), false);
-  ok(!a || a.play.id !== 'pace.finalLap', 'no final-lap call while still on lap 2');
-
-  t += 2000;
-  var b = d.tick(ctxAt(makeState({ raceTime: 6, lap: 3, playerLap: 3, pos: 5 }), t), false);
-  eq(b && b.play.id, 'pace.finalLap', 'fires when the player actually starts lap 3');
-});
-
-test('the lap count spoken is the player lap, not the leader lap', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 6, lap: 3, playerLap: 1, pos: 5 }), t), false);
-  d.finished();
-  t += 2000;
-  var a = d.tick(ctxAt(makeState({ raceTime: 6, lap: 3, playerLap: 2, pos: 5 }), t), false);
-  eq(a && a.play.id, 'pace.lap');
-  deepEq(a.play.clips, ['word.lap', 'num.2', 'word.of', 'num.3']);
-});
-
-test('fuel call composes the percentage', function () {
-  var call = CC.CALLS_BY_ID['strategy.fuelLow'];
-  deepEq(call.say({ fuelPct: 0.12 }),
-    ['word.fuel', 'word.down', 'word.to', 'num.12', 'word.percent']);
-});
-
-test('mute expires on its own', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 6, pos: 3 }), t), false);
-  d.finished();
-  d.mute(5);
-  t += 6000;
-  d.tick(ctxAt(makeState({ raceTime: 6, pos: 2 }), t), false);
-  var a = d.tick(ctxAt(makeState({ raceTime: 6, pos: 2 }), t + 1600), false);
-  eq(a && a.play.id, 'pace.position');
-});
-
-test('lap time speaks minutes, seconds and tenths', function () {
-  deepEq(CC.Phrasebook.lapTime(452.1),
-    ['num.7', 'num.30', 'num.2', 'num.point', 'num.1']);
-  deepEq(CC.Phrasebook.lapTime(58.04), ['num.50', 'num.8']);
-});
-
-test('lap time call speaks the completed lap once and flags a personal best', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 300, playerLap: 1 }), t), false); // green
-  d.finished();
-
-  t += 2000;
-  var a = d.tick(ctxAt(makeState({ raceTime: 300, playerLap: 2, lastLap: 452.1, bestLap: 452.1 }), t), false);
-  eq(a && a.play.id, 'pace.lapTime');
-  deepEq(a.play.clips, ['phrase.lapTime', 'num.7', 'num.30', 'num.2', 'num.point', 'num.1', 'phrase.yourBest']);
-  d.finished();
-
-  t += 3000;
-  var b = d.tick(ctxAt(makeState({ raceTime: 300, playerLap: 2, lastLap: 452.1, bestLap: 452.1 }), t), false);
-  // The lap-count call for the same rollover may follow; the lap TIME must not
-  // be spoken twice for one lap.
-  ok(!b || b.play.id !== 'pace.lapTime', 'no repeat lap-time call for the same lap');
-});
-
-test('a lap that is not a personal best omits the best line', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 300, playerLap: 1 }), t), false);
-  d.finished();
-  t += 2000;
-  var a = d.tick(ctxAt(makeState({ raceTime: 300, playerLap: 2, lastLap: 455.2, bestLap: 452.1 }), t), false);
-  eq(a && a.play.id, 'pace.lapTime');
-  eq(a.play.clips.indexOf('phrase.yourBest'), -1, 'no best line');
-});
-
-test('gap behind fires when a car closes to two seconds', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  d.tick(ctxAt(makeState({ raceTime: 300, pos: 3, behindInterval: 4.0 }), t), false);
-  d.finished();
-  t += 2000;
-  var a = d.tick(ctxAt(makeState({ raceTime: 300, pos: 3, behindInterval: 1.4 }), t), false);
-  eq(a && a.play.id, 'traffic.gapBehind');
-  deepEq(a.play.clips, ['word.gap', 'word.behind', 'num.1', 'num.point', 'num.4']);
-});
-
-test('fuel brief picks the good or tight line', function () {
-  var call = CC.CALLS_BY_ID['strategy.fuelToEnd'];
-  deepEq(call.say({ fuelTight: false }), ['phrase.fuelGood']);
-  deepEq(call.say({ fuelTight: true }), ['phrase.fuelTight']);
-});
-
-test('the fuel brief fires once past 60 percent distance', function () {
-  var d = new CC.Director();
-  var t = 1000;
-  var early = d.tick(ctxAt(makeState({ raceTime: 300, lap: 1, laps: 5 }), t, { fuelVolume: 40, fuelCapacity: 100 }), false);
-  d.finished();
-  var ids = early && early.play ? early.play.id : null;
-  ok(ids !== 'strategy.fuelToEnd', 'not on lap 1 of 5');
-
-  t += 3000;
-  var a = d.tick(ctxAt(makeState({ raceTime: 300, lap: 4, laps: 5 }), t, { fuelVolume: 40, fuelCapacity: 100 }), false);
-  eq(a && a.play.id, 'strategy.fuelToEnd');
-  deepEq(a.play.clips, ['phrase.fuelGood']);
-});
-
-test('Bergwerk exit drive evaluates exit speed', function () {
-  var call = CC.CALLS_BY_ID['track.bergwerkExit'];
-  ok(call, 'call exists');
-  var memGood = { exitGood: true };
-  deepEq(call.say({}, memGood), ['phrase.bergwerkExitGood']);
-  var memBad = { exitGood: false };
-  deepEq(call.say({}, memBad), ['phrase.bergwerkExitBad']);
-});
-
-test('Sector delta call announces purple or green pace via CC4', function () {
-  var call = CC.CALLS_BY_ID['pace.sectorDelta'];
-  ok(call, 'call exists');
-  var memPurple = { type: 'purple' };
-  var purpleClips = call.say({}, memPurple);
-  ok(/cc4\.sector\.s1Purple/.test(purpleClips[0]), 'purple sector clip: ' + purpleClips[0]);
-  var memUp = { type: 'up' };
-  var upClips = call.say({}, memUp);
-  ok(/cc4\.sector\.s1Fast/.test(upClips[0]), 'fast sector clip: ' + upClips[0]);
-});
-
-/* -------------------------------------------------- broadcast & exact numbers */
-
-test('broadcast detection reads session, player, standings and vehicles', function () {
-  global.localStorage.clear();
-  var cDefault = ctxAt(makeState({}), 10);
-  eq(cDefault.broadcast, false, 'default is driver mode');
-  eq(cDefault.modeOverride, 'auto', 'default override is auto');
-
-  var s1 = makeState({});
-  s1.session.aiMode = true;
-  eq(ctxAt(s1, 10).broadcast, true, 'session.aiMode triggers broadcast');
-
-  var s2 = makeState({});
-  s2.player.aiControlled = true;
-  eq(ctxAt(s2, 10).broadcast, true, 'player.aiControlled triggers broadcast');
-
-  var s3 = makeState({});
-  for (var i = 0; i < s3.standings.length; i++) {
-    if (s3.standings[i].id === s3.playerId) s3.standings[i].aiControlled = true;
-  }
-  eq(ctxAt(s3, 10).broadcast, true, 'standings row aiControlled triggers broadcast');
-
-  var s4 = makeState({});
-  s4.vehicles = [{ id: s4.playerId, aiControlled: true }];
-  eq(ctxAt(s4, 10).broadcast, true, 'vehicle row aiControlled triggers broadcast');
-});
-
-test('mode override in localStorage persists and controls broadcast', function () {
-  global.localStorage.setItem('gt3.crewchief.mode', 'driver');
-  var sAi = makeState({});
-  sAi.session.aiMode = true;
-  var cDriver = ctxAt(sAi, 10);
-  eq(cDriver.modeOverride, 'driver', 'override is driver');
-  eq(cDriver.broadcast, false, 'driver override suppresses broadcast even with aiMode=true');
-
-  global.localStorage.setItem('gt3.crewchief.mode', 'broadcast');
-  var sHuman = makeState({});
-  var cBroadcast = ctxAt(sHuman, 10);
-  eq(cBroadcast.modeOverride, 'broadcast', 'override is broadcast');
-  eq(cBroadcast.broadcast, true, 'broadcast override forces broadcast even with aiMode=false');
-
-  global.localStorage.clear();
-});
-
-test('broadcast mode filters driver coaching calls and purges queue', function () {
-  global.localStorage.clear();
-  var d = new CC.Director();
-
-  var ctxBroadcast = ctxAt(makeState({}), 10);
-  ctxBroadcast.broadcast = true;
-  ctxBroadcast.fuelPct = 0.12;
-  ctxBroadcast.blueFlag = true;
-
-  d.scan(ctxBroadcast);
-  var driverCalls = d.queue.filter(function (u) { return u.mode === 'driver'; });
-  eq(driverCalls.length, 0, 'no driver calls queued during broadcast');
-
-  var ctxNormal = ctxAt(makeState({}), 20);
-  ctxNormal.broadcast = false;
-  ctxNormal.fuelPct = 0.12;
-  d.scan(ctxNormal);
-
-  var beforePrune = d.queue.filter(function (u) { return u.mode === 'driver'; });
-  ok(beforePrune.length > 0, 'driver call queued in normal mode');
-
-  d.prune(ctxBroadcast);
-  var afterPrune = d.queue.filter(function (u) { return u.mode === 'driver'; });
-  eq(afterPrune.length, 0, 'driver calls pruned on broadcast flip');
-});
-
-test('exact gap, lap and fuel clips remain exact without canned substitutions', function () {
-  var gapCall = CC.CALLS_BY_ID['pace.gapAhead'];
-  ok(gapCall, 'gapAhead exists');
-  var gapClips = gapCall.say({ interval: 3.4 }, { lastTenths: 34 });
-  deepEq(gapClips, ['word.gap', 'word.ahead', 'num.3', 'num.point', 'num.4']);
-
-  var lapCall = CC.CALLS_BY_ID['pace.lap'];
-  ok(lapCall, 'lap exists');
-  var lapClips = lapCall.say({ lap: 2, laps: 5 });
-  deepEq(lapClips, ['word.lap', 'num.2', 'word.of', 'num.5']);
-
-  var timeCall = CC.CALLS_BY_ID['pace.lapTime'];
-  ok(timeCall, 'lapTime exists');
-  var timeClips = timeCall.say({ lastLap: 102.4, lapIsBest: false }, {});
-  deepEq(timeClips, ['phrase.lapTime', 'num.1', 'num.40', 'num.2', 'num.point', 'num.4']);
-
-  var fuelCall = CC.CALLS_BY_ID['strategy.fuelLow'];
-  ok(fuelCall, 'fuelLow exists');
-  var fuelClips = fuelCall.say({ fuelPct: 0.15 });
-  deepEq(fuelClips, ['word.fuel', 'word.down', 'word.to', 'num.15', 'word.percent']);
-});
-
-/* --------------------------------------------------------- asset contract */
-
-test('every literal clip id used by app.js exists in the manifest', function () {
-  var src = fs.readFileSync(path.join(APP_DIR, 'app.js'), 'utf8');
-  var manifest = JSON.parse(fs.readFileSync(path.join(PACK_DIR, 'manifest.json'), 'utf8'));
-  var re = /'(phrase|word|num)\.[A-Za-z0-9]+'/g, m, missing = [];
-  while ((m = re.exec(src)) !== null) {
-    var id = m[0].slice(1, -1);
-    if (!manifest.clips[id]) missing.push(id);
-  }
-  deepEq(missing, [], 'missing clips');
-});
-
-test('lines.json and manifest.json describe the same clips', function () {
-  var lines = JSON.parse(fs.readFileSync(path.join(PACK_DIR, 'lines.json'), 'utf8'));
-  var manifest = JSON.parse(fs.readFileSync(path.join(PACK_DIR, 'manifest.json'), 'utf8'));
-  var lineIds = Object.keys(lines).filter(function (k) { return k.charAt(0) !== '_'; }).sort();
-  var clipIds = Object.keys(manifest.clips).sort();
-  deepEq(clipIds, lineIds, 'clip ids');
-
-  var missingFiles = lineIds.filter(function (id) {
-    return !fs.existsSync(path.join(PACK_DIR, manifest.clips[id].file));
+for (const [side, suffix] of [['left', 'Left'], ['right', 'Right']]) {
+  test(side + ' traffic uses directional CC4 clip', () => {
+    const call = find(started().tick(frame({ spatial: { side } })), 'racecraft.side');
+    assert.deepEqual(call.clips, ['cc4.spotter.car' + suffix + '.1']);
   });
-  deepEq(missingFiles, [], 'missing wav files');
-});
-
-test('every clip is short enough for radio', function () {
-  var manifest = JSON.parse(fs.readFileSync(path.join(PACK_DIR, 'manifest.json'), 'utf8'));
-  var long = Object.keys(manifest.clips).filter(function (id) {
-    var maxMs;
-    if (id.startsWith('phrase.diag') || id.startsWith('phrase.setup') || id.startsWith('phrase.delta') || id.startsWith('phrase.chequered') || id.startsWith('phrase.radioQuery')) {
-      maxMs = 4200;
-    } else if (id.startsWith('cc4.lap.') || id.startsWith('cc4.wisdom.') || id.startsWith('cc4.pos.') || id.startsWith('cc4.dmg.') || id.startsWith('cc4.sector.')) {
-      maxMs = 4200;  // CC4 coaching clips are naturally longer
-    } else {
-      maxMs = 2200;
-    }
-    return manifest.clips[id].ms > maxMs;
+  test(side + ' warning is dropped after clearance', () => {
+    const call = find(started().tick(frame({ spatial: { side } })), 'racecraft.side');
+    assert(!call.hold(base));
   });
-  deepEq(long, [], 'clips over allowable threshold');
+  test(side + ' clear waits for the 1.5 second cooldown', () => {
+    const d = started();
+    d.tick(frame({ spatial: { side } }));
+    assert(!find(d.tick(frame({ now: 11000 })), 'racecraft.clear'));
+    const call = find(d.tick(frame({ now: 11500 })), 'racecraft.clear');
+    assert.deepEqual(call.clips, ['cc4.spotter.clear' + suffix + '.1']);
+  });
+  test(side + ' sustained overlap gets one still-there reminder', () => {
+    const d = started();
+    const spatial = { side };
+    d.tick(frame({ spatial }));
+    assert(!find(d.tick(frame({ now: 13000, spatial })), 'racecraft.still'));
+    assert(find(d.tick(frame({ now: 13500, spatial })), 'racecraft.still'));
+    assert(!find(d.tick(frame({ now: 13600, spatial })), 'racecraft.still'));
+  });
+}
+
+test('two lanes occupied calls hold your line', () => {
+  const call = find(started().tick(frame({ spatial: { side: 'both' } })), 'racecraft.side');
+  assert.deepEqual(call.clips, ['cc4.spotter.holdYourLine.1']);
+});
+test('a new occupied side bypasses the previous side cooldown', () => {
+  const d = new app.RadioDirector(true);
+  d.tick(base);
+  d.acknowledge(find(d.tick(frame({ spatial: { side: 'left' } })), 'racecraft.side'));
+  const both = find(d.tick(frame({ now: 10300, spatial: { side: 'both' } })), 'racecraft.side');
+  assert(both.immediate && both.clips[0] === 'cc4.spotter.holdYourLine.1');
+  assert(!find(d.tick(frame({ now: 10400, spatial: { side: 'both' } })), 'racecraft.side'));
+  const right = find(d.tick(frame({ now: 10500, spatial: { side: 'right' } })), 'racecraft.side');
+  assert(right.immediate && right.clips[0] === 'cc4.spotter.carRight.1');
+  assert(!both.hold(frame({ spatial: { side: 'right' } })));
+});
+test('commit is discarded if the opening closes', () => {
+  const call = find(started().tick(frame({ spatial: { side: '', commit: true } })), 'racecraft.commit');
+  assert(!call.hold(base));
+});
+test('retreat has its own racecraft clip', () => {
+  const call = find(started().tick(frame({ spatial: { side: '', backingOut: true } })), 'racecraft.backingOut');
+  assert.deepEqual(call.clips, ['phrase.backingOut']);
+});
+test('raw radar ignores another bridge deck', () => {
+  const spatial = app.spatialContext({ playerId: 1, cars: { 2: { forward: 0, lateral: -2, height: 3, align: 1 } } }, null, 1);
+  assert.equal(spatial.side, '');
+});
+test('raw radar rejects opposite direction', () => {
+  const spatial = app.spatialContext({ playerId: 1, cars: { 2: { forward: 0, lateral: -2, height: 1, align: -1 } } }, null, 1);
+  assert.equal(spatial.side, '');
+});
+test('raw radar ignores an old camera target', () => {
+  assert.equal(app.spatialContext({ playerId: 3, cars: {} }, null, 1), null);
 });
 
-/* --------------------------------------------------------- CC4 integration tests */
-
-test('cc4 spotter, lap, damage, start, wisdom, flag clips exist in CLIPS_CATALOG', function () {
-  var catalog = CC.CLIPS_CATALOG;
-  ok(catalog.indexOf('cc4.spotter.carLeft.1') >= 0, 'carLeft.1 in catalog');
-  ok(catalog.indexOf('cc4.spotter.carRight.1') >= 0, 'carRight.1 in catalog');
-  ok(catalog.indexOf('cc4.spotter.clear.1') >= 0, 'clear.1 in catalog');
-  ok(catalog.indexOf('cc4.spotter.clearLeft.1') >= 0, 'clearLeft.1 in catalog');
-  ok(catalog.indexOf('cc4.spotter.clearRight.1') >= 0, 'clearRight.1 in catalog');
-  ok(catalog.indexOf('cc4.spotter.stillThere.1') >= 0, 'stillThere.1 in catalog');
-  ok(catalog.indexOf('cc4.spotter.holdYourLine.1') >= 0, 'holdYourLine.1 in catalog');
-  ok(catalog.indexOf('cc4.lap.goodLap.1') >= 0, 'goodLap.1 in catalog');
-  ok(catalog.indexOf('cc4.lap.needSecond.1') >= 0, 'needSecond.1 in catalog');
-  ok(catalog.indexOf('cc4.pos.goodStart.1') >= 0, 'goodStart.1 in catalog');
-  ok(catalog.indexOf('cc4.pos.badStart.1') >= 0, 'badStart.1 in catalog');
-  ok(catalog.indexOf('cc4.wisdom.keepItUp.1') >= 0, 'keepItUp.1 in catalog');
-  ok(catalog.indexOf('cc4.dmg.lfPuncture.1') >= 0, 'lfPuncture.1 in catalog');
-  ok(catalog.indexOf('cc4.flag.blueFlag.1') >= 0, 'blueFlag.1 in catalog');
-  ok(catalog.indexOf('cc4.sector.s1Fast.1') >= 0, 's1Fast.1 in catalog');
-  ok(catalog.indexOf('cc4.sector.s1Purple.1') >= 0, 's1Purple.1 in catalog');
+for (const sector of [1, 2, 3]) {
+  test('sector ' + sector + ' speaks both references on crossing', () => {
+    const call = find(started().tick(frame({ sectorCrossing: { ...split, sector }, leaderSector: 136.7 })), 'lap_delta.split');
+    assert.deepEqual(call.clips.slice(0, 2), ['word.sector', 'num.' + sector]);
+    assert(call.clips.includes('phrase.vsPersonalBest'));
+    assert(call.clips.includes('phrase.vsLeader'));
+    assert(call.clips.includes('word.faster') && call.clips.includes('word.slower'));
+  });
+  test('sector ' + sector + ' does not repeat across frames', () => {
+    const d = started();
+    const c = frame({ sectorCrossing: { ...split, sector }, leaderSector: 136.7 });
+    assert(find(d.tick(c), 'lap_delta.split'));
+    assert(!find(d.tick({ ...c, now: 10100 }), 'lap_delta.split'));
+  });
+  test('sector ' + sector + ' purple is immediate while muted', () => {
+    const call = find(started().tick(frame({ sectorCrossing: { ...split, sector }, fieldSector: 140, leaderSector: 139, muted: true })), 'lap_delta.purple');
+    assert(call.immediate);
+    assert.deepEqual(call.clips, ['cc4.sector.s' + sector + 'Purple.1']);
+  });
+  test('sector ' + sector + ' purple carries both comparisons in one transmission', () => {
+    const d = started();
+    const c = frame({ sectorCrossing: { ...split, sector }, fieldSector: 140, leaderSector: 139 });
+    const calls = d.tick(c);
+    const purple = find(calls, 'lap_delta.purple');
+    assert(purple.immediate && purple.priority === 100);
+    assert.equal(purple.clips[0], 'cc4.sector.s' + sector + 'Purple.1');
+    assert(purple.clips.includes('phrase.vsPersonalBest') && purple.clips.includes('phrase.vsLeader'));
+    assert(!find(calls, 'lap_delta.split') && !find(d.tick({ ...c, now: 10100 }), 'lap_delta.purple'));
+  });
+}
+test('mid-sector fraction does not synthesize a split', () => {
+  assert.equal(started().tick(frame({ lapFrac: .55 })).length, 0);
+});
+test('old crossing is stale', () => {
+  assert.equal(started().tick(frame({ raceTime: 14, sectorCrossing: split, leaderSector: 136 })).length, 0);
+});
+test('queued sector drops when superseded', () => {
+  const call = find(started().tick(frame({ sectorCrossing: split })), 'lap_delta.split');
+  assert(!call.hold(frame({ sectorCrossing: { ...split, sector: 2 } })));
+});
+test('lap coaching fires once at the completed lap', () => {
+  const d = started(), c = frame({ lastLap: 430, bestLap: 420, lastLapNo: 1 });
+  assert(find(d.tick(c), 'pace.completedLap'));
+  assert(!find(d.tick(c), 'pace.completedLap'));
+});
+test('gap validation rejects a materially changed reading', () => {
+  const d = new app.RadioDirector();
+  d.tick(frame({ pos: 2 }));
+  const call = find(d.tick(frame({ pos: 2, interval: 1 })), 'traffic.gap');
+  assert(!call.hold(frame({ pos: 2, interval: 2 })));
+  assert(!call.hold(frame({ pos: 2, interval: 1, spatial: { side: 'left' } })));
+});
+test('midrace call reads measured fuel once and validates it before playback', () => {
+  const d = started();
+  d.tick(frame({ laps: 5, playerLapCount: 3, lastLapNo: 2, fuelPct: .49 }));
+  const c = frame({ laps: 5, playerLapCount: 4, lastLapNo: 3, fuelPct: .42 });
+  const call = find(d.tick(c), 'distance.midraceFuel');
+  assert.deepEqual(call.clips, ['word.fuel', 'num.40', 'num.2', 'word.percent']);
+  assert(call.hold(c));
+  assert(!call.hold({ ...c, fuelPct: .31 }));
+  assert(!find(d.tick(c), 'distance.midraceFuel'));
+});
+test('the final lap follows the driver even when the leader is a lap ahead', () => {
+  const d = started();
+  assert(!find(d.tick(frame({ laps: 5, lap: 5, leaderLap: 5, playerLapCount: 4 })), 'distance.finalLap'));
+  const c = frame({ laps: 5, leaderLap: 5, playerLapCount: 5 });
+  const call = find(d.tick(c), 'distance.finalLap');
+  assert.deepEqual(call.clips, ['phrase.finalLap']);
+  assert(!call.hold({ ...c, state: 'finished' }));
+  assert(!find(d.tick(c), 'distance.finalLap'));
+});
+test('every crew chief manifest entry resolves to speech audio', () => {
+  const dir = path.join(__dirname, '../ui/modules/apps/GT3CrewChief/audio/crewchief_en');
+  const clips = JSON.parse(fs.readFileSync(path.join(dir, 'manifest.json'))).clips;
+  for (const [id, entry] of Object.entries(clips)) {
+    assert(['recording', 'speech'].includes(entry.audio), id);
+    assert.notEqual(entry.file, 'radio_start.wav', id);
+    assert(entry.ms > 0, id);
+    const wav = fs.readFileSync(path.join(dir, entry.file));
+    assert(wav.length > 44 && wav.toString('ascii', 0, 4) === 'RIFF' &&
+      wav.toString('ascii', 8, 12) === 'WAVE', id);
+  }
+  const ids = ['cc4.spotter.carLeft.1', 'cc4.spotter.carRight.1', 'cc4.spotter.clearLeft.1',
+    'cc4.spotter.clearRight.1', 'cc4.spotter.holdYourLine.1', 'cc4.spotter.stillThere.1', 'phrase.backingOut',
+    'phrase.commitPass', 'phrase.yellow', 'phrase.brakeFade', 'word.sector', 'phrase.vsPersonalBest', 'phrase.vsLeader',
+    'word.faster', 'word.slower'];
+  ids.forEach(id => assert(fs.statSync(path.join(dir, clips[id].file)).size > 44, id));
 });
 
-test('lapQuality fires on lap edge, good lap bucket (dSelf near zero)', function () {
-  var call = CC.CALLS_BY_ID['pace.lapQuality'];
-  ok(call, 'pace.lapQuality exists');
-  var mem = {};
-  var c = { state: 'racing', playerLapCount: 1, lastLap: 102.0, bestLap: 101.95 };
-  var fired = call.trigger(c, mem);
-  ok(fired, 'fires on first lap edge');
-  var clips = call.say(c);
-  ok(clips.length === 1, 'returns one clip');
-  // dSelf = 0.05 < 0.08 -> lessTenthSelf pool
-  ok(/cc4\.lap\.(lessTenthSelf|matching|goodLap)/.test(clips[0]), 'clip from good-lap pool: ' + clips[0]);
-});
+const fixture = [
+  'log=function() end',
+  'played={}; events={}; transmissions={}; stopped=0',
+  'FS={fileExists=function() return true end}',
+  'guihooks={trigger=function(e,data) if e=="GT3RadioValidate" then table.insert(events,data.token) elseif e=="GT3RadioTransmission" and data.active then table.insert(transmissions,data) end end}',
+  'jsonReadFile=function() local clips={} for i=1,25 do clips["x."..i]={file="x."..i..".wav",ms=100} end for _,id in ipairs({"word.sector","num.3","num.point"}) do clips[id]={file=id..".wav",ms=100} end return {clips=clips} end',
+  'Engine={Audio={intercomPlayPacenote=function(c) table.insert(played,c.filename:match("([^/]+)%.wav$")); return #played end, intercomStopPacenote=function() stopped=stopped+1 end}}',
+  'cc=assert(loadfile("lua/ge/extensions/gt3CrewChief.lua"))(); cc.setDirectorManaged(true)',
+  'function gate(value) for i=1,40 do local n=debug.getupvalue(cc.submit,i); if n=="isHighG" then debug.setupvalue(cc.submit,i,value); return end end error("missing gate") end',
+  'function step(ms) cc.onUpdate(ms/1000) end'
+].join(String.fromCharCode(10));
 
-test('lapQuality returns needSecond bucket when lastLap > bestLap + 1', function () {
-  var call = CC.CALLS_BY_ID['pace.lapQuality'];
-  var mem = {};
-  var c = { state: 'racing', playerLapCount: 2, lastLap: 105.0, bestLap: 102.0, lap: 2 };
-  call.trigger(c, mem);  // prime mem.lap = 2
-  mem.lap = 1;           // force re-fire
-  var fired = call.trigger(c, mem);
-  ok(fired, 'fires when lap changes');
-  var clips = call.say(c);
-  // dSelf = 3.0 >= 2.5 -> needMoreSecond pool
-  ok(/cc4\.lap\.(needMoreSecond|worsening)/.test(clips[0]), 'clip from needMore pool: ' + clips[0]);
-});
+const luaTests = {
+  'engine plays higher priority first': 'cc.submit(nil,"x.1",30); cc.submit(nil,"x.2",80); step(1); assert(played[1]=="x.2")',
+  'engine holds equal-priority arrival order': 'cc.submit(nil,"x.1",70); cc.submit(nil,"x.2",70); step(1); assert(played[1]=="x.1")',
+  'engine rejects unlisted clip ids': 'assert(cc.submit(nil,"x.999",70)==0); step(1); assert(#played==0)',
+  'engine rejects incomplete transmissions without speaking a partial value': 'assert(cc.submit(nil,"x.1,x.999,x.2",70)==0); step(1); assert(#played==0)',
+  'engine caps the ready queue at 16 calls': 'for i=1,20 do cc.submit(nil,"x."..i,70) end; assert(cc.submit(nil,"x.25",30)==0); step(1); assert(played[1]=="x.1")',
+  'engine validates just before starting': 'cc.submit("1_1","x.1",70); step(1); assert(events[1]=="1_1" and #played==0); cc.confirm("1_1",true); step(1); assert(played[1]=="x.1")',
+  'only a successful first clip acknowledges a managed transmission': 'cc.submit("1_4","x.1,x.2",70); step(1); assert(#transmissions==0); cc.confirm("1_4",true); step(1); assert(transmissions[1].token=="1_4"); step(140); step(801); assert(transmissions[2].id=="x.2" and transmissions[2].token==nil)',
+  'failed audio playback leaves the transmission unacknowledged': 'cc.submit("1_4","x.1",70); step(1); cc.confirm("1_4",true); Engine.Audio.intercomPlayPacenote=function() return nil end; step(1); assert(#transmissions==0)',
+  'failed audio playback drops remaining atoms': 'cc.submit(nil,"x.1,x.2",70); local play=Engine.Audio.intercomPlayPacenote; Engine.Audio.intercomPlayPacenote=function() return false end; step(1); Engine.Audio.intercomPlayPacenote=play; step(1000); assert(#played==0 and #transmissions==0)',
+  'engine drops rejected validation': 'cc.submit("1_1","x.1",70); step(1); cc.confirm("1_1",false); step(10); assert(#played==0)',
+  'engine expires ready entries at three seconds': 'cc.submit(nil,"x.1",50); step(3000); assert(#played==0)',
+  'engine preempts after a fifteen-point jump': 'cc.submit(nil,"x.1",70); step(1); cc.submit(nil,"x.2",85); step(1); assert(stopped==1 and played[2]=="x.2")',
+  'engine keeps current clip below the preemption margin': 'cc.submit(nil,"x.1",70); step(1); cc.submit(nil,"x.2",84); step(1); assert(stopped==0 and #played==1)',
+  'engine allows safety to preempt safety': 'cc.submit(nil,"x.1",100); step(1); cc.submit(nil,"x.2",100); step(1); assert(stopped==1 and played[2]=="x.2")',
+  'engine defers low-priority calls through high G': 'gate(true); cc.submit(nil,"x.1",50); step(1000); assert(#played==0); gate(false); step(1); assert(played[1]=="x.1")',
+  'engine discards high-G deferral after two seconds': 'gate(true); cc.submit(nil,"x.1",50); step(2000); gate(false); step(1); assert(#played==0)',
+  'spotter bypasses high-G deferment by priority': 'gate(true); cc.submit(nil,"x.1",70); step(1); assert(played[1]=="x.1")',
+  'digits and words form a single readout with short gaps': 'assert(cc.submit(nil,"word.sector,num.3,num.point",50)==535); step(1); step(136); step(63); assert(#played==1); step(3); assert(played[2]=="num.3"); step(136); step(66); assert(played[3]=="num.point")',
+  'phrase changes and separate calls retain breathing room': 'assert(cc.submit(nil,"x.1,x.2",70)==590); cc.submit(nil,"x.3",70); step(1); step(136); step(317); assert(#played==1); step(3); assert(played[2]=="x.2"); step(136); step(445); assert(#played==2); step(5); assert(played[3]=="x.3")',
+  'validated safety can interrupt between words': 'cc.submit(nil,"word.sector,num.3",50); step(1); step(136); cc.submit("1_1","x.1",100); step(1); assert(events[1]=="1_1"); cc.confirm("1_1",true); step(1); assert(played[2]=="x.1"); step(1000); assert(#played==2)',
+  'engine audio gaps use monotonic elapsed time during uneven updates': 'local runtime=100; Engine.Platform={getRuntime=function() return runtime end}; cc.submit(nil,"x.1,x.2",70); step(1); runtime=100.30; step(300); runtime=100.42; step(900); assert(#played==1); runtime=100.46; step(5); assert(#played==2)'
+};
 
-test('startCall fires once at race start, good start when pos improves', function () {
-  var call = CC.CALLS_BY_ID['pace.startCall'];
-  ok(call, 'pace.startCall exists');
-  var mem = {};
-  // First tick — store startPos
-  var c = { state: 'racing', raceTime: 4, pos: 5 };
-  ok(!call.trigger(c, mem), 'does not fire on first tick');
-  ok(mem.startPos === 5, 'stored startPos');
-  // Second tick — position improved, raceTime >= 12
-  c.pos = 3; c.raceTime = 15;
-  ok(call.trigger(c, mem), 'fires on second tick');
-  ok(mem.goodStart === true, 'marks good start');
-  var clips = call.say(c, mem);
-  ok(/cc4\.pos\.goodStart/.test(clips[0]), 'good start clip: ' + clips[0]);
-  // Should not fire again
-  mem.pos = 2; c.raceTime = 18;
-  ok(!call.trigger(c, mem), 'does not fire twice');
+const run = spawnSync('python', ['-c', [
+  'import json,sys',
+  'from lupa.luajit21 import LuaRuntime',
+  'spec=json.load(sys.stdin)',
+  'for name,body in spec["tests"].items():',
+  ' try:',
+  '  lua=LuaRuntime()',
+  '  lua.execute(spec["fixture"])',
+  '  lua.execute(body)',
+  '  print(json.dumps([name,None]))',
+  ' except Exception as error:',
+  '  print(json.dumps([name,str(error)]))'
+].join(String.fromCharCode(10))], {
+  input: JSON.stringify({ fixture, tests: luaTests }),
+  encoding: 'utf8',
+  cwd: path.join(__dirname, '..')
 });
+if (run.status !== 0) {
+  test('LuaJIT test runner', () => assert.fail(run.stderr || String(run.error)));
+} else {
+  run.stdout.trim().split(String.fromCharCode(10)).forEach(line => {
+    const [name, error] = JSON.parse(line);
+    test(name, () => assert.equal(error, null));
+  });
+}
 
-test('startCall bad start when pos worsens', function () {
-  var call = CC.CALLS_BY_ID['pace.startCall'];
-  var mem = {};
-  var c = { state: 'racing', raceTime: 4, pos: 3 };
-  call.trigger(c, mem);  // store startPos=3
-  c.pos = 6; c.raceTime = 14;
-  call.trigger(c, mem);  // fire
-  var clips = call.say(c, mem);
-  ok(/cc4\.pos\.badStart/.test(clips[0]), 'bad start clip: ' + clips[0]);
-});
-
-test('wisdom fires mid-race (lap >= 40% of laps), not lap 1, not final lap', function () {
-  var call = CC.CALLS_BY_ID['battle.wisdom'];
-  ok(call, 'battle.wisdom exists');
-  var mem = {};
-  // Lap 1: should not fire
-  var c = { state: 'racing', lap: 1, laps: 10, pos: 2, lastLap: 102.0, bestLap: 101.5 };
-  ok(!call.trigger(c, mem), 'does not fire lap 1');
-  // Lap 4 of 10 (40%): should fire
-  c.lap = 4; c.pos = 1;
-  ok(call.trigger(c, mem), 'fires at lap 4/10');
-  ok(mem.isLeader === true, 'detected leader');
-  var clips = call.say(c, mem);
-  ok(/cc4\.wisdom\.keepItUp/.test(clips[0]), 'keepItUp clip for leader: ' + clips[0]);
-  // Should not fire same lap twice
-  ok(!call.trigger(c, mem), 'no double fire same lap');
-  // Final lap: should not fire
-  c.lap = 10; mem.firedLap = 9;
-  ok(!call.trigger(c, mem), 'does not fire final lap');
-});
-
-test('damage routes FL wheel to cc4.dmg.lfPuncture', function () {
-  var call = CC.CALLS_BY_ID['safety.damage'];
-  ok(call, 'safety.damage exists');
-  var c = { damageWorst: { key: 'wheels.FL', value: 0.9 } };
-  var clips = call.say(c);
-  ok(/cc4\.dmg\.lfPuncture/.test(clips[0]), 'FL routes to lfPuncture: ' + clips[0]);
-});
-
-test('damage routes severe aero to cc4.dmg.severeAero', function () {
-  var call = CC.CALLS_BY_ID['safety.damage'];
-  var c = { damageWorst: { key: 'aero.front', value: 0.8 } };
-  var clips = call.say(c);
-  ok(/cc4\.dmg\.severeAero/.test(clips[0]), 'severe aero routed: ' + clips[0]);
-});
-
-test('damage falls back to phrase.damage for unknown key', function () {
-  var call = CC.CALLS_BY_ID['safety.damage'];
-  var c = { damageWorst: { key: 'engine.crankshaft', value: 0.9 } };
-  var clips = call.say(c);
-  ok(clips[0] === 'phrase.damage', 'fallback to phrase.damage: ' + clips[0]);
-});
-
-test('no sweary clips in CLIPS_CATALOG', function () {
-  var catalog = CC.CLIPS_CATALOG;
-  var sweary = catalog.filter(function (id) { return id.toLowerCase().indexOf('sweary') >= 0; });
-  deepEq(sweary, [], 'no sweary ids in catalog');
-});
-
-console.log('\n' + passed + ' passed, ' + failures + ' failed\n');
-process.exit(failures ? 1 : 0);
+console.log(passed + ' passed, ' + failed + ' failed');
+process.exitCode = failed ? 1 : 0;

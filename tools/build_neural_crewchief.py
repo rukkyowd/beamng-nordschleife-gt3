@@ -200,7 +200,7 @@ LINES = {
     "phrase.pitboardP3": "P3, keep pushing.",
     "phrase.intelStraightSpeed": "Faster car behind on the straight.",
     "phrase.intelGripStruggle": "Car ahead is struggling for grip.",
-    "phrase.intelLeaderMistake": "Leader ran wide, pressure is working.",
+    "phrase.intelLeaderMistake": "Leader ran wide.",
     "phrase.intelOppDamage": "Car ahead has aero damage.",
 
     # Telemetry & Vehicle Dynamics Coaching
@@ -210,6 +210,7 @@ LINES = {
     "phrase.tyresOptimum": "Tyres are in the optimal window, maximum grip.",
     "phrase.tyreCold": "Tyres are cold, build them up.",
     "phrase.brakesHot": "Brakes hot, move bias rearward.",
+    "phrase.brakeFade": "The brakes are fading. Manage the temperatures.",
     "phrase.brakeTempHigh": "Brake temperatures rising, manage your cooling.",
     "phrase.brakeBiasLockFront": "Front locking, move brake bias rear.",
     "phrase.brakeBiasLockRear": "Rear stepped out on entry, shift brake bias forward.",
@@ -247,6 +248,15 @@ LINES = {
     "phrase.sectorDown": "Lost time in the mid-sector.",
     "phrase.bergwerkExitGood": "Strong exit out of Bergwerk.",
     "phrase.bergwerkExitBad": "Exit speed down off Bergwerk.",
+
+    "phrase.yellow": "Yellow flag. Caution.",
+    "phrase.backingOut": "He's backing out.",
+    "phrase.commitPass": "Commit, commit, commit.",
+    "word.sector": "sector",
+    "phrase.vsPersonalBest": "versus your best",
+    "phrase.vsLeader": "versus the leader",
+    "word.faster": "faster",
+    "word.slower": "slower",
 
     # Spotter 2.0 (Urgent combat & predictive radar)
     "phrase.carLeft": "Car left.",
@@ -742,7 +752,7 @@ async def main():
             "pttPerClip": False,
         },
     })
-    manifest["clips"] = {k: manifest["clips"][k] for k in LINES if k in manifest["clips"]}
+    # A neural rebuild must preserve the separate CC4 bridge and other installed clips.
     with open(MANIFEST_FILE, "w", encoding="utf-8") as f:
         json.dump(manifest, f, indent=2, ensure_ascii=False)
 

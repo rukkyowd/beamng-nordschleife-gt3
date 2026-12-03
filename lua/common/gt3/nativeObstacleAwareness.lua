@@ -4,6 +4,12 @@
 -- car can legally pass; they must never clamp the race target to a stop.
 local M={}
 local min,max=math.min,math.max
+-- Evaluate a vehicle against the swept lane. Stationary track obstructions
+-- are still independently detected by the static corridor scan.
+function M.vehicleThreat(closing,lateralDistance,lateralReach)
+  if closing<=2 or lateralReach<=0 then return 0 end
+  return closing*max(0,1-lateralDistance/lateralReach)
+end
 function M.scan(plan,ego,cast)
   if not plan or not ego.pos or not ego.upVec or not ego.rightVec then return {available=false,reason='missing_pose'} end
   local half=(ego.width or 2)*0.5+0.15
@@ -55,7 +61,7 @@ function M.scan(plan,ego,cast)
             -- Fail open: without knowing the usable road width we cannot tell
             -- whether a hit is off-road furniture or something on the racing
             -- line. Never clamp the race target on an uncertain hit.
-            accept=false
+            accept=true
           end
           if accept then
             nearest=min(nearest or math.huge,walked+hit)

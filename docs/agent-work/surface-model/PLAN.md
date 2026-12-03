@@ -34,3 +34,30 @@ User goal remains the full pipeline and verified use for GT3 AI pace. Work is si
 4. Build speed and pedal envelopes, compare to prior low-target cases and retained set-speed examples, render map/speed evidence.
 5. Integrate accepted model into native planner and mission lifecycle with correct model/config/map matching and existing traffic/stop handling.
 6. Validate fresh runtime setup, telemetry and focused segments, then full-lap pace/stability. Keep goal active until evidence covers the requested end state.
+
+## November 22 rebuild
+
+The isolated report is `reports/surface_model/pace_search_20261122`.
+The road extraction reproduced every archived station from the original
+collision triangles. The aero and friction refit uses the surviving
+screened evidence. The common speed comparison keeps the archived
+capability, drive, and coast bins.
+
+Use `tools/build_gt3_surface_corridor.py` with the archived `sources`
+directory and isolated `--output` and `--survey-output` paths.
+`tools/fit_gt3_surface_capability.py --archived-evidence` rebuilds the
+available fits into a separate capability report.
+`tools/search_gt3_racing_line.py --output` tests pace weighting, checks
+each swept footprint, and ranks the accepted lines with the calibrated
+forward/backward solver. Locally faster sections can be blended and
+screened again with `polish_local`. The final ranking keeps every
+evaluated variant.
+
+Use `tools/render_gt3_surface_model.py --report` for the selected
+variant and `--reference reports/surface_model` to overlay the
+archived envelope. Compile a candidate with
+`tools/compile_gt3_surface_runtime.py --report` and an explicit
+`--output` path. The runtime accepts surveyed candidates only after the
+dense geometry audit and live map and vehicle checks. The compiled file
+provides line geometry and force estimates to the native controller.
+The modeled lap and the measured BeamNG lap have separate entries.

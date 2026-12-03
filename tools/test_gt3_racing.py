@@ -1,58 +1,54 @@
-"""Run the production Lua in LuaJIT 2.1 (pip install lupa). No simulated driving claims."""
-from pathlib import Path
+"""Exercise the active native force planner on the production Nordschleife model."""
 import json
-import time
+from pathlib import Path
+
 from lupa.luajit21 import LuaRuntime
 
 ROOT = Path(__file__).resolve().parents[1]
-FILES = [
-    'lua/common/gt3/raceTrajectory.lua', 'lua/common/gt3/raceProfiles.lua', 'lua/common/gt3/racePlanner.lua',
-    'lua/vehicle/controller/gt3RacePilot.lua', 'flowEditor/RaceScenario/customNodes/gt3GridLifecycleNode.lua',
-    'lua/ge/extensions/gt3RaceControl.lua', 'lua/vehicle/extensions/gt3RaceActuator.lua',
-    'flowEditor/RaceScenario/customNodes/aggressionModifierNode.lua',
-]
+MISSION = ROOT / 'gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla'
 lua = LuaRuntime(unpack_returned_tuples=True)
-lua.execute("package.path = './lua/common/?.lua;' .. package.path")
-for name in FILES:
-    raw = (ROOT / name).read_bytes()
-    assert not raw.startswith(b'\xef\xbb\xbf'), name
-    text = raw.decode('utf-8')
-    lua.execute('assert(loadstring(...))', text)
-lua.execute((ROOT / 'tools/test_gt3_racing.lua').read_text(encoding='utf-8'))
-planner = lua.eval("require('gt3/racePlanner')")
-profiles = lua.eval("require('gt3/raceProfiles')")
-model = json.loads((ROOT / 'levels/gheo_nordschleife_2026/scenarios/gt3_ai_model.json').read_text())
-lua.globals()._testModel = lua.table_from(model, recursive=True)
-lua.execute((ROOT / 'tools/test_gt3_integration.lua').read_text(encoding='utf-8'))
-track = planner.build(lua.table_from(model, recursive=True))
-assert not isinstance(track, tuple), f'Real ribbon rejected: {track}'
-p = profiles.resolve(1)
-t0 = time.perf_counter()
-counts = {}
-for i in range(1, len(track.samples) + 1, 8):
-    s = track.samples[i]
-    pr = lua.table_from(dict(index=i, along=0, sample=s))
-    plan = planner.plan(track, pr, 55, p, lua.table(), None)
-    counts[plan.zone] = counts.get(plan.zone, 0) + 1
-    assert 0 <= plan.throttle <= 1 and 0 <= plan.brake <= 1
-    assert plan.brakeEnvelope >= 0 and plan.entrySpeed >= 0
-    assert plan.zone in ('threshold_brake', 'trail_brake') or plan.brake == 0
-elapsed = time.perf_counter() - t0
-print(f'Real ribbon: {len(track.samples)} samples, {track.length:.1f} m; zones at 55 m/s: {counts}')
-print(f'Planner benchmark: {elapsed*1000/sum(counts.values()):.3f} ms/car tick (offline, not an in-game FPS claim)')
-print('PASS LuaJIT syntax, geometry, actuation, lifecycle and live tuning tests')
-additional = [
-    'flowEditor/RaceScenario/race.flow.json',
-    'levels/gheo_nordschleife_2026/scenarios/nordschleife/scintillarace.json',
-    'settings/gt3RaceBridge.json', 'ui/modules/apps/GT3RaceControl/app.json',
-    'ui/modules/apps/GT3RaceControl/app.js', 'ui/modules/apps/GT3RaceControl/app.html',
-    'GT3_RACING_IMPLEMENTATION.md', 'tools/test_gt3_racing.lua', 'tools/test_gt3_integration.lua',
-    'tools/test_gt3_racing.py', 'tools/wire_gt3_racing.py',
-]
-for name in FILES + additional:
-    raw = (ROOT / name).read_bytes()
-    assert not raw.startswith(b'\xef\xbb\xbf'), f'BOM: {name}'
-    raw.decode('utf-8')
-    if name.endswith('.json'):
-        json.loads(raw)
-print(f'PASS UTF-8/no-BOM and JSON validation for {len(FILES + additional)} implementation files')
+lua.execute("package.path = ... .. '/lua/common/?.lua;' .. package.path", ROOT.as_posix())
+files = (
+    'nativeSurface650', 'nativeGripPlanner', 'nativeCoastPlanner', 'nativeBrakeSlew',
+    'nativeRacecraft', 'nativeLineTracking',
+)
+for name in files:
+    path = ROOT / f'lua/common/gt3/{name}.lua'
+    lua.compile(path.read_text(encoding='utf-8'), name=str(path))
+driver = ROOT / 'lua/vehicle/gt3/nativeAi.lua'
+lua.compile(driver.read_text(encoding='utf-8'), name=str(driver))
+profile = json.loads((MISSION / 'surface_model.json').read_text(encoding='utf-8'))
+lua.globals().profile = lua.table_from(profile, recursive=True)
+samples = lua.execute('''
+local surface=require('gt3/nativeSurface650')
+assert(surface.configure(profile,profile.vehicleModel,profile.vehicleConfig,{
+  mapVerified=true,level=profile.level,sourceHash=profile.sourceHashes['line_candidate.json'],
+  widthM=profile.vehicle.widthM,lengthM=profile.vehicle.lengthM,
+}))
+local corners,grades,count=0,0,0
+for i=1,#profile.stations,8 do
+  local s=surface.sample(i,0)
+  local f={kL=s.kL,kN=s.kN,up=s.up,lateral=s.lateral,tangent=s.tangent,conditionScale=.95,frictionMult=1,gripReserve=1}
+  local n={speed=55^2,gt3SurfaceForce=f,gt3SurfaceForceActive=true}
+  for _,speed in ipairs({20,40,55,70}) do
+    local available,normal,lateral,mu=surface.forceBudget(speed^2,f)
+    assert(available>=0 and available<100 and normal==normal and mu>0)
+    local drive=surface.acceleration(speed^2,n,false)
+    local brake=surface.acceleration(speed^2,n,true)
+    assert(drive>=0 and brake>=0 and drive<100 and brake<100)
+    if available>0 then
+      assert(math.abs(available^2+lateral^2-(mu*normal)^2)<1e-6)
+      if math.abs(s.tangent[3])>.03 and drive>0 and brake>0 then
+        assert(math.abs(drive-available+9.80665*s.tangent[3])<1e-8)
+        assert(math.abs(brake-.87*available-9.80665*s.tangent[3])<1e-8)
+        grades=grades+1
+      end
+    end
+    if math.abs(lateral)>5 then corners=corners+1 end
+    count=count+1
+  end
+end
+assert(corners>100 and grades>100, 'survey must exercise both curves and slopes')
+return count
+''')
+print(f'PASS native LuaJIT modules and {samples} real-track grip, braking, and grade combinations')

@@ -20,6 +20,7 @@ angular.module('beamng.apps').directive('gt3TrackMap', ['$interval', '$timeout',
         trackName: 'NORDSCHLEIFE',
         lapFrac: null, lap: null, laps: null, pos: null, total: 0, gapLeader: null, gapText: '',
         sectorFracs: [1 / 3, 2 / 3],
+        yellowSector: null, yellowLeft: null, yellowWidth: null,
         dots: [], ticks: [], meDot: null,
         frame: {}
       };
@@ -127,8 +128,20 @@ angular.module('beamng.apps').directive('gt3TrackMap', ['$interval', '$timeout',
             hud.total = isNum(s.cars) ? s.cars : field.length;
             hud.gapLeader = hud.me && isNum(hud.me.gap) ? hud.me.gap : null;
             hud.gapText = hud.gapLeader == null ? ''
-              : (hud.gapLeader <= 0.0005 ? 'LEADER' : '+' + hud.gapLeader.toFixed(1));
+              : (hud.gapLeader <= 0.0005 ? 'LEADER'
+                : (hud.gapLeader >= 60
+                  ? '+' + Math.floor(hud.gapLeader / 60) + ':' + (hud.gapLeader % 60 < 10 ? '0' : '') + (hud.gapLeader % 60).toFixed(1)
+                  : '+' + (hud.gapLeader >= 1 ? hud.gapLeader.toFixed(1) : hud.gapLeader.toFixed(3))));
             if (Array.isArray(s.sectorFracs) && s.sectorFracs.length > 2) hud.sectorFracs = s.sectorFracs.slice(1);
+            var fl = data.flags || {};
+            if (fl.local === true && isNum(fl.sector)) {
+              var n = Math.max(1, Math.min(isNum(s.sectorCount) ? s.sectorCount : 3, fl.sector));
+              hud.yellowSector = n;
+              hud.yellowLeft = (n - 1) * (100 / (isNum(s.sectorCount) ? s.sectorCount : 3));
+              hud.yellowWidth = 100 / (isNum(s.sectorCount) ? s.sectorCount : 3);
+            } else {
+              hud.yellowSector = null; hud.yellowLeft = null; hud.yellowWidth = null;
+            }
             if (s.sectorFracs && !prev.ticksFromPayload) { prev.ticksFromPayload = true; $timeout(function () { buildTicks(s.sectorFracs); }, 0); }
             updateMap((s.nodeCount) || NODE_COUNT);
           } catch (e) {

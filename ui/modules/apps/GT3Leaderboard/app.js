@@ -30,7 +30,7 @@ angular.module('beamng.apps').directive('gt3Leaderboard', ['$interval', '$timeou
         feed: false, live: false,
         track: 'NORDSCHLEIFE', series: 'GT3', raceName: 'RACE 01',
         lap: null, laps: null,
-        clock: DASH, cars: 0, flag: 'green', flagText: 'GREEN FLAG',
+        clock: DASH, cars: 0, flag: 'green', flagText: 'GREEN FLAG', localYellow: null,
         rows: [], moreCars: 0, me: null, leader: null,
         frame: {}
       };
@@ -49,7 +49,8 @@ angular.module('beamng.apps').directive('gt3Leaderboard', ['$interval', '$timeou
           var m = Math.floor(sec / 60);
           return m + ':' + (sec - m * 60 < 10 ? '0' : '') + (sec - m * 60).toFixed(1);
         }
-        return '+' + sec.toFixed(3);
+        // Tenths from a full second, thousandths for close combat.
+        return '+' + (sec >= 1 ? sec.toFixed(1) : sec.toFixed(3));
       }
       function fmtClock(sec) {
         if (!isNum(sec) || sec < 0) return DASH;
@@ -207,6 +208,7 @@ angular.module('beamng.apps').directive('gt3Leaderboard', ['$interval', '$timeou
             var playerId = data.playerId != null ? data.playerId : (data.player && data.player.id);
             applyStandings(data, playerId);
             hud.flag = (data.flags && data.flags.session) || (hud.live ? 'green' : (finished ? 'cheq' : hud.flag));
+            hud.localYellow = (data.flags && data.flags.local === true && isNum(data.flags.sector)) ? data.flags.sector : null;
             hud.flagText = FLAG_TEXT[hud.flag] || String(hud.flag).toUpperCase();
             prev.lap = hud.lap;
           } catch (e) {

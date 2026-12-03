@@ -42,9 +42,9 @@ function M.pedal(required,budget,wheelData)
     local middle=(lo+hi)*.5
     if acceleration(middle)<required then lo=middle else hi=middle end
   end
-  local baseline=max(.08,min(1,required/budget))
+  local baseline=min(1,required/budget)
   -- First live stage bounds the reduction to half the existing command.
-  local pedal=max(.08,baseline*.5,hi)
+  local pedal=max(baseline*.5,hi)
   return min(baseline,pedal),acceleration(1)
 end
 return M

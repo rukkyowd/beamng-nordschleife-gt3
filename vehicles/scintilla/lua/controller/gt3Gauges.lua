@@ -33,6 +33,14 @@ local function init(jbeamData)
 end
 
 local function updateGFX()
+	local efficiency
+	for _, wheel in pairs(wheels and wheels.wheels or {}) do
+		local value = wheel.brakeThermalEfficiency
+		if not wheel.isBroken and type(value) == "number" and value >= 0 and value <= 1.2 then
+			efficiency = efficiency and math.min(efficiency, value) or value
+		end
+	end
+	electrics.values.gt3BrakeEfficiency = efficiency
 	-- Dim the screen while low or high beams are on
 	local lightsOn = (electrics.values.lowbeam or 0) > 0 or (electrics.values.highbeam or 0) > 0
 	local targetNits = lightsOn and settings.nitsLightsOn or settings.nitsLightsOff

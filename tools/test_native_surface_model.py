@@ -20,8 +20,7 @@ legacy=dict(profile,lineReference='center')
 context=lua.table_from(dict(level=profile['level'],mapVerified=True,sourceHash=profile['sourceHashes']['line_candidate.json'],widthM=profile['vehicle']['widthM'],lengthM=profile['vehicle']['lengthM']))
 assert not surface.configure(lua.table_from(legacy,recursive=True),'scintilla','sro_gt3_sequential',context)
 assert surface.error=='line_reference_mismatch'
-assert not surface.configure(lua.table_from(deployed,recursive=True),'scintilla','vehicles/scintilla/sro_gt3_sequential.pc',context)
-assert surface.error=='line_reference_mismatch'
+assert surface.configure(lua.table_from(deployed,recursive=True),'scintilla','vehicles/scintilla/sro_gt3_sequential.pc',lua.table_from(dict(level=deployed['level'],mapVerified=True,sourceHash=deployed['sourceHashes']['line_candidate.json'],widthM=deployed['vehicle']['widthM'],lengthM=deployed['vehicle']['lengthM'])))
 assert not surface.configure(model,'vivace','sro_gt3_sequential',context)
 assert not surface.configure(model,'scintilla','sro_gt3_sequential',lua.table_from(dict(level=profile['level'],mapVerified=False)))
 assert surface.configure(model,'scintilla','vehicles/scintilla/sro_gt3_sequential.pc',context)

@@ -6,14 +6,14 @@ for i=1,100 do assert(p.limit(1,6,.04)==1,'steady corner slip keeps full power')
 p.reset()
 local previous=1
 for i=1,40 do
- local value=p.limit(1,2+i*.15,.04)
+ local value=p.limit(1,4.5+i*.25,.04)
  assert(previous-value<=.060001,'no abrupt power chop')
  previous=value
 end
-assert(previous<.4,'growing slide limits power before9deg spin threshold')
+assert(previous<.4,'growing slide limits power past 7.5deg threshold')
 local held=previous
-for i=1,12 do assert(p.limit(1,8,.04)<=held+.00001,'plateau cannot restore power during the same slide') end
-for i=1,80 do previous=p.limit(1,2,.04) end
+for i=1,12 do assert(p.limit(1,10,.04)<=held+.00001,'plateau cannot restore power during the same slide') end
+for i=1,80 do previous=p.limit(1,3,.04) end
 assert(previous==1,'grip recovery restores full power')
 assert(p.limit(.1,2,.04)==.1,'never adds power')
 assert(p.guard(.3,30,27,13)==0,'recovery cannot power a highspeed spin')

@@ -44,7 +44,7 @@ end
 function M.pedal(required,budget,speed,grip)
   -- Keep the established stronger command for urgent braking. Learning only
   -- shapes ordinary approach braking, never the engagement point/ceilings.
-  if required>=budget*.9 or M.age>10 then return nil end
+  if required<=0 or required>=budget*.9 or M.age>10 then return nil end
   local gains={}
   for _,sample in ipairs(M.samples) do
     if M.time-sample.time<=10 and abs(sample.speed-speed)<=max(5,speed*.2)
@@ -58,6 +58,6 @@ function M.pedal(required,budget,speed,grip)
   -- Bound the change to half the original command and reserve 25% of the
   -- screened low-quantile gain against load/thermal/actuator variation.
   gain=min(budget*2,max(budget,gain))
-  return max(.08,min(1,required/gain)),gain
+  return min(1,required/gain),gain
 end
 return M

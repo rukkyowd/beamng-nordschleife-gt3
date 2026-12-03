@@ -13,40 +13,103 @@ local function lerp(a,b,t) return a+(b-a)*t end
 local function xyz(v) return {v.x or v[1],v.y or v[2],v.z or v[3]} end
 local function configKey(config) return tostring(config or ''):gsub('\\','/'):match('([^/]+)%.pc$') or config end
 function M.configure(profile,model,config,context)
-  M.profile=nil;M.grid=nil;M.lineRepair=nil;M.gripReserveActive=nil;M.generation=M.generation+1;M.error=nil;M.joinStation=nil;M.joinProgress=0;M.wasTraffic=false;M.connectionLength=nil
+  M.profile=nil;M.grid=nil;M.exitKerbApproach=nil;M.lineRepair=nil;M.rollingLineRepair=nil;M.soloLineRepair=nil;M.gripReserveActive=nil;M.generation=M.generation+1;M.error=nil;M.joinStation=nil;M.joinProgress=0;M.wasTraffic=false;M.connectionLength=nil
+  M.kallenhardLineRepair=nil
+  M.eiskurveLineRepair=nil
+  M.eschbachLineRepair=nil
+  M.hatzenbachLineRepair=nil
+  M.mutkurveExitLineRepair=nil
   if not profile or profile.kind~='gt3_physical_surface' or profile.schemaVersion~=1 then M.error='schema';return false end
-  if not profile.restoredBaseline or profile.restoredBaseline.id~='650_20261110' then M.error='restored_baseline_id';return false end
   if model~=profile.vehicleModel or configKey(config)~=profile.vehicleConfig then M.error='vehicle_configuration';return false end
   if not context or not context.mapVerified or context.level~=profile.level then M.error='unverified_map';return false end
   if not profile.sourceHashes or not context.sourceHash or context.sourceHash~=profile.sourceHashes['line_candidate.json'] then M.error='model_verification_hash_mismatch';return false end
   if not context.widthM or not context.lengthM or abs(context.widthM-profile.vehicle.widthM)>.05 or abs(context.lengthM-profile.vehicle.lengthM)>.05 then M.error='vehicle_dimensions';return false end
-  if not profile.stations or #profile.stations<10 or not profile.validation or not profile.validation.restoredBaseline then M.error='geometry_validation';return false end
+  local validation=profile.validation
+  if not profile.stations or #profile.stations<10 or not validation then M.error='geometry_validation';return false end
+  local archived=profile.restoredBaseline and profile.restoredBaseline.id=='650_20261110' and validation.restoredBaseline
+  local surveyed=profile.lineReference=='front' and profile.chassisOrientation=='rear_axle_kinematic'
+    and validation.footprintViolations==0 and validation.wallFootprintViolations==0
+    and type(validation.denseStepM)=='number' and validation.denseStepM>0 and validation.denseStepM<=.5
+    and type(validation.footprintSamples)=='number' and type(profile.lineLengthM)=='number'
+    and profile.lineLengthM>0 and validation.footprintSamples*validation.denseStepM>=profile.lineLengthM
+  if not archived and not surveyed then M.error='geometry_validation';return false end
   if not profile.downforceCoefficient or profile.downforceCoefficient<0 or profile.downforceCoefficient>.01 then M.error='load_coefficient';return false end
-  local grid={};local size=40
+  local grid,exitKerbApproach={},{};local size=40
+  local kerbStep=validation.exitKerbDenseStepM
+  local kerbVerified=surveyed and type(kerbStep)=='number' and kerbStep>0 and kerbStep<=.5
+    and type(profile.sourceHashes['exit_kerb_dense_screen.json'])=='string'
   for i,a in ipairs(profile.stations) do
     local b=profile.stations[i%#profile.stations+1]
     if not a.preferredDerivative or a.low>a.high then M.error='station';return false end
+    if a.exitKerbLeftM or a.exitKerbRightM then
+      local left,right=a.exitKerbLeftM or 0,a.exitKerbRightM or 0
+      -- BeamNG's JSON decoder can round a written 0.7 upward by one ULP.
+      if not kerbVerified or a.junction or type(left)~='number' or type(right)~='number'
+        or not (left>=0 and left<=.700001 and right>=0 and right<=.700001) then M.error='exit_kerb_geometry';return false end
+      a.exitKerbLeftM,a.exitKerbRightM=min(left,.7),min(right,.7)
+      if left>0 or right>0 then
+        for offset=-2,#profile.stations-3 do
+          local index=(i-1-offset)%#profile.stations+1
+          if offset>0 and (a.s-profile.stations[index].s)%profile.lengthM>65 then break end
+          exitKerbApproach[index]=true
+        end
+      end
+    end
     for x=math.floor(min(a.center[1],b.center[1])/size),math.floor(max(a.center[1],b.center[1])/size) do
       for y=math.floor(min(a.center[2],b.center[2])/size),math.floor(max(a.center[2],b.center[2])/size) do
         local key=x..':'..y;grid[key]=grid[key] or {};grid[key][#grid[key]+1]=i
       end
     end
   end
-  M.profile=profile;M.grid=grid;return true
+  M.profile=profile;M.grid=grid;M.exitKerbApproach=exitKerbApproach;return true
 end
 function M.load(path,model,config,context)
   return M.configure(jsonReadFile(path),model,config,context)
 end
 function M.activeLine(parameters) return M.profile~=nil and parameters.gt3RaceEnabled and parameters.gt3SurfaceLineEnabled==true end
 function M.activeForce(parameters) return M.profile~=nil and parameters.gt3RaceEnabled and parameters.gt3SurfaceForceEnabled==true end
-function M.selectLineRepair(parameters)
-  local repair=M.profile and M.profile.lineClearanceRepair
-  local selected=parameters.gt3OpeningLineRepairEnabled==true and M.activeLine(parameters)
-    and repair and repair.baseLineSha256==M.profile.sourceHashes['line_candidate.json'] and repair or nil
-  if selected~=M.lineRepair then M.lineRepair=selected;M.generation=M.generation+1 end
+local function matchedRepair(repair)
+  if repair and repair.baseLineSha256==M.profile.sourceHashes['line_candidate.json'] then return repair end
 end
-function M.repairOffset(s)
-  local repair=M.lineRepair
+function M.selectLineRepair(parameters,standalone)
+  local selected,rolling,solo,kallenhard,eiskurve,eschbach,hatzenbach,mutkurveExit
+  if M.activeLine(parameters) then
+    if parameters.gt3OpeningLineRepairEnabled==true then
+      selected=matchedRepair(M.profile.lineClearanceRepair)
+      rolling=matchedRepair(M.profile.rollingLineClearanceRepair)
+    end
+    if standalone then
+      solo=matchedRepair(M.profile.soloFinalLineRepair)
+      if parameters.gt3KallenhardExitLineEnabled==true then
+        kallenhard=matchedRepair(M.profile.soloKallenhardLineRepair)
+      end
+      if parameters.gt3EiskurveLineEnabled==true then
+        eiskurve=matchedRepair(M.profile.soloEiskurveLineRepair)
+      end
+      if parameters.gt3EschbachLineEnabled==true then
+        eschbach=matchedRepair(M.profile.soloEschbachLineRepair)
+      end
+      if parameters.gt3HatzenbachLineEnabled==true then
+        hatzenbach=matchedRepair(M.profile.soloHatzenbachLineRepair)
+      end
+      if parameters.gt3MutkurveExitLineEnabled==true then
+        mutkurveExit=matchedRepair(M.profile.soloMutkurveExitLineRepair)
+      end
+    end
+  end
+  if selected~=M.lineRepair or rolling~=M.rollingLineRepair or solo~=M.soloLineRepair
+    or kallenhard~=M.kallenhardLineRepair or eiskurve~=M.eiskurveLineRepair
+    or eschbach~=M.eschbachLineRepair or hatzenbach~=M.hatzenbachLineRepair
+    or mutkurveExit~=M.mutkurveExitLineRepair then
+    M.lineRepair=selected;M.rollingLineRepair=rolling;M.soloLineRepair=solo
+    M.kallenhardLineRepair=kallenhard;M.eiskurveLineRepair=eiskurve;M.eschbachLineRepair=eschbach
+    M.hatzenbachLineRepair=hatzenbach
+    M.mutkurveExitLineRepair=mutkurveExit
+    M.generation=M.generation+1
+  end
+end
+function M.repairOffset(s,repair)
+  repair=repair or M.lineRepair
   if not repair then return 0,0,0 end
   local distance=(s-repair.centerM+M.profile.lengthM*.5)%M.profile.lengthM-M.profile.lengthM*.5
   local u=distance/repair.halfLengthM
@@ -55,6 +118,15 @@ function M.repairOffset(s)
   -- Compact C2 displacement: position, tangent and curvature all meet the
   -- archived trajectory exactly at the ends of this local repair.
   return q*q*q,-6*u*q*q/repair.halfLengthM,(-6+36*u*u-30*u^4)/repair.halfLengthM^2
+end
+local function applyLineRepair(s,repair,p,d1,d2)
+  if not repair then return end
+  local w,dw,ddw=M.repairOffset(s,repair)
+  if w==0 then return end
+  for k=1,3 do
+    local offset=repair.offsetXYZ[k]
+    p[k]=p[k]+offset*w;d1[k]=d1[k]+offset*dw;d2[k]=d2[k]+offset*ddw
+  end
 end
 function M.sample(index,t)
   local model=M.profile;local a=model.stations[index];local b=model.stations[index%#model.stations+1]
@@ -70,13 +142,15 @@ function M.sample(index,t)
        +(6*t-4)*a.preferredDerivative[k]/ds+(6*t-2)*b.preferredDerivative[k]/ds
     center[k]=lerp(a.center[k],b.center[k],t);up[k]=lerp(a.up[k],b.up[k],t);left[k]=lerp(a.left[k],b.left[k],t)
   end
-  if M.lineRepair then
-    local w,dw,ddw=M.repairOffset(a.s+t*ds)
-    for k=1,3 do
-      local offset=M.lineRepair.offsetXYZ[k]
-      p[k]=p[k]+offset*w;d1[k]=d1[k]+offset*dw;d2[k]=d2[k]+offset*ddw
-    end
-  end
+  local station=a.s+t*ds
+  applyLineRepair(station,M.lineRepair,p,d1,d2)
+  applyLineRepair(station,M.rollingLineRepair,p,d1,d2)
+  applyLineRepair(station,M.soloLineRepair,p,d1,d2)
+  applyLineRepair(station,M.kallenhardLineRepair,p,d1,d2)
+  if M.eiskurveLineRepair then applyLineRepair(station,M.eiskurveLineRepair,p,d1,d2) end
+  if M.eschbachLineRepair then applyLineRepair(station,M.eschbachLineRepair,p,d1,d2) end
+  if M.hatzenbachLineRepair then applyLineRepair(station,M.hatzenbachLineRepair,p,d1,d2) end
+  if M.mutkurveExitLineRepair then applyLineRepair(station,M.mutkurveExitLineRepair,p,d1,d2) end
   local tangent=normalized(d1);up=normalized(up);left=normalized(left)
   local lateral=normalized(cross(up,tangent));local curvature={};local tangential=dot(tangent,d2);local speedSq=dot(d1,d1)
   for k=1,3 do curvature[k]=(d2[k]-tangent[k]*tangential)/max(1e-12,speedSq) end
@@ -84,23 +158,46 @@ function M.sample(index,t)
     derivative=d1,secondDerivative=d2,
     parameterSpeed=sqrt(speedSq),lateral=lateral,curvature=curvature,kL=dot(curvature,lateral),kN=dot(curvature,up),
     low=lerp(a.low,b.low,t),high=lerp(a.high,b.high,t),roadLow=lerp(a.roadLow,b.roadLow,t),roadHigh=lerp(a.roadHigh,b.roadHigh,t),
+    exitKerbLeftM=lerp(a.exitKerbLeftM or 0,b.exitKerbLeftM or 0,t),
+    exitKerbRightM=lerp(a.exitKerbRightM or 0,b.exitKerbRightM or 0,t),
     junction=a.junction or b.junction,index=index,fraction=t}
 end
-function M.project(position)
+function M.project(position,hint)
   if not M.profile then return nil end
   local p=xyz(position);local x,y=math.floor(p[1]/40),math.floor(p[2]/40)
-  local best,index,fraction
+  local best,bestDistance,index,fraction
+  local length=M.profile.lengthM
   for dx=-1,1 do for dy=-1,1 do
     for _,i in ipairs(M.grid[(x+dx)..':'..(y+dy)] or {}) do
-      local a=M.profile.stations[i].center;local b=M.profile.stations[i%#M.profile.stations+1].center
+      local first=M.profile.stations[i];local last=M.profile.stations[i%#M.profile.stations+1]
+      local a,b=first.center,last.center
       local vx,vy,vz=b[1]-a[1],b[2]-a[2],b[3]-a[3]
-      local t=max(0,min(1,((p[1]-a[1])*vx+(p[2]-a[2])*vy+(p[3]-a[3])*vz)/max(1e-12,vx*vx+vy*vy+vz*vz)))
-      local d=(p[1]-a[1]-t*vx)^2+(p[2]-a[2]-t*vy)^2+(p[3]-a[3]-t*vz)^2
-      if not best or d<best then best,index,fraction=d,i,t end
+      local segmentSq=max(1e-12,vx*vx+vy*vy+vz*vz)
+      local t=max(0,min(1,((p[1]-a[1])*vx+(p[2]-a[2])*vy+(p[3]-a[3])*vz)/segmentSq))
+      local height=p[3]-a[3]-t*vz
+      local d=(p[1]-a[1]-t*vx)^2+(p[2]-a[2]-t*vy)^2+height^2
+      local score=d
+      if hint then
+        if d>144 or abs(height)>2 then
+          score=nil
+        else
+          if hint.direction then
+            local h=hint.direction
+            local alignment=(vx*h.x+vy*h.y+vz*h.z)/sqrt(segmentSq)
+            score=score+20*max(0,1-alignment)
+          end
+          if hint.station then
+            local station=first.s+t*((last.s-first.s)%length)
+            local error=abs((station-hint.station+length*.5)%length-length*.5)
+            score=score+min(30,error*.9)
+          end
+        end
+      end
+      if score and (not best or score<best) then best,bestDistance,index,fraction=score,d,i,t end
     end
   end end
-  if not best or best>144 then return nil end
-  local result=M.sample(index,fraction);result.distanceM=sqrt(best)
+  if not bestDistance or bestDistance>144 then return nil end
+  local result=M.sample(index,fraction);result.distanceM=sqrt(bestDistance)
   if abs(p[3]-result.center[3])>2 then return nil end
   return result
 end
@@ -153,8 +250,12 @@ function M.sampleAtStation(station)
   local nextS=rows[lo%#rows+1].s;if nextS<=rows[lo].s then nextS=nextS+M.profile.lengthM end
   return M.sample(lo,(station-rows[lo].s)/(nextS-rows[lo].s))
 end
-function M.connectionBounds(sample,length,distance,recovery)
+function M.connectionBounds(sample,length,distance,recovery,exitKerbs)
   local low,high=sample.low,sample.high
+  if exitKerbs and not sample.junction and distance and distance>=0 and distance<length then
+    low=low-(sample.exitKerbRightM or 0)
+    high=high+(sample.exitKerbLeftM or 0)
+  end
   if recovery and distance and distance>=0 and distance<length then
     local weight=M.connectionOffset(distance,length,1,0)
     local lowAllowance,highAllowance=recovery.lowAllowanceM or 0,recovery.highAllowanceM or 0
@@ -173,16 +274,43 @@ function M.connectionBounds(sample,length,distance,recovery)
   end
   return low,high
 end
-function M.connectionPoint(anchor,delta,derivative,length,distance,recovery)
+function M.connectionPoint(anchor,delta,derivative,length,distance,recovery,exitKerbs)
   local s=M.sampleAtStation(anchor.s+distance)
   local x=s.preferred[1]+M.connectionOffset(distance,length,delta[1],derivative[1])
   local y=s.preferred[2]+M.connectionOffset(distance,length,delta[2],derivative[2])
   local offset=(x-s.center[1])*s.left[1]+(y-s.center[2])*s.left[2]
   local preferred=(s.preferred[1]-s.center[1])*s.left[1]+(s.preferred[2]-s.center[2])*s.left[2]
   local z=s.preferred[3]-(offset-preferred)*dot(s.up,s.left)/max(.1,s.up[3])
-  local low,high=M.connectionBounds(s,length,distance,recovery)
+  local low,high=M.connectionBounds(s,length,distance,recovery,exitKerbs)
   return {x,y,z},s,min(offset-low,high-offset)
 end
+-- Use a distance stencil on the selected curve, instead of differentiating
+-- sparse native waypoints whose spacing changes when the plan is pruned.
+function M.connectionGeometry(connection,distance)
+  local step=.5
+  local center=max(step,distance)
+  local function point(at)
+    if at>=connection.length then
+      local row=M.sampleAtStation(connection.anchor.s+at)
+      return row.preferred,row
+    end
+    return M.connectionPoint(connection.anchor,connection.delta,connection.derivative,connection.length,at)
+  end
+  local a,sa=point(center-step)
+  local b,sb=point(center)
+  local c,sc=point(center+step)
+  if sa.junction or sb.junction or sc.junction then return nil end
+  local ab,bc={},{}
+  for k=1,3 do ab[k]=b[k]-a[k];bc[k]=c[k]-b[k] end
+  local la,lb=sqrt(dot(ab,ab)),sqrt(dot(bc,bc))
+  if la<.1 or lb<.1 then return nil end
+  local tangent=normalized({c[1]-a[1],c[2]-a[2],c[3]-a[3]})
+  local lateral=normalized(cross(sb.up,tangent))
+  local curvature={}
+  for k=1,3 do curvature[k]=2*(bc[k]/lb-ab[k]/la)/(la+lb) end
+  return {kL=dot(curvature,lateral),kN=dot(curvature,sb.up),up=sb.up,lateral=lateral,tangent=tangent,s=sb.s}
+end
+
 function M.frontBodyFrame(tangent,up,lateralCurvature,frontToRearAxle)
   up=normalized(up)
   local parallel=dot(tangent,up);local direction={}
@@ -215,7 +343,7 @@ end
 -- their own stations; a center-only width subtraction misses yaw and bends.
 -- This is an estimated rectangle against surveyed cross-sections, not a
 -- collision query or a continuous swept-volume guarantee.
-function M.footprint(front,direction,right,width,length)
+function M.footprint(front,direction,right,width,length,exitKerbs,constrainJunction)
   local p,d,r=xyz(front),xyz(direction),xyz(right)
   local result={minClearanceL=math.huge,minClearanceR=math.huge,corners={},complete=true}
   for _,rear in ipairs({0,1}) do for _,side in ipairs({-1,1}) do
@@ -224,7 +352,19 @@ function M.footprint(front,direction,right,width,length)
     local s=M.project(point)
     if s then
       local offset=(point[1]-s.center[1])*s.left[1]+(point[2]-s.center[2])*s.left[2]
-      local l,h=s.roadHigh-offset,offset-s.roadLow
+      local low,high=s.roadLow,s.roadHigh
+      if constrainJunction and s.junction then
+        -- The line builder includes half a car and a 0.5 m tracking
+        -- reserve in these centre bounds. Keep the body inside that lane.
+        local margin=width*.5+.5
+        low,high=max(low,s.low-margin),min(high,s.high+margin)
+      end
+      local l,h=high-offset,offset-low
+      if exitKerbs and not s.junction then
+        local extraL,extraR=s.exitKerbLeftM or 0,s.exitKerbRightM or 0
+        result.usesExitKerb=result.usesExitKerb or (l<.05 and extraL>0) or (h<.05 and extraR>0)
+        l,h=l+extraL,h+extraR
+      end
       result.minClearanceL=min(result.minClearanceL,l);result.minClearanceR=min(result.minClearanceR,h)
       result.corners[#result.corners+1]={posXYZ=point,stationM=s.s,clearanceL=l,clearanceR=h}
     else result.complete=false end
@@ -232,16 +372,26 @@ function M.footprint(front,direction,right,width,length)
   if not result.complete then result.minClearanceL=nil;result.minClearanceR=nil end
   return result
 end
-function M.selectConnection(anchor,delta,derivative,preferredLength,previousLength,forceContext,recovery)
-  local best,previous
+-- Carry the heading error relative to the road at the car into the road
+-- frame at the join's anchor. The anchor can be a full plan segment away.
+function M.transportDirection(direction,current,anchor,weight)
+  local forward,lateral=dot(direction,current.tangent),dot(direction,current.lateral)
+  if forward<=.7 then return nil end
+  local rotated={}
+  for i=1,3 do rotated[i]=lerp(direction[i],anchor.tangent[i]*forward+anchor.lateral[i]*lateral,weight) end
+  return normalized(rotated)
+end
+
+function M.selectConnection(anchor,delta,derivative,preferredLength,previousLength,forceContext,recovery,preferSmooth,exitKerbs)
+  local best,previous,smoothest
+  local smoothMargin,smoothImprovement=.35,.003
+  preferSmooth=preferSmooth and not forceContext
+  local constrainJunction=preferSmooth and anchor.junction
+  local measureSmoothness=preferSmooth or anchor.junction
   local lengths={preferredLength,preferredLength*.75,preferredLength*1.3,preferredLength*.5,preferredLength*1.7}
-  -- A spatially smooth curve is not temporally smooth if its length switches
-  -- between discrete candidates on every frame. But first-feasible return made
-  -- short merges ratchet and stick: a launch-speed connection length stayed
-  -- set at 7 m even at 100 km/h, forcing tight plan kinks into the ceiling.
-  -- Evaluate every candidate and retain the previous length only while its
-  -- clearance stays close to the best feasible merge.
-  if previousLength then table.insert(lengths,1,previousLength) end
+  -- Recheck the previous curve against the current swept body before
+  -- searching several alternative lengths. A well-clear current join stays
+  -- stable while the speed-scaled length remains appropriate.
   local maxLength=forceContext and max(60,min(160,sqrt(forceContext.speedSq)*2)) or 60
   local evaluated={}
   local function evaluate(length)
@@ -249,10 +399,11 @@ function M.selectConnection(anchor,delta,derivative,preferredLength,previousLeng
     if evaluated[length] then return end
     evaluated[length]=true
     local clearance,strictClearance=math.huge,math.huge;local checks=math.ceil(length)
-    local peakUtilization=0;local minNormal=math.huge
+    local usesExitKerb=false
+    local peakUtilization,peakAddedCurvature=0,0;local minNormal=math.huge
     for i=0,checks do
       local distance=length*i/checks
-      local p,s,reserve=M.connectionPoint(anchor,delta,derivative,length,distance,recovery)
+      local p,s,reserve=M.connectionPoint(anchor,delta,derivative,length,distance,recovery,exitKerbs)
       local d0=max(0,distance-.1)
       local before=M.connectionPoint(anchor,delta,derivative,length,d0)
       local middle=M.connectionPoint(anchor,delta,derivative,length,d0+.1)
@@ -274,20 +425,29 @@ function M.selectConnection(anchor,delta,derivative,preferredLength,previousLeng
         local loadRatio=(M.profile.minimumNormalLoadG or 0)*G/max(.01,normal)
         peakUtilization=max(peakUtilization,forceRatio,loadRatio)
       end
+      local lateralCurvature=dot(vector,lateral)
+      if measureSmoothness then
+        peakAddedCurvature=max(peakAddedCurvature,abs(lateralCurvature)-abs(s.kL))
+      end
       local calibration=M.profile.steeringCalibration
       local lever=M.profile.frontReferenceToRearAxleM or (calibration and calibration.frontReferenceToRearAxleM) or 0
-      local right;direction,right=M.frontBodyFrame(direction,s.up,dot(vector,lateral),lever)
-      local footprint=M.footprint(p,direction,right,M.profile.vehicle.widthM,M.profile.vehicle.lengthM)
+      local right;direction,right=M.frontBodyFrame(direction,s.up,lateralCurvature,lever)
+      local footprint=M.footprint(p,direction,right,M.profile.vehicle.widthM,M.profile.vehicle.lengthM,exitKerbs,constrainJunction)
       local body=footprint.complete and min(footprint.minClearanceL,footprint.minClearanceR) or -math.huge
       local offset=(p[1]-s.center[1])*s.left[1]+(p[2]-s.center[2])*s.left[2]
-      strictClearance=min(strictClearance,offset-s.low,s.high-offset,body-.05)
+      local low,high=M.connectionBounds(s,length,distance,nil,exitKerbs)
+      usesExitKerb=usesExitKerb or footprint.usesExitKerb or (exitKerbs
+        and ((offset<s.low and low<s.low) or (offset>s.high and high>s.high)))
+      strictClearance=min(strictClearance,offset-low,high-offset,body-.05)
       local bodyAllowance=recovery and (recovery.bodyAllowanceM or 0)*M.connectionOffset(distance,length,1,0) or 0
       clearance=min(clearance,reserve,body-.05+bodyAllowance)
     end
     local candidate={length=length,minimumClearance=clearance,feasible=clearance>=0,samplingStepM=length/checks,
       forceChecked=forceContext~=nil,
+      usesExitKerb=usesExitKerb or false,
       strictFeasible=strictClearance>=0,minimumStrictClearance=strictClearance,
-      peakForceUtilization=forceContext and peakUtilization or nil,minimumNormalLoadG=forceContext and minNormal or nil}
+      peakForceUtilization=forceContext and peakUtilization or nil,minimumNormalLoadG=forceContext and minNormal or nil,
+      peakAddedCurvature=measureSmoothness and peakAddedCurvature or nil}
     if forceContext then candidate.forceFeasible=peakUtilization<=1 end
     local better=not best
     if best then
@@ -298,7 +458,20 @@ function M.selectConnection(anchor,delta,derivative,preferredLength,previousLeng
       else better=clearance>best.minimumClearance end
     end
     if better then best=candidate end
+    if preferSmooth and strictClearance>=smoothMargin
+      and (not smoothest or peakAddedCurvature<smoothest.peakAddedCurvature) then
+      smoothest=candidate
+    end
     if previousLength and length==max(6,min(maxLength,previousLength)) then previous=candidate end
+  end
+  if previousLength and previousLength>=preferredLength*.5 then
+    evaluate(previousLength)
+    if previous and previous.strictFeasible and previous.minimumStrictClearance>=smoothMargin
+      and previous.length>=preferredLength*.75 and previous.length<=preferredLength*1.3
+      and (not forceContext or previous.forceFeasible)
+      and (not preferSmooth or previous.peakAddedCurvature<=smoothImprovement) then
+      return previous
+    end
   end
   for _,length in ipairs(lengths) do evaluate(length) end
   -- Longer candidates are needed only when the existing set cannot carry
@@ -308,9 +481,16 @@ function M.selectConnection(anchor,delta,derivative,preferredLength,previousLeng
     evaluate(max(preferredLength*3,sqrt(forceContext.speedSq)*2))
   end
   local chosen=best
-  if previous and previous.feasible and best and best.feasible
-      and (not forceContext or (previous.forceFeasible and best.forceFeasible))
-      and best.minimumClearance-previous.minimumClearance<0.25 then chosen=previous end
+  -- With usable clearance on both curves, avoid creating cornering demand
+  -- in the join that the surveyed line does not require.
+  local smoother=smoothest and best.peakAddedCurvature-smoothest.peakAddedCurvature>smoothImprovement
+  if smoother then chosen=smoothest end
+  if previous and previous.feasible and chosen and chosen.feasible
+      and (not forceContext or (previous.forceFeasible and chosen.forceFeasible))
+      and chosen.minimumClearance-previous.minimumClearance<0.25
+      and (not preferSmooth or chosen.minimumStrictClearance<smoothMargin
+        or (previous.minimumStrictClearance>=smoothMargin
+        and previous.peakAddedCurvature-chosen.peakAddedCurvature<=smoothImprovement)) then chosen=previous end
   return chosen
 end
 -- Line tracking with a quintic near-field connection and surveyed-corridor
@@ -323,6 +503,11 @@ function M.applyLine(plan,ego,parameters)
   plan.gt3SurfaceConnectionUsesFrontVelocity=false
   plan.gt3SurfaceConnectionForceChecked=false;plan.gt3SurfaceConnectionForceFeasible=nil
   plan.gt3SurfaceConnectionForceUtilization=nil
+  plan.gt3SurfaceConnectionPeakAddedCurvature=nil
+  plan.gt3SurfaceConnectionUsesExitKerb=false
+  plan.gt3SurfaceConnectionHeadingTransport=false
+  plan.gt3SurfaceJunctionJoinSmoothed=false
+  plan.gt3SoloForceConnection=nil
   plan.gt3SurfaceConnectionRecoveryFeasible=nil;plan.gt3SurfaceConnectionMarginRecoveryM=0
   if not M.profile then return 0 end
   M.selectLineRepair(parameters)
@@ -387,7 +572,7 @@ function M.applyLine(plan,ego,parameters)
   local connectionOffset,connectionSlope=0,0
   plan.gt3SurfaceConnectionUsesFrontVelocity=false
   local connectionDelta,connectionDerivative={0,0},{0,0}
-  local recovery
+  local recovery,transportDerivative,transportSlope
   if anchor and apply and not traffic and ego.dirVec and parameters.gt3SurfaceConnectionEnabled~=false then
     local p=xyz(anchorPosition)
     local direction,usesFrontVelocity=M.connectionDirection(ego,parameters)
@@ -413,6 +598,24 @@ function M.applyLine(plan,ego,parameters)
       connectionSlope=dot(direction,anchor.left)/forward-dot(anchor.tangent,anchor.left)
       for k=1,2 do connectionDerivative[k]=(direction[k]-anchor.tangent[k])*anchor.parameterSpeed end
     end
+    local zone=parameters.gt3HeadingTransportZone
+    if zone and current and not current.junction and not anchor.junction
+      and not tacticalActive and not egoAnchor and joinWeight>=.999 and ego.speed>=40
+      and current.s>zone[1] and current.s<zone[2]
+      and abs(ego.rightVec:dot(ego.vel))<ego.speed*.07 then
+      local length=M.profile.lengthM
+      local gap=abs((current.s-anchor.s+length*.5)%length-length*.5)
+      if gap>=3 and gap<=25 then
+        local weight=min(1,(current.s-zone[1])/80,(zone[2]-current.s)/80)
+        local rotated=M.transportDirection(direction,current,anchor,weight)
+        local rotatedForward=rotated and dot(rotated,anchor.tangent)
+        if rotatedForward and rotatedForward>.7 then
+          transportDerivative={}
+          transportSlope=dot(rotated,anchor.left)/rotatedForward-dot(anchor.tangent,anchor.left)
+          for k=1,2 do transportDerivative[k]=(rotated[k]-anchor.tangent[k])*anchor.parameterSpeed end
+        end
+      end
+    end
   end
   if anchor and apply and not traffic and ego.dirVec and parameters.gt3SurfaceConnectionEnabled~=false then
     local forceContext
@@ -421,7 +624,40 @@ function M.applyLine(plan,ego,parameters)
       forceContext={speedSq=(ego.speed or 0)^2,conditionScale=condition,
         frictionMult=parameters.staticFrictionCoefMult or 1,gripReserve=reserve}
     end
-    local selected=M.selectConnection(anchor,connectionDelta,connectionDerivative,connectionLength,state.connectionLength,forceContext,recovery)
+    local joinedClearAir=not tacticalActive and not egoAnchor and joinWeight>=.999
+    local preferSmooth=joinedClearAir and not anchor.junction
+    local selected=M.selectConnection(anchor,connectionDelta,connectionDerivative,connectionLength,
+      state.connectionLength,forceContext,recovery,preferSmooth)
+    if transportDerivative and preferSmooth then
+      local improvement=4/(ego.speed*ego.speed)
+      if selected.peakAddedCurvature>improvement then
+        local alternative=M.selectConnection(anchor,connectionDelta,transportDerivative,connectionLength,
+          state.connectionLength,nil,nil,true)
+        if alternative.minimumStrictClearance>=max(.35,selected.minimumStrictClearance-.15)
+          and alternative.peakAddedCurvature+improvement<selected.peakAddedCurvature then
+          selected=alternative
+          connectionDerivative=transportDerivative
+          connectionSlope=transportSlope
+          plan.gt3SurfaceConnectionHeadingTransport=true
+        end
+      end
+    end
+    if joinedClearAir and anchor.junction and M.profile.lineReference=='front' and not M.profile.restoredBaseline then
+      local junction=M.selectConnection(anchor,connectionDelta,connectionDerivative,connectionLength,state.connectionLength,nil,nil,true)
+      if junction.minimumStrictClearance>=.35 and junction.peakAddedCurvature<selected.peakAddedCurvature-.003 then
+        selected=junction
+        plan.gt3SurfaceJunctionJoinSmoothed=true
+      end
+    elseif preferSmooth and not plan.gt3SurfaceConnectionHeadingTransport
+      and M.exitKerbApproach and M.exitKerbApproach[anchor.index] then
+      local kerb=M.selectConnection(anchor,connectionDelta,connectionDerivative,connectionLength,
+        state.connectionLength,nil,nil,true,true)
+      if kerb.usesExitKerb and kerb.strictFeasible and (not selected.strictFeasible
+          or kerb.peakAddedCurvature<selected.peakAddedCurvature-.003) then
+        selected=kerb
+        plan.gt3SurfaceConnectionUsesExitKerb=true
+      end
+    end
     state.connectionLength=selected.length
     connectionLength=selected.length
     plan.gt3SurfaceConnectionFeasible=selected.strictFeasible
@@ -431,6 +667,12 @@ function M.applyLine(plan,ego,parameters)
     plan.gt3SurfaceConnectionForceChecked=selected.forceChecked
     plan.gt3SurfaceConnectionForceFeasible=selected.forceFeasible
     plan.gt3SurfaceConnectionForceUtilization=selected.peakForceUtilization
+    plan.gt3SurfaceConnectionPeakAddedCurvature=selected.peakAddedCurvature
+    if parameters.gt3SoloForcePlanEnabled and preferSmooth and selected.strictFeasible
+      and selected.minimumStrictClearance>=.35 and not selected.usesExitKerb then
+      plan.gt3SoloForceConnection={anchor=anchor,delta=connectionDelta,
+        derivative=connectionDerivative,length=connectionLength}
+    end
   end
   plan.gt3SurfaceConnectionLength=connectionLength
   plan.gt3SurfaceConnectionOffset=connectionOffset
@@ -446,6 +688,7 @@ function M.applyLine(plan,ego,parameters)
     local sample=(i==1 and egoAnchor) and M.project(ego.pos) or (cached and cached.sample)
     n.gt3SurfaceSample=sample;n.gt3SurfaceBlend=(i==1 and egoAnchor) and joinWeight or 0
     n.gt3ConnectionActive=i==1 and egoAnchor;n.gt3SurfaceClipped=false
+    n.gt3ForceConnectionDistance=i==1 and plan.gt3SoloForceConnection and 0 or nil
     if sample and i>1 and apply then
       -- Once joined, the near-field must follow the same verified line as the
       -- far-field. A per-frame distance blend left the steering target mostly
@@ -471,12 +714,13 @@ function M.applyLine(plan,ego,parameters)
           x=x+M.connectionOffset(distance,connectionLength,connectionDelta[1],connectionDerivative[1])*weight
           y=y+M.connectionOffset(distance,connectionLength,connectionDelta[2],connectionDerivative[2])*weight
           n.gt3ConnectionActive=true
+          n.gt3ForceConnectionDistance=connectionDistance
         end
       end
       -- Restore the surveyed planning margin continuously from any observed
       -- initial departure. Strict and recovery feasibility remain separate.
       local offset=(x-sample.center[1])*sample.left[1]+(y-sample.center[2])*sample.left[2]
-      local low,high=M.connectionBounds(sample,connectionLength,connectionDistance,recovery)
+      local low,high=M.connectionBounds(sample,connectionLength,connectionDistance,recovery,plan.gt3SurfaceConnectionUsesExitKerb)
       local clipped=max(low,min(high,offset));local delta=clipped-offset
       n.gt3SurfaceClipped=abs(delta)>1e-6
       x=x+sample.left[1]*delta;y=y+sample.left[2]*delta
@@ -518,7 +762,10 @@ function M.forceBudget(speedSq,data)
   -- (run 20261111T044459Z: 1.53-1.64 G measured vs ~1.27 G budgeted at
   -- Kallenhard, where the car cornered at 0.1-0.4 G of its own capability).
   local mu=M.rawMu(speed)*data.conditionScale*data.frictionMult*(data.gripReserve or .93)
-  local normal=speedSq*data.kN+G*data.up[3]+model.downforceCoefficient*min(speedSq,model.calibratedMaxSpeedMps^2)
+  local compression=min(speedSq*data.kN,data.maximumCompression or math.huge)
+  local normal=compression+G*data.up[3]+model.downforceCoefficient*(data.aeroScale or 1)
+    *min(speedSq,model.calibratedMaxSpeedMps^2)
+  normal=min(normal,data.measuredNormalLoad or math.huge)
   local lateral=speedSq*data.kL+G*data.lateral[3]
   local available=sqrt(max(0,(mu*max(0,normal))^2-lateral*lateral))
   return available,normal,lateral,mu
@@ -538,14 +785,22 @@ function M.gripCondition(ego,parameters)
   M.thermalGripMultiplier=count>=4 and thermalGrip or 1
   M.thermalGripAvailable=count>=4
   condition=condition*M.thermalGripMultiplier
-  local gripReserve=max(.85,min(1,parameters.gt3SurfaceGripReserveOverride or parameters.gt3SurfaceGripReserve or .93))
+  -- Drivers choose how close to the same measured grip limit they plan to
+  -- corner. Test overrides still select one common setting for a matched run.
+  local reserve=parameters.gt3SurfaceGripReserveOverride
+    or min(parameters.gt3SurfaceGripReserve or .93, parameters.gt3DriverCornerReserve or 1)
+  local gripReserve=max(.85,min(1,reserve))
   M.gripReserveActive=gripReserve
   return condition,gripReserve
 end
 function M.annotatePlan(plan,ego,parameters)
-  for i=1,plan.planCount do plan[i].gt3SurfaceForceActive=nil;plan[i].gt3SurfaceForce=nil end
+  for i=1,plan.planCount do
+    plan[i].gt3SurfaceForceActive=nil;plan[i].gt3SurfaceForce=nil
+    plan[i].gt3SoloForceGeometry=nil
+  end
   if not M.profile or not parameters.gt3RaceEnabled then return end
   local condition,gripReserve=M.gripCondition(ego,parameters)
+  local tactical=plan.gt3BaselineTraffic or plan.gt3DefenseTarget or plan.gt3AttackTarget
   local function altered(point)
     return point and (point.gt3ConnectionActive or point.gt3SurfaceClipped
       or (point.gt3SurfaceBlend and point.gt3SurfaceBlend<.999))
@@ -556,9 +811,34 @@ function M.annotatePlan(plan,ego,parameters)
       -- During a merge or traffic maneuver the car follows the actual plan,
       -- not the preferred spline. Budget its curvature before granting the
       -- surveyed line's corner speed or combined braking force.
-      local actualPath=plan.gt3BaselineTraffic or altered(n) or altered(plan[i-1]) or altered(plan[i+1])
+      local before,after=plan[i-1],plan[i+1]
+      local actualPath=tactical or altered(n) or altered(before) or altered(after)
+      local stencilClipped=n.gt3SurfaceClipped or (before and before.gt3SurfaceClipped)
+        or (after and after.gt3SurfaceClipped)
+      -- The normal join checks the swept footprint. Each node then solves
+      -- its own force boundary below. If a continuous force check was made
+      -- during the join, respect its separate veto as well.
+      n.gt3SurfaceAeroEligible=not tactical and not stencilClipped and (not actualPath
+        or (plan.gt3SurfaceConnectionFeasible and plan.gt3SurfaceConnectionForceFeasible~=false
+          and not plan.gt3SurfaceConnectionUsesExitKerb))
+      n.gt3SurfacePaceVerified=n.gt3SurfaceAeroEligible and not s.junction and (not actualPath
+        or ((plan.gt3SurfaceConnectionClearance or 0)>=.35
+          and (plan.gt3SurfaceConnectionPeakAddedCurvature or math.huge)<=.003))
       n.gt3SurfaceForceGeometry=actualPath and 'actual_path' or 'preferred_spline'
-      if actualPath then
+      local continuous
+      if parameters.gt3SoloForcePlanEnabled and not tactical and not stencilClipped and not s.junction
+        and plan.gt3SoloForceConnection and n.gt3ForceConnectionDistance then
+        continuous=M.connectionGeometry(plan.gt3SoloForceConnection,n.gt3ForceConnectionDistance)
+      end
+      if not actualPath or continuous then
+        n.gt3SoloForceGeometry=parameters.gt3SoloForcePlanEnabled and not s.junction or nil
+      end
+      if continuous then
+        -- Retain the more restrictive surveyed crest when the join changes
+        -- the banking stencil. The native raw crest check still applies.
+        continuous.kN=min(continuous.kN,s.kN)
+        s=continuous
+      elseif actualPath then
         local j=max(2,min(plan.planCount-1,i))
         local a,b,c=plan[j-1],plan[j],plan[j+1]
         if a and b and c then
@@ -607,9 +887,99 @@ function M.applyCeiling(n)
   local ceilingSq=ceiling*ceiling
   if ceilingSq < n.speed then
     n.speed=ceilingSq
-    n.gt3HorizontalSpeed=ceiling;n.gt3VerticalSpeed=ceiling
+    n.gt3HorizontalSpeed=min(n.gt3HorizontalSpeed or math.huge,ceiling)
     n.gt3ConstraintReason='physical_surface_force';n.gt3ConstraintPathIndex=n.pathidx
   end
+end
+-- Aero-aware corner ceiling.
+--
+-- forceBudget() solves the lateral force boundary with the aero load term
+-- (normal = v^2*kN + g + downforce*v^2). That downforce is real grip, and the
+-- legacy ceiling (acc_max / curvature) has no way to represent it, so every
+-- fast corner was planned at a constant-g speed the car can comfortably beat:
+-- on run 20261118T170448Z the surveyed boundary allowed 1.06x legacy at
+-- 100 km/h but 1.17-1.22x at 200-250 km/h, which is exactly where the lap was
+-- losing time. applyCeiling() only ever tightens, so the surplus was computed
+-- and then discarded.
+--
+-- Raise the legacy ceiling when both shape estimates agree. A fully joined
+-- connection can use a smaller uplift if its actual path passed the
+-- surveyed footprint check and the node force solve. Traffic and unverified rejoins
+-- retain the native ceiling.
+function M.downforceCeiling(n,legacySpeed,pace)
+  local ceiling=n.gt3SurfaceCeiling
+  if not M.profile or not n.gt3SurfaceForceActive or not ceiling or not legacySpeed or legacySpeed<=0 then return legacySpeed end
+  if legacySpeed>100 then return legacySpeed end -- 360 km/h: no corner, no aero raise
+  local connection=n.gt3SurfaceForceGeometry=='actual_path'
+  if n.gt3SurfaceAeroEligible~=true or (not connection and n.gt3SurfaceForceGeometry~='preferred_spline') then return legacySpeed end
+  if (n.gt3SurfaceBlend or 0)<.999 then return legacySpeed end
+  local k=abs(n.curvature or 0)
+  local data=n.gt3SurfaceForce
+  local kL=data and abs(data.kL or 0) or 0
+  local ratio=kL/max(k,1e-9)
+  if k<1e-9 or ratio<(connection and .8 or .5) or ratio>(connection and 1.25 or 2.5) then return legacySpeed end
+  local s2=legacySpeed*legacySpeed
+  local maxSpeed=M.profile.calibratedMaxSpeedMps or 0
+  local aero=M.profile.downforceCoefficient*min(s2,maxSpeed*maxSpeed)
+  local staticNormal=G+max(0,(data and data.kN or 0))*s2
+  -- Both lateral demand and aero load scale with squared speed. Solve for
+  -- the permitted increase at the new speed. The full surface ceiling
+  -- still limits it for tyre speed sensitivity, elevation and banking.
+  local aeroFraction=aero/max(.4*G,staticNormal)
+  local cap=min(1/sqrt(max(.5,1-aeroFraction)),connection and 1.10 or 1.26)
+  -- A tactical attack push only spends headroom that the wings already
+  -- provide; it can never exceed the surveyed force boundary.
+  local boost=(type(pace)=='number' and pace>1) and pace or 1
+  local target=legacySpeed*max(1,cap)*boost
+  if not connection and ratio>=.8 and ratio<=1.25 and ceiling<95 then
+    -- A fully surveyed corner with agreeing independent curvature can
+    -- spend some of the mechanical grip budget while retaining tracking
+    -- headroom inside the actual tyre/load solution.
+    target=max(target,min(target*1.08,ceiling*.99))
+  end
+  n.gt3SurfaceExtraCornerSpeed=0
+  if M.profile.extraCornerPaceEnabled==true and n.gt3SurfacePaceVerified
+    and ratio>=.9 and ratio<=1.15 and ceiling<=maxSpeed then
+    -- Spend more of the measured force budget on agreeing, clean geometry.
+    -- Keep a speed reserve at the force boundary and bound each uplift from
+    -- the established envelope while validating the change on track.
+    local increased=max(target,min(ceiling*.99,target*1.05))
+    n.gt3SurfaceExtraCornerSpeed=increased-target
+    target=increased
+  end
+  return min(ceiling,target)
+end
+function M.applyAeroPace(n,legacySpeed,attackPace)
+  n.gt3AeroPaceRaised=nil
+  n.gt3SurfaceExtraCornerSpeed=nil
+  n.gt3SurveyedCornerCeiling=nil
+  local ceiling=n.gt3SurfaceCeiling
+  if M.profile and M.profile.useSurveyedCornerCeilings==true and n.gt3SurfaceForceActive
+    and n.gt3SurfacePaceVerified and n.gt3SurfaceForceGeometry=='preferred_spline'
+    and ceiling and ceiling<=M.profile.calibratedMaxSpeedMps then
+    -- On the footprint-checked spline, the live tyre/load solve already
+    -- includes aero, bank, curvature and current grip. Use that result as
+    -- the local ceiling without scaling the legacy curvature estimate.
+    local horizontal=ceiling*.99
+    local crest=n.gt3VerticalSpeed or math.huge
+    local cornerSpeed=min(horizontal,crest,n.manSpeed or math.huge)
+    n.gt3SurveyedCornerCeiling=horizontal
+    n.gt3HorizontalSpeed=horizontal
+    n.speed=cornerSpeed*cornerSpeed
+    n.gt3ConstraintReason=crest<horizontal and 'crest' or 'surveyed_corner_force'
+    n.gt3ConstraintPathIndex=n.pathidx
+    return
+  end
+  local aeroSpeed=M.downforceCeiling(n,legacySpeed,attackPace)
+  local horizontal=n.gt3HorizontalSpeed or legacySpeed
+  if aeroSpeed<=horizontal then return end
+  local crest=n.gt3VerticalSpeed or math.huge
+  local cornerSpeed=min(aeroSpeed,crest,n.manSpeed or math.huge)
+  if cornerSpeed*cornerSpeed<=n.speed*1.0001 then return end
+  n.speed=cornerSpeed*cornerSpeed
+  n.gt3HorizontalSpeed=aeroSpeed
+  n.gt3ConstraintReason=aeroSpeed<crest and 'surveyed_aero_corner' or 'crest'
+  n.gt3AeroPaceRaised=true
 end
 function M.acceleration(speedSq,n,braking)
   if not M.profile or not n.gt3SurfaceForceActive or not n.gt3SurfaceForce then return nil end
@@ -621,7 +991,30 @@ function M.acceleration(speedSq,n,braking)
   -- free lap time - the arrival at the corner ceiling is unchanged, only the
   -- wasted slow-approach before it disappears (run 20261111T044459Z: the
   -- Kallenhard approach feather-braked 0.08-0.15 for ~25 s at 0.1-0.4 G).
-  if braking then return max(0,available*.85-gravity) end
+  if braking then return max(0,available*.87-gravity) end
   return max(0,available+gravity)
+end
+
+function M.brakingEntrySpeedSq(nextSpeedSq,entryCapSq,n1,n2)
+  if not M.profile or (M.profile.solveBrakingEnvelope~=true
+      and not (n1.gt3SoloForceGeometry and n2.gt3SoloForceGeometry)) then return nil end
+  local exitDecel=M.acceleration(nextSpeedSq,n2,true)
+  local entryDecel=M.acceleration(nextSpeedSq,n1,true)
+  if not exitDecel or not entryDecel then return nil end
+  local distance=2*n1.length
+  local lo=nextSpeedSq
+  local hi=min(entryCapSq,nextSpeedSq+distance*exitDecel)
+  local function feasible(speedSq)
+    return speedSq<=nextSpeedSq+distance*min(exitDecel,M.acceleration(speedSq,n1,true))
+  end
+  if hi<=lo or feasible(hi) then return hi end
+  -- An estimate outside the combined tyre budget can have zero available
+  -- deceleration. Keep the feasible bracket instead of falling back to the
+  -- corner's exit speed for the entire preceding segment.
+  while hi-lo>.05 do
+    local mid=(lo+hi)*.5
+    if feasible(mid) then lo=mid else hi=mid end
+  end
+  return lo
 end
 return M

@@ -1,10 +1,12 @@
 from pathlib import Path
 from lupa.luajit21 import LuaRuntime
 s=Path('gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/script.lua').read_text(encoding='utf-8');a=s.index('function C:updateVehicleIds(');b=s.index('function C:loadNodes()',a)
-l=LuaRuntime();l.globals().C=l.execute('local C={};local ALL_AI_MODE=false;'+s[a:b]+' return C')
+l=LuaRuntime();# updateVehicleIds consults the session's control mode; include the real
+# helper so the sliced function runs with production semantics.
+l.globals().C=l.execute('local C={};function C:isAllAi() return self.sessionFlow==nil end;'+s[a:b]+' return C')
 l.execute('''
 local focus=10
-local session=setmetatable({mission={mgr={variables={get=function()return focus end}}}},{__index=C})
+local session=setmetatable({sessionFlow={},mission={mgr={variables={get=function()return focus end}}}},{__index=C})
 session:updateVehicleIds({aiVehIds={20,30}});assert(session.playerVehicleId==10)
 focus=20;session:updateVehicleIds(nil);assert(session.playerVehicleId==10,'spectator focus cannot enroll an AI as human')
 session.playerVehicleId=nil;focus=40;session:updateVehicleIds({aiVehIds={50,60}});assert(session.playerVehicleId==40,'fresh session captures new human role')
@@ -13,14 +15,15 @@ print('PASS production enrollment identity across spectator changes and fresh se
 
 for all_ai in (False, True):
  l=LuaRuntime()
- l.globals().C=l.execute('local C={};local ALL_AI_MODE='+str(all_ai).lower()+';'+s[a:b]+' return C')
+ l.globals().C=l.execute('local C={};function C:isAllAi() return self.sessionFlow==nil end;'+s[a:b]+' return C')
  l.globals().allAI=all_ai
+ l.globals().SESSION_FLOW = l.eval('nil') if all_ai else l.eval('{}')
  l.execute('''
  local focus=10
  local sourceIds={20,30}
  local first={driverName='A. Rossi',carNumber='1'}
  local second={driverName='L. Weber',carNumber='2'}
- local session=setmetatable({mission={mgr={variables={get=function()return focus end}}},
+ local session=setmetatable({sessionFlow=SESSION_FLOW,mission={mgr={variables={get=function()return focus end}}},
    playerStartIndex=3,roster={first,second}},{__index=C})
  session:updateVehicleIds({aiVehIds=sourceIds})
  assert(#sourceIds==2,'enrollment never mutates the flowgraph roster')

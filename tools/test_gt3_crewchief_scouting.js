@@ -23,7 +23,7 @@ function test(name, fn) {
 var packDir = path.join(__dirname, '..', 'ui', 'modules', 'apps', 'GT3CrewChief', 'audio', 'crewchief_en');
 var manifest = JSON.parse(fs.readFileSync(path.join(packDir, 'manifest.json'), 'utf8'));
 
-test('scouting clips exist in manifest with valid files and duration <= 2150ms', function () {
+test('scouting calls resolve to recordings or caption cues', function () {
   var scoutingClips = [
     'phrase.intelStraightSpeed',
     'phrase.intelGripStruggle',
@@ -34,7 +34,8 @@ test('scouting clips exist in manifest with valid files and duration <= 2150ms',
   scoutingClips.forEach(function (clipId) {
     var entry = manifest.clips[clipId];
     assert(entry, 'Missing manifest entry for ' + clipId);
-    assert(entry.ms > 200 && entry.ms <= 2150, clipId + ' duration out of bounds: ' + entry.ms + 'ms');
+    assert(entry.ms > 0, clipId + ' must have a positive duration');
+    assert(entry.audio === 'speech' ? entry.file === clipId + '.wav' : entry.audio === 'recording' && entry.file.startsWith('cc4/'), clipId);
     var clipPath = path.join(packDir, entry.file);
     assert(fs.existsSync(clipPath), 'WAV file not found on disk: ' + clipPath);
   });

@@ -53,7 +53,7 @@ def solver_pair():
         corrected=corrected.replace(f'acc_eval({speed}, {node}.gt3BrakeAccel or {node}.acc_max, abs({node}.curvature))',
                   f'acc_eval({speed}, {node}.acc_max, abs({node}.curvature), {node}.gt3BrakeAccel)')
     runtime=LuaRuntime(unpack_returned_tuples=True)
-    prefix='local max,min,sqrt,abs=math.max,math.min,math.sqrt,math.abs; local function square(x) return x*x end;local M={speedMode="off"};\n'
+    prefix='local max,min,sqrt,abs=math.max,math.min,math.sqrt,math.abs; local function square(x) return x*x end;local M={speedMode="off",_gt3Surface={acceleration=function() return nil end}};\n'
     suffix='\nreturn function(p) solver_b_acc_profile(p);return p[1].speed end'
     return runtime,runtime.execute(prefix+s+suffix),runtime.execute(prefix+corrected+suffix)
 

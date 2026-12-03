@@ -5,9 +5,15 @@
  * finish card and broadcast intro. Invisible unless an event fires.
  * Data in: guihooks.trigger('GT3RaceState', payload)
  */
+/*
+ * Single build stamp. The template query and the stylesheet query in app.html
+ * carry it too, so an old CEF copy of this app cannot hide behind the same URL.
+ */
+var GT3_EVENTS_STAMP = '2026-12-03';
+
 angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout', function ($interval, $timeout) {
   return {
-    templateUrl: '/ui/modules/apps/GT3RaceEvents/app.html',
+    templateUrl: '/ui/modules/apps/GT3RaceEvents/app.html?v=' + GT3_EVENTS_STAMP,
     restrict: 'EA',
     replace: true,
     scope: true,
@@ -26,6 +32,124 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
         frame: {}
       };
 
+      /* -------- build stamp, Lua-link state and diagnostics --------
+         The garage footer shows which build is running and whether engine
+         payloads are still arriving. Clicking it opens a drawer with the last
+         payload and the last engine call, so a stale UI or a silent bridge is
+         visible in game instead of only in a log. */
+      scope.build = {stamp: GT3_EVENTS_STAMP, label: 'GT3 HUD v4 \u00B7 ' + GT3_EVENTS_STAMP};
+      var diag = scope.diag = {calls: 0, lastCall: '', lastError: '', frame: '', elementId: '',
+                               payloadSource: 'none', payloadText: '', copied: false,
+                               lastSession: null, lastRace: null};
+      scope.diagOpen = false;
+      var lastLinkAt = 0;
+      var link = scope.link = {state: 'waiting', ageMs: null, title: 'Lua link: waiting for a payload'};
+
+      function errorText(e) {
+        if (e == null) return '';
+        if (typeof e === 'string') return e;
+        return String(e.message || e);
+      }
+      function recordError(text) {
+        diag.lastError = String(text || '').slice(0, 400);
+      }
+      /* Every engine call from this app goes through emit: it records the call
+         and turns a bridge failure into one diagnosable engine log line instead
+         of an uncaught CEF exception. It must never throw. */
+      function emit(code) {
+        var text = String(code);
+        diag.calls++;
+        diag.lastCall = text.length > 600 ? text.slice(0, 600) + '\u2026' : text;
+        try {
+          bngApi.engineLua(text);
+          return true;
+        } catch (e) {
+          recordError(errorText(e));
+          try {
+            bngApi.engineLua("log('E','GT3-Garage','ui call failed: " +
+              String(errorText(e)).replace(/[\\'\r\n\t]/g, ' ').slice(0, 200) + "')");
+          } catch (ignored) { /* engine bridge unavailable */ }
+          return false;
+        }
+      }
+      function refreshLink() {
+        var age = lastLinkAt ? Date.now() - lastLinkAt : null;
+        var state = age == null ? 'waiting' : age <= STALE_MS ? 'live' : age <= 3000 ? 'waiting' : 'silent';
+        link.state = state;
+        link.ageMs = age;
+        link.title = 'Lua link: ' + (state === 'live' ? 'payloads arriving'
+          : state === 'waiting' ? (age == null ? 'waiting for the first payload' : 'waiting for the next payload')
+          : 'no payload for ' + Math.round(age / 1000) + ' s');
+      }
+      function payloadSummary(ref, limit) {
+        if (!ref) return 'no payload received yet';
+        var text;
+        try { text = JSON.stringify(ref); } catch (e) { return 'payload not serializable: ' + errorText(e); }
+        if (text == null) text = String(text);
+        if (text.length > limit) text = text.slice(0, limit) + '\u2026 (' + text.length + ' chars)';
+        return text;
+      }
+      scope.toggleDiag = function () {
+        scope.diagOpen = !scope.diagOpen;
+        if (!scope.diagOpen) return;
+        var el = element[0] || {};
+        diag.frame = (frameSize.w || 0) + ' x ' + (frameSize.h || 0) + ' @ ' + ((hud.frame && hud.frame.transform) || 'n/a');
+        diag.elementId = el.id || ('(no id)' + (el.className ? ' .' + el.className : ''));
+        diag.payloadSource = diag.lastSession ? 'GT3SessionFlow' : diag.lastRace ? 'GT3RaceState' : 'none';
+        diag.payloadText = payloadSummary(diag.lastSession || diag.lastRace, 4000);
+        diag.copied = false;
+        refreshLink();
+      };
+      scope.copyDiag = function () {
+        var text = 'build ' + GT3_EVENTS_STAMP + '\n' +
+          'lua link ' + link.state + (link.ageMs == null ? ' (no payload)' : ' (' + link.ageMs + ' ms ago)') + '\n' +
+          'frame ' + diag.frame + '\nelement ' + diag.elementId + '\n' +
+          'engine calls ' + diag.calls + '\nlast call ' + (diag.lastCall || '-') + '\n' +
+          'last error ' + (diag.lastError || 'none') + '\npayload ' + diag.payloadSource + '\n' + diag.payloadText;
+        var copied = false;
+        try {
+          var nav = window.navigator;
+          if (nav && nav.clipboard && nav.clipboard.writeText) {
+            nav.clipboard.writeText(text);
+            copied = true;
+          }
+        } catch (e) { copied = false; }
+        if (!copied) {
+          try {
+            var doc = window.document;
+            var area = doc.createElement('textarea');
+            area.value = text;
+            area.setAttribute('readonly', 'readonly');
+            area.style.position = 'fixed';
+            area.style.top = '-1000px';
+            area.style.opacity = '0';
+            doc.body.appendChild(area);
+            area.select();
+            copied = !!(doc.execCommand && doc.execCommand('copy'));
+            doc.body.removeChild(area);
+          } catch (e2) { copied = false; }
+        }
+        diag.copied = copied ? true : 'copy failed';
+        if (!copied && window.console) console.warn('[GT3RaceEvents] clipboard unavailable');
+      };
+      function onWindowError(event) {
+        var text = (event && (event.message || (event.error && event.error.message))) || 'unknown script error';
+        recordError(text);
+        if (scope.$evalAsync) scope.$evalAsync(function () { /* digest the drawer */ });
+      }
+      function onKey(event) {
+        var key = event && (event.key || event.keyCode);
+        if (!scope.diagOpen || (key !== 'Escape' && key !== 'Esc' && key !== 27)) return;
+        scope.diagOpen = false;
+        if (scope.$applyAsync) scope.$applyAsync();
+        else if (scope.$evalAsync) scope.$evalAsync();
+      }
+      if (window.addEventListener) {
+        window.addEventListener('error', onWindowError);
+        window.addEventListener('keydown', onKey);
+      }
+      refreshLink();
+
       /* formatting */
       function isNum(v) { return typeof v === 'number' && isFinite(v); }
       function pad(n, w) { n = String(n); while (n.length < w) n = '0' + n; return n; }
@@ -37,12 +161,26 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
       function carTag(c) { return c ? (c.no != null ? '#' + c.no + ' ' : '') + (c.name || ('CAR ' + (c.no != null ? c.no : c.id))) : ''; }
 
       /* frame scaling (design = 1080p) */
+      var lastCompact = null;
+      function reportViewport(h) {
+        var compact = h < 1000;
+        if (compact === lastCompact) return;
+        lastCompact = compact;
+        emit("if extensions.gt3RaceControl and extensions.gt3RaceControl.setCompactLayout then extensions.gt3RaceControl.setCompactLayout(" +
+          (compact ? 'true' : 'false') + ") end");
+      }
+      var frameSize = {w: 0, h: 0};
       function updateFrame() {
         var el = element[0];
         var h = el.clientHeight || window.innerHeight || 1080;
         var w = el.clientWidth || window.innerWidth || 1920;
+        // Measuring forces layout: skip the reflow unless the frame changed.
+        if (w === frameSize.w && h === frameSize.h && hud.frame.width) return;
+        frameSize.w = w;
+        frameSize.h = h;
         var s = Math.max(0.55, Math.min(2.2, h / 1080));
         hud.frame = {width: (w / s) + 'px', height: (h / s) + 'px', transform: 'scale(' + s + ')'};
+        reportViewport(h);
       }
 
       /* wipes / finish / intro */
@@ -184,7 +322,7 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
         hud.live = live;
 
         // intro: grid -> racing, or first sight of a young race
-        if (!prev.hadFeed ? (live && isNum(s.sessionTime) && s.sessionTime < 15) : (prev.state === 'grid' && live)) playIntro(s);
+        if (!s.rollingStart && (!prev.hadFeed ? (live && isNum(s.sessionTime) && s.sessionTime < 15) : (prev.state === 'grid' && live))) playIntro(s);
 
         // final lap wipe
         if (live && laps && lap === laps && prev.lap != null && lap > prev.lap && laps > 1) {
@@ -231,9 +369,400 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
         return live;
       }
 
+      scope.setupGroups = [
+        {name: 'Fuel & brakes', fields: [
+          {key: 'fuel', label: 'Fuel', unit: ' L', min: 1, max: 120, def: 40, kind: 'volume'},
+          {key: 'bias', label: 'Front brake bias', unit: '%', min: 50, max: 68, def: 60}
+        ]},
+        {name: 'Driver aids', fields: [
+          {key: 'tc', label: 'Traction control', min: 0, max: 10, def: 7},
+          {key: 'abs', label: 'ABS', min: 0, max: 12, def: 3}
+        ]},
+        {name: 'Cold tire pressures', fields: [
+          {key: 'frontPressure', label: 'Front', unit: ' psi', min: 18, max: 36, def: 29, kind: 'pressure'},
+          {key: 'rearPressure', label: 'Rear', unit: ' psi', min: 18, max: 36, def: 29, kind: 'pressure'}
+        ]},
+        {name: 'Aero', fields: [
+          {key: 'wing', label: 'Rear wing', unit: '\u00B0', min: 2, max: 12, def: 8}
+        ]}
+      ];
+      scope.setupFields = [];
+      scope.setupGroups.forEach(function (group) {
+        group.fields.forEach(function (field) { scope.setupFields.push(field); });
+      });
+      scope.gantryLamps = [1, 2, 3, 4, 5];
+      scope.garage = {setup: null, slot: null, slots: [], gridSize: 0};
+      var body = element[0].ownerDocument && element[0].ownerDocument.body;
+      function setHudStage(garage, formation) {
+        if (!body) return;
+        body.classList.toggle('gt3-garage-preview', garage);
+        body.classList.toggle('gt3-formation-preview', formation);
+      }
+      function sendSession(method, args) {
+        var token = scope.session && scope.session.token;
+        if (!Number.isInteger(token)) return;
+        var list = [token];
+        for (var i = 0; i < args.length; i++) {
+          var value = args[i];
+          // Strings must arrive as Lua strings (JSON quoting), numbers and
+          // booleans as literals.
+          list.push(typeof value === 'string' ? JSON.stringify(value) : value);
+        }
+        emit('extensions.gt3SessionFlow.' + method + '(' + list.join(',') + ')');
+      }
+      scope.setupTrackStyle = function (field) {
+        var setup = scope.garage.setup || {};
+        var value = Number(setup[field.key]);
+        var percent = Math.max(0, Math.min(100, (value - field.min) * 100 / (field.max - field.min)));
+        return {background: 'linear-gradient(to right, #ff6726 ' + percent + '%, #303640 ' + percent + '%)'};
+      };
+
+      /* Setup changes are coalesced: dragging a slider must not fire dozens of
+         engine calls per second, and the 4 Hz garage payload must not steal the
+         value from under the driver's finger. */
+      var pendingSetup = {}, touchedAt = {}, heldKey = null, flushTimer = null;
+      function flushSetup() {
+        flushTimer = null;
+        for (var key in pendingSetup) {
+          if (!Object.prototype.hasOwnProperty.call(pendingSetup, key)) continue;
+          sendSession('changeSetup', [key, pendingSetup[key]]);
+        }
+        pendingSetup = {};
+      }
+      scope.beginGarageEdit = function (key) { heldKey = key; };
+      scope.endGarageEdit = function (key) {
+        if (heldKey === key) heldKey = null;
+        touchedAt[key] = Date.now() + 1000;
+      };
+      scope.updateGarageSetup = function (key) {
+        var setup = scope.garage.setup || {};
+        var value = Math.round(Number(setup[key]));
+        if (!Number.isFinite(value)) return;
+        var previous = committed[key];
+        if (previous != null && previous !== value) noteEdit(key, previous);
+        committed[key] = value;
+        touchedAt[key] = Date.now() + 1000;
+        pendingSetup[key] = value;
+        if (!flushTimer) flushTimer = $timeout(flushSetup, 90);
+      };
+      // The first payload of a session is the car's own baseline setup: it is
+      // what per-field reset and the Default preset restore.
+      var baseline = null, committed = {};
+      function applyGarageSetup(setup) {
+        if (!setup) return;
+        if (!baseline) baseline = angular.copy(setup);
+        if (!scope.garage.setup) {
+          scope.garage.setup = angular.copy(setup);
+          for (var init in setup) if (Object.prototype.hasOwnProperty.call(setup, init)) committed[init] = setup[init];
+          return;
+        }
+        var now = Date.now();
+        for (var key in setup) {
+          if (!Object.prototype.hasOwnProperty.call(setup, key)) continue;
+          if (setup[key] == null) continue;
+          if (key === heldKey || (touchedAt[key] || 0) > now) continue;
+          if (scope.garage.setup[key] !== setup[key]) {
+            scope.garage.setup[key] = setup[key];
+            committed[key] = setup[key];
+          }
+        }
+      }
+      /* -------- garage: units, presets, per-field reset, readiness --------
+         Units are display-only: the payload and every engine call stay in the
+         canonical psi / litres. */
+      var UNITS_KEY = 'gt3.garage.units', PRESET_KEY = 'gt3.garage.presets';
+      var PSI_TO_BAR = 0.0689476, L_TO_GAL = 0.264172;
+      var memoryPresets = null;
+      var lastEdit = null;
+
+      function readStore(key, fallback) {
+        try {
+          var raw = window.localStorage.getItem(key);
+          if (raw) return JSON.parse(raw);
+        } catch (e) { /* CEF origin can block storage; presets stay in memory */ }
+        return fallback;
+      }
+      function writeStore(key, value) {
+        try {
+          window.localStorage.setItem(key, JSON.stringify(value));
+          return true;
+        } catch (e) { return false; }
+      }
+      scope.units = readStore(UNITS_KEY, null) || {pressure: 'psi', volume: 'L'};
+      if (scope.units.pressure !== 'bar') scope.units.pressure = 'psi';
+      if (scope.units.volume !== 'gal') scope.units.volume = 'L';
+
+      function fieldDefault(field) {
+        if (baseline && baseline[field.key] != null) return baseline[field.key];
+        return field.def;
+      }
+      function unitText(field) {
+        if (field.kind === 'pressure') return scope.units.pressure === 'bar' ? ' bar' : ' psi';
+        if (field.kind === 'volume') return scope.units.volume === 'gal' ? ' gal' : ' L';
+        return field.unit || '';
+      }
+      function displayValue(field, value) {
+        var number = Number(value);
+        if (!isFinite(number)) return value;
+        if (field.kind === 'pressure' && scope.units.pressure === 'bar') return (number * PSI_TO_BAR).toFixed(1);
+        if (field.kind === 'volume' && scope.units.volume === 'gal') return (number * L_TO_GAL).toFixed(1);
+        return Math.round(number * 10) / 10;
+      }
+      scope.fieldUnit = unitText;
+      scope.fieldValue = function (field) {
+        return displayValue(field, scope.garage.setup && scope.garage.setup[field.key]);
+      };
+      scope.fieldRange = function (field) {
+        var def = fieldDefault(field);
+        return field.label + ' ' + displayValue(field, field.min) + '\u2013' + displayValue(field, field.max) +
+          unitText(field) + (def != null ? ' \u00B7 default ' + displayValue(field, def) + unitText(field) : '');
+      };
+      scope.togglePressureUnits = function () {
+        scope.units.pressure = scope.units.pressure === 'bar' ? 'psi' : 'bar';
+        writeStore(UNITS_KEY, scope.units);
+      };
+      scope.toggleVolumeUnits = function () {
+        scope.units.volume = scope.units.volume === 'gal' ? 'L' : 'gal';
+        writeStore(UNITS_KEY, scope.units);
+      };
+
+      function noteEdit(key, previous) {
+        if (previous == null) return;
+        lastEdit = {key: key, value: previous};
+        scope.lastEdit = lastEdit;
+      }
+      function setGarageValue(key, value, keepUndo) {
+        var setup = scope.garage.setup;
+        if (!setup || value == null) return false;
+        if (!keepUndo) noteEdit(key, setup[key]);
+        setup[key] = value;
+        committed[key] = value;
+        touchedAt[key] = Date.now() + 1000;
+        sendSession('changeSetup', [key, value]);
+        return true;
+      }
+      scope.undoGarageChange = function () {
+        if (!lastEdit) return;
+        var key = lastEdit.key, value = lastEdit.value;
+        lastEdit = null;
+        scope.lastEdit = null;
+        setGarageValue(key, value, true);
+      };
+      scope.resetGarageField = function (field) {
+        if (!field || !scope.garage.setup || (scope.session && scope.session.waiting)) return;
+        var value = fieldDefault(field);
+        if (value == null) return;
+        setGarageValue(field.key, value, false);
+      };
+      scope.fieldKeydown = function (event, field) {
+        if (event && (event.key === 'Enter')) {
+          event.preventDefault();
+          scope.resetGarageField(field);
+        }
+      };
+
+      function defaultPresetValues() {
+        var values = {};
+        scope.setupFields.forEach(function (field) {
+          var value = fieldDefault(field);
+          if (value != null) values[field.key] = value;
+        });
+        return values;
+      }
+      function loadCustomPresets() {
+        if (memoryPresets) return memoryPresets;
+        var stored = readStore(PRESET_KEY, null);
+        memoryPresets = Array.isArray(stored) ? stored.filter(function (p) {
+          return p && typeof p.name === 'string' && p.values && typeof p.values === 'object';
+        }) : [];
+        return memoryPresets;
+      }
+      scope.presets = [];
+      scope.presetSelected = 'Default';
+      scope.presetSaving = false;
+      scope.presetName = '';
+      scope.presetCustom = false;
+      scope.presetNote = '';
+      function refreshPresetList(keep) {
+        var list = [{name: 'Default', values: defaultPresetValues(), builtin: true}];
+        loadCustomPresets().forEach(function (p) { list.push({name: p.name, values: p.values, builtin: false}); });
+        scope.presets = list;
+        var wanted = keep || scope.presetSelected, chosen = null;
+        for (var i = 0; i < list.length; i++) if (list[i].name === wanted) chosen = list[i];
+        scope.presetSelected = chosen ? wanted : 'Default';
+        scope.presetCustom = !!(chosen && !chosen.builtin);
+      }
+      function currentPreset() {
+        var list = scope.presets || [];
+        for (var i = 0; i < list.length; i++) if (list[i].name === scope.presetSelected) return list[i];
+        return list[0];
+      }
+      function presetNote(text) {
+        scope.presetNote = text;
+        $timeout(function () { scope.presetNote = ''; }, 2500);
+      }
+      scope.applyPreset = function () {
+        var preset = currentPreset();
+        scope.presetCustom = !!preset && preset.builtin !== true;
+        if (!preset || !scope.garage.setup || (scope.session && scope.session.waiting)) return;
+        var changed = 0;
+        scope.setupFields.forEach(function (field) {
+          var value = preset.values[field.key];
+          if (value == null || scope.garage.setup[field.key] === value) return;
+          if (setGarageValue(field.key, value, false)) changed++;
+        });
+        presetNote(changed ? changed + ' value' + (changed === 1 ? '' : 's') + ' applied' : 'Already matches ' + preset.name);
+      };
+      scope.beginPresetSave = function () {
+        scope.presetSaving = true;
+        scope.presetName = '';
+      };
+      scope.cancelPresetSave = function () {
+        scope.presetSaving = false;
+        scope.presetName = '';
+      };
+      scope.savePreset = function () {
+        var name = String(scope.presetName || '').trim().slice(0, 24);
+        if (!name || !scope.garage.setup) return;
+        if (name.toLowerCase() === 'default') { presetNote('That name is reserved'); return; }
+        var custom = loadCustomPresets().slice(), values = {}, existing = null;
+        scope.setupFields.forEach(function (field) { values[field.key] = scope.garage.setup[field.key]; });
+        for (var i = 0; i < custom.length; i++) if (custom[i].name === name) existing = custom[i];
+        if (existing) existing.values = values;
+        else custom.push({name: name, values: values});
+        if (custom.length > 12) custom.shift();
+        memoryPresets = custom;
+        writeStore(PRESET_KEY, custom);
+        scope.presetSaving = false;
+        scope.presetName = '';
+        refreshPresetList(name);
+        presetNote('Saved ' + name);
+      };
+      scope.deletePreset = function () {
+        var name = scope.presetSelected;
+        if (!name || name === 'Default') return;
+        var custom = loadCustomPresets().filter(function (p) { return p.name !== name; });
+        memoryPresets = custom;
+        writeStore(PRESET_KEY, custom);
+        refreshPresetList('Default');
+        presetNote('Deleted ' + name);
+      };
+      scope.presetKeydown = function (event) {
+        if (!event) return;
+        if (event.key === 'Enter') { event.preventDefault(); scope.savePreset(); }
+        else if (event.key === 'Escape') { event.preventDefault(); scope.cancelPresetSave(); }
+      };
+
+      function updateReadyChecks() {
+        var s = scope.session || {};
+        var checks = [
+          {label: 'Garage ready', state: s.ready ? 'ok' : (s.error ? 'bad' : 'wait')},
+          {label: 'Setup applied', state: s.error ? 'bad' : (s.waiting ? 'wait' : (s.ready ? 'ok' : 'wait'))},
+          {label: 'Route loaded', state: s.error ? 'bad' : (s.ready ? 'ok' : 'wait')}
+        ];
+        scope.readyChecks = checks;
+        scope.readyAll = checks.every(function (c) { return c.state === 'ok'; });
+      }
+      refreshPresetList();
+      updateReadyChecks();
+
+      var warmupSig = '';
+      var localSlot = null, localSlotAt = 0;
+      scope.selectGarageSlot = function (slot) {
+        scope.garage.slot = slot;
+        localSlot = slot;
+        localSlotAt = Date.now();
+        sendSession('selectGrid', [slot]);
+      };
+      scope.startRollingRace = function () { sendSession('startRace', [Number(scope.garage.slot)]); };
+      scope.setGarageCamera = function (mode) { sendSession('setCamera', [String(mode)]); };
+      scope.openGarageTuning = function () { sendSession('openTuning', []); };
+      scope.resetGarageSetup = function () {
+        pendingSetup = {};
+        touchedAt = {};
+        sendSession('resetSetup', []);
+      };
+      function clearSessionOverlays() {
+        $timeout.cancel(finishTimer); hud.finish = null;
+        $timeout.cancel(introTimer); hud.intro = null;
+        wipeQueue.length = 0; hud.wipes = [];
+        prev.pos = null; prev.order = null; prev.lap = null; prev.flag = null;
+        prev.flTime = null; prev.state = null; prev.finished = false;
+        prev.finishShown = false; prev.blueLap = null; prev.hadFeed = false;
+      }
+      scope.retryGarage = function () {
+        scope.sessionError = '';
+        clearSessionOverlays();
+        sendSession('retry', []);
+      };
+      scope.$on('GT3SessionFlow', function (_, payload) {
+        scope.$evalAsync(function () {
+          if (!payload || typeof payload !== 'object') return;
+          lastLinkAt = Date.now();
+          diag.lastSession = payload;
+          var fresh = !scope.session || !payload.token || payload.token !== scope.session.token;
+          if (fresh) {
+            scope.garage.setup = null;
+            scope.garage.slot = null;
+            scope.garage.slots.length = 0;
+            scope.garage.gridSize = 0;
+            pendingSetup = {};
+            touchedAt = {};
+            heldKey = null;
+            if (flushTimer) { $timeout.cancel(flushTimer); flushTimer = null; }
+            warmupSig = '';
+            localSlot = null;
+            baseline = null;
+            committed = {};
+            lastEdit = null;
+            scope.lastEdit = null;
+            refreshPresetList();
+            // A restart must not keep the previous attempt's finish card,
+            // intro banner or queued wipes over the garage.
+            clearSessionOverlays();
+          }
+          scope.session = payload;
+          scope.garageCamera = payload.camera || (payload.trackside ? 'trackside' : 'pit');
+          updateReadyChecks();
+          var phase = payload.phase;
+          var garage = phase === 'GARAGE_WARMUP';
+          var staging = phase === 'STAGING_ROLLING';
+          setHudStage(garage, staging || phase === 'ROLLING_COUNTDOWN');
+          scope.sessionError = String(payload.error || '').replace(/^.*?:\d+:\s*/, '');
+          scope.garageStatus = payload.error ? 'Setup interrupted' :
+            payload.waiting ? 'Applying setup' : payload.ready ? 'AI warm-up live' : 'Preparing garage';
+          scope.gantryStatus = payload.green ? 'You have control' :
+            payload.error ? 'Start interrupted' : staging ? 'Staging the grid' :
+            payload.lights ? 'Start in ' + (6 - payload.lights) : 'Hold formation';
+          applyGarageSetup(payload.setup);
+          if (payload.gridSlot != null &&
+              (localSlot == null || payload.gridSlot === localSlot || Date.now() - localSlotAt > 600)) {
+            scope.garage.slot = payload.gridSlot;
+            localSlot = null;
+          }
+          var size = Number(payload.gridSize) || 0;
+          if (size !== scope.garage.gridSize) {
+            scope.garage.gridSize = size;
+            scope.garage.slots.length = 0;
+            for (var position = 1; position <= size; position++) scope.garage.slots.push(position);
+          }
+          var cars = [];
+          var field = Array.isArray(payload.field) ? payload.field : [];
+          for (var index = 0; index < field.length; index++) {
+            var car = field[index];
+            if (car && !car.player) cars.push(car);
+          }
+          var sig = '';
+          for (var c = 0; c < cars.length; c++) sig += cars[c].id + '|' + cars[c].number + '|' + cars[c].name + '|' + cars[c].speed + ',';
+          if (sig !== warmupSig) { warmupSig = sig; scope.warmupCars = cars; }
+        });
+      });
+
       scope.$on('GT3RaceState', function (_, data) {
         scope.$evalAsync(function () {
           if (!data || typeof data !== 'object') return;
+          lastLinkAt = Date.now();
+          diag.lastRace = data;
           try {
             lastMessage = Date.now();
             hud.feed = true;
@@ -248,6 +777,7 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
             prev.hadFeed = true;
           } catch (e) {
             // never let a malformed payload kill the overlay
+            recordError('payload: ' + errorText(e));
             if (window.console) console.warn('[GT3RaceEvents] payload error', e);
           }
         });
@@ -256,25 +786,90 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
       /* feed watchdog + lifecycle */
       var lastMessage = 0;
       function wake() {
-        bngApi.engineLua("if not extensions.gt3RaceControl then extensions.load('gt3RaceControl') end; " +
+        emit("if not extensions.gt3RaceControl then extensions.load('gt3RaceControl') end; " +
           "if extensions.gt3RaceControl and extensions.gt3RaceControl.publish then extensions.gt3RaceControl.publish() end");
       }
       wake();
+      var idleTicks = 0, frameTicks = 0;
       var timer = $interval(function () {
+        refreshLink();
         if (hud.feed && Date.now() - lastMessage > STALE_MS) {
           hud.feed = false; hud.live = false;
           prev.hadFeed = false; prev.pos = null; prev.order = null; prev.lap = null; prev.flag = null; prev.state = null;
         }
-        if (!hud.feed) wake();
-        updateFrame();
+        // Re-ask the engine for the feed with a backoff instead of a 1 Hz
+        // engine-Lua call for as long as the overlay sits idle.
+        if (hud.feed) idleTicks = 0;
+        else if (++idleTicks === 1 || idleTicks % 5 === 0) wake();
+        // Re-measure the frame on a slow fallback tick; resize drives the rest.
+        if (++frameTicks >= 4) { frameTicks = 0; updateFrame(); }
       }, 1000);
       var onResize = function () { scope.$evalAsync(updateFrame); };
       window.addEventListener('resize', onResize);
       $timeout(updateFrame, 0);
 
+      /* -------- garage keyboard navigation --------
+         Arrow keys walk the card in DOM order. Sliders keep their native
+         left/right value change and their up/down still moves the focus ring;
+         a select keeps its native up/down while left/right moves on. Tab is
+         never trapped and Escape just drops focus. */
+      function garageFocusables() {
+        var card = element[0] && element[0].querySelector ? element[0].querySelector('.garage-card') : null;
+        if (!card) return [];
+        var nodes = card.querySelectorAll('button, input[type=range], select');
+        var out = [];
+        for (var i = 0; i < nodes.length; i++) {
+          var node = nodes[i];
+          if (node.disabled) continue;
+          if (node.offsetParent === null) continue;
+          out.push(node);
+        }
+        return out;
+      }
+      var onGarageKey = function (event) {
+        if (!scope.session || scope.session.phase !== 'GARAGE_WARMUP') return;
+        var key = event && event.key;
+        if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'ArrowUp' && key !== 'ArrowDown' && key !== 'Escape') return;
+        var target = event.target;
+        if (target && target.tagName === 'INPUT' && target.type === 'text') return;
+        var controls = garageFocusables();
+        if (!controls.length) return;
+        if (key === 'Escape') {
+          if (target && target.blur && target.tagName !== 'BODY') { target.blur(); event.preventDefault(); }
+          return;
+        }
+        var vertical = key === 'ArrowUp' || key === 'ArrowDown';
+        if (target && target.tagName === 'INPUT' && target.type === 'range' && !vertical) return;
+        if (target && target.tagName === 'SELECT' && vertical) return;
+        event.preventDefault();
+        var index = -1;
+        for (var i = 0; i < controls.length; i++) if (controls[i] === target) index = i;
+        var step = (key === 'ArrowRight' || key === 'ArrowDown') ? 1 : -1;
+        var next = index < 0 ? 0 : (index + step + controls.length) % controls.length;
+        try { controls[next].focus(); } catch (e) { /* focus can be refused */ }
+      };
+      var onVisibility = function () {
+        var hidden = !!(window.document && window.document.hidden);
+        emit("if extensions.gt3RaceControl and extensions.gt3RaceControl.setFeedPaused then extensions.gt3RaceControl.setFeedPaused(" +
+          (hidden ? 'true' : 'false') + ") end");
+      };
+      if (window.document && window.document.addEventListener) {
+        window.document.addEventListener('keydown', onGarageKey, true);
+        window.document.addEventListener('visibilitychange', onVisibility);
+      }
+
       scope.$on('$destroy', function () {
+        setHudStage(false, false);
         $interval.cancel(timer);
         window.removeEventListener('resize', onResize);
+        if (window.removeEventListener) {
+          window.removeEventListener('error', onWindowError);
+          window.removeEventListener('keydown', onKey);
+        }
+        if (window.document && window.document.removeEventListener) {
+          window.document.removeEventListener('keydown', onGarageKey, true);
+          window.document.removeEventListener('visibilitychange', onVisibility);
+        }
       });
     }
   };

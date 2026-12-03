@@ -36,6 +36,10 @@ local EXTS = { '.wav', '.ogg', '.flac', '.mp3' }
 
 local DEFAULT_CLIP_MS = 1100   -- used only when the manifest is unreadable
 local TAIL_MS = 15             -- small tail to prevent phoneme truncation
+local MANAGED_WORD_GAP_MS = 65
+local MANAGED_LINK_GAP_MS = 160
+local MANAGED_PHRASE_GAP_MS = 320
+local MANAGED_CALL_GAP_MS = 450
 local MAX_QUEUE = 24           -- refuse runaway queues instead of talking forever
 local DEDUPE_MS = 350          -- identical sequences closer than this are one call
 local PREEMPT_MARGIN = 15      -- a call must beat the playing one by this much
@@ -76,7 +80,14 @@ local queue = {}               -- flat array of { id, path, ms, priority, seq }
 local queueSeq = 0             -- arrival order, keeps equal priorities stable
 local playing = nil            -- { id, channelId, endsAt, priority }
 local gapUntil = 0
+local directorManaged = true
+local managedQueue = {}
+local managedDeferred = {}
+local managedActive = nil
+local managedValidation = nil
+local lastSpatialAt = -math.huge
 local clockMs = 0
+local wallClockOrigin
 
 local enabled = true
 local mutedUntil = 0
@@ -204,9 +215,11 @@ local function resolveClip(id)
     table.insert(candidates, rootDir .. entry.file)
     table.insert(candidates, rootDir .. 'crewchief_en/' .. entry.file)
   end
-  for _, ext in ipairs(EXTS) do
-    table.insert(candidates, rootDir .. id .. ext)
-    table.insert(candidates, rootDir .. 'crewchief_en/' .. id .. ext)
+  if not directorManaged then
+    for _, ext in ipairs(EXTS) do
+      table.insert(candidates, rootDir .. id .. ext)
+      table.insert(candidates, rootDir .. 'crewchief_en/' .. id .. ext)
+    end
   end
 
   for _, path in ipairs(candidates) do
@@ -223,7 +236,7 @@ local function resolveClip(id)
     missingLogged[id] = true
     errorCount = errorCount + 1
     log('E', logTag, 'missing clip "' .. id .. '" under ' .. rootDir)
-    notify('Crew Chief: missing radio clip "' .. id .. '"')
+    if not directorManaged then notify('Crew Chief: missing radio clip "' .. id .. '"') end
   end
   return nil
 end
@@ -295,6 +308,7 @@ end
 local function clearQueue()
   queue = {}
   deferredCalls = {}
+  managedQueue, managedDeferred, managedActive, managedValidation = {}, {}, nil, nil
   gapUntil = 0
 end
 
@@ -319,7 +333,7 @@ local function emitStatus()
         for _ in pairs(manifest) do n = n + 1 end
         return n
       end)() or 0,
-      queued = #queue,
+      queued = directorManaged and #managedQueue or #queue,
       playing = (type(playing) == 'table' and playing.id) or nil,
       count = playCount,
       dropped = dropCount,
@@ -356,6 +370,7 @@ end
 
 function M.onExtensionLoaded()
   clockMs = 0
+  wallClockOrigin = nil
   rootDir = findRoot()
   if not rootDir then
     errorCount = errorCount + 1
@@ -489,9 +504,178 @@ local function releaseDeferredCalls()
   end
 end
 
+local function managedInsert(target, call, capacity)
+  local at = #target+1
+  for i, other in ipairs(target) do
+    if call.priority>other.priority then at=i;break end
+  end
+  if at>capacity then return false end
+  table.insert(target,at,call)
+  if #target>capacity then table.remove(target) end
+  return true
+end
+
+local function managedPreempt(call)
+  if playing and (call.priority>=100 or call.priority>=playing.priority+15) then
+    stopPlaying()
+    managedActive=nil
+    gapUntil=clockMs
+  elseif managedActive and (call.priority>=100 or call.priority>=managedActive.priority+15) then
+    managedActive=nil
+    gapUntil=clockMs
+  end
+end
+
+function M.setDirectorManaged(active)
+  if directorManaged==(active==true) then return end
+  directorManaged=active==true
+  stopPlaying()
+  clearQueue()
+end
+
+local function managedClipGap(previousId, nextId)
+  local previousIsWord = previousId:match('^word%.') or previousId:match('^num%.')
+  local nextIsWord = nextId:match('^word%.') or nextId:match('^num%.')
+  if previousIsWord and nextIsWord then return MANAGED_WORD_GAP_MS end
+  if nextIsWord then return MANAGED_LINK_GAP_MS end
+  return MANAGED_PHRASE_GAP_MS
+end
+
+function M.submit(token, idsCsv, priority, immediate)
+  if not directorManaged or not enabled then return 0 end
+  priority=math.min(100,math.max(0,tonumber(priority) or 0))
+  if clockMs<mutedUntil and priority<80 then return 0 end
+  if token and (type(token)~='string' or not token:match('^%d+_%d+$')) then return 0 end
+  if not rootDir then rootDir=findRoot() end
+  if not manifest and rootDir then manifest=readManifest(rootDir) end
+  if not manifest then return 0 end
+
+  local call={token=token,priority=priority,immediate=immediate==true,at=clockMs,clips={},index=1,captionClips={}}
+  local duration, hasCue=0, false
+  for id in tostring(idsCsv or ''):gmatch('[%w%._%-]+') do
+    local clip=manifest[id] and resolveClip(id)
+    if not clip then return 0 end
+    call.captionClips[#call.captionClips+1]=id
+    local cue=manifest[id].audio=='cue'
+    if not cue or not hasCue then
+      local previous = call.clips[#call.clips]
+      if previous then
+        previous.gapAfter = managedClipGap(previous.id, id)
+        duration = duration + previous.gapAfter
+      end
+      table.insert(call.clips,{id=id,path=clip.path,ms=clip.ms,priority=priority})
+      duration=duration+clip.ms+TAIL_MS
+      hasCue=hasCue or cue
+    end
+  end
+  if #call.clips==0 then return 0 end
+  if isHighG and priority<70 and not call.immediate then
+    call.deferUntil=clockMs+2000
+    if not managedInsert(managedDeferred,call,4) then return 0 end
+  else
+    if not managedInsert(managedQueue,call,16) then return 0 end
+    if not call.token then managedPreempt(call) end
+  end
+  return duration
+end
+
+function M.confirm(token, valid)
+  local call=managedValidation
+  if not call or call.token~=token then return end
+  managedValidation=nil
+  if valid==true and clockMs-call.at<3000 then
+    call.validUntil=clockMs+250
+    managedInsert(managedQueue,call,16)
+  end
+end
+
+local function requestManagedValidation(call)
+  managedValidation=call
+  call.validationDeadline=clockMs+300
+  if guihooks and guihooks.trigger then
+    guihooks.trigger('GT3RadioValidate',{token=call.token})
+  end
+end
+
+local function updateManagedQueue()
+  if managedValidation and clockMs>=managedValidation.validationDeadline then managedValidation=nil end
+  if #managedDeferred>0 then
+    local stillGated={}
+    for _,call in ipairs(managedDeferred) do
+      if clockMs<call.deferUntil and clockMs-call.at<3000 then
+        if isHighG then stillGated[#stillGated+1]=call
+        else managedInsert(managedQueue,call,16) end
+      end
+    end
+    managedDeferred=stillGated
+  end
+  while #managedQueue>0 do
+    local call=managedQueue[1]
+    if clockMs-call.at>=3000 or (clockMs<mutedUntil and call.priority<80) then
+      table.remove(managedQueue,1)
+    elseif isHighG and call.priority<70 and not call.immediate then
+      table.remove(managedQueue,1)
+      call.deferUntil=math.min(call.at+3000,clockMs+2000)
+      managedInsert(managedDeferred,call,4)
+    else
+      local priority=playing and playing.priority or managedActive and managedActive.priority
+      local preempt=priority and (call.priority>=100 or call.priority>=priority+15)
+      local available=not playing and (not managedActive or managedActive.index>#managedActive.clips)
+      if not preempt and not available then break end
+      if not preempt and not call.immediate and clockMs<gapUntil then break end
+      if managedValidation and managedValidation.priority>=call.priority then break end
+
+      table.remove(managedQueue,1)
+      if call.token and (not call.validUntil or clockMs>=call.validUntil) then
+        requestManagedValidation(call)
+        break
+      end
+      if preempt then managedPreempt(call) end
+      if call.immediate then gapUntil=clockMs end
+      managedActive=call
+      break
+    end
+  end
+end
+
+local function nextManagedClip()
+  if not managedActive then return nil end
+  local index=managedActive.index
+  local clip=managedActive.clips[index]
+  if not clip then managedActive=nil;return nil end
+  local token=index==1 and managedActive.token or nil
+  managedActive.index=index+1
+  return clip,token,managedActive.captionClips
+end
+
+local function publishSpatial()
+  if clockMs-lastSpatialAt<100 or not be or not be.getPlayerVehicle or not guihooks or not guihooks.trigger then return end
+  lastSpatialAt=clockMs
+  local player=be:getPlayerVehicle(0)
+  if not player then return end
+  local id=player:getID()
+  local pos,velocity=player:getPosition(),player:getVelocity()
+  local dir,up=player:getDirectionVector(),player:getDirectionVectorUp()
+  local right=dir:cross(up)
+  local cars={}
+  for i=0,be:getObjectCount()-1 do
+    local car=be:getObject(i)
+    if car and car:getID()~=id then
+      local rel=car:getPosition()-pos
+      if rel:squaredLength()<625 then
+        local otherDir=car:getDirectionVector()
+        cars[tostring(car:getID())]={forward=rel:dot(dir),lateral=rel:dot(right),height=math.abs(rel:dot(up)),
+          align=otherDir:dot(dir),closing=(velocity-car:getVelocity()):dot(dir)}
+      end
+    end
+  end
+  guihooks.trigger('GT3RadioSpatial',{playerId=id,cars=cars,at=clockMs})
+end
+
 -- idsCsv: 'phrase.green,num.0'  gapMs: spacing between clips of this phrase
 -- priority: 0..100 (M.PRIORITY); bypassGate: skip the high-G deferral.
 function M.play(idsCsv, gapMs, priority, bypassGate)
+  if directorManaged then return M.submit(nil,idsCsv,priority,bypassGate) end
   if not enabled then return 0 end
   if clockMs < mutedUntil then return 0 end
 
@@ -596,13 +780,14 @@ function M.isMuted()
 end
 
 function M.isPlaying()
+  if directorManaged then return playing ~= nil or #managedQueue > 0 or managedActive ~= nil end
   return playing ~= nil or #queue > 0
 end
 
 function M.status()
   local summary = string.format(
     'radio %s | mode %s | root %s | queued %d | played %d | dropped %d | errors %d | muted %s',
-    enabled and 'on' or 'off', resolveDrivingMode(), tostring(rootDir), #queue,
+    enabled and 'on' or 'off', resolveDrivingMode(), tostring(rootDir), directorManaged and #managedQueue or #queue,
     playCount, dropCount, errorCount, tostring(M.isMuted()))
   log(errorCount > 0 and 'W' or 'I', logTag, summary)
   if manifestError then log('W', logTag, manifestError) end
@@ -1067,7 +1252,9 @@ local function updateGForce(dtReal)
     gLongFiltered = gLongFiltered + (gLongInstant - gLongFiltered) * alpha
     gLatSignedFiltered = gLatSignedFiltered + (gLatSignedInstant - gLatSignedFiltered) * alpha
 
-    if gLatFiltered > GATE_LAT_ENTER or gLongFiltered < GATE_LONG_ENTER then
+    if directorManaged then
+      isHighG=gLatFiltered>1.4 or gLongFiltered< -1.1
+    elseif gLatFiltered > GATE_LAT_ENTER or gLongFiltered < GATE_LONG_ENTER then
       isHighG = true
       straightSince = -1e9
     elseif gLatFiltered < GATE_LAT_RELEASE and gLongFiltered > GATE_LONG_RELEASE then
@@ -1085,7 +1272,7 @@ local function updateGForce(dtReal)
     recordTelemetry(pSpeed, aLong, aLat, gLatSignedInstant, slipAngle, minOpponentDist)
 
     -- In-Cockpit Setup Coaching (Live TC / Brake Bias Directives)
-    if not isHighG and not isBroadcastMode() and pSpeed > 16.0 then
+    if not directorManaged and not isHighG and not isBroadcastMode() and pSpeed > 16.0 then
       -- 1. Oversteer on Power -> Suggest TC Up
       if aLong > 1.2 and slipAngle > 0.20 and math.abs(gLatSignedFiltered) > 0.40 then
         if (clockMs - lastWheelspinAt) > 1500 then
@@ -1137,14 +1324,17 @@ function M.queryRadio(intent)
   if not enabled then return end
   intent = intent or 'tap'
 
-  -- Trigger UI hooks for HUD updates if active
+  -- Trigger UI hooks for HUD updates if active.
+  -- The UI combines current race timing and vehicle health for these queries.
   if guihooks and guihooks.trigger then
     if intent == 'hold' then
       guihooks.trigger('GT3RadioQueryCheck')
     elseif intent == 'pace' or intent == 'triple' then
       guihooks.trigger('GT3RadioQueryPace')
+      return   -- UI owns the response; Lua must not shadow it
     elseif intent == 'health' or intent == 'double' then
       guihooks.trigger('GT3RadioQueryHealth')
+      return   -- UI owns the response; Lua must not shadow it
     elseif intent == 'fuel' then
       guihooks.trigger('GT3RadioQueryFuel')
     elseif intent == 'gap' then
@@ -1154,6 +1344,8 @@ function M.queryRadio(intent)
     end
   end
 
+  if directorManaged then return end
+
   local pVeh = be:getPlayerVehicle(0)
   local pVehId = pVeh and pVeh:getID()
   local mId = gameplay_missions_missionManager and gameplay_missions_missionManager.getForegroundMissionId()
@@ -1162,42 +1354,6 @@ function M.queryRadio(intent)
 
   if intent == 'hold' then
     M.play('phrase.radioSolid', nil, M.PRIORITY.pace)
-    return
-  end
-
-  if intent == 'pace' or intent == 'triple' then
-    local isPurple = false
-    if script and script.timing and pVehId and script.timing[pVehId] then
-      local t = script.timing[pVehId]
-      if t.sectorBest and #t.sectorBest > 0 then
-        isPurple = true
-      end
-    end
-    if isPurple then
-      local n = math.random(1, 3)
-      M.play('cc4.sector.s1Purple.' .. n, nil, M.PRIORITY.pace)
-    else
-      local n = math.random(1, 4)
-      M.play('cc4.lap.paceGood.' .. n, nil, M.PRIORITY.pace)
-    end
-    return
-  end
-
-  if intent == 'health' or intent == 'double' then
-    local obj = pVehId and map and map.objects and map.objects[pVehId]
-    local damageVal = obj and obj.damage or 0
-    if damageVal > 80 then
-      local n = math.random(1, 2)
-      M.play('cc4.dmg.severeAero.' .. n, nil, M.PRIORITY.pace)
-    elseif damageVal > 25 then
-      local n = math.random(1, 3)
-      M.play('cc4.dmg.minorAero.' .. n, nil, M.PRIORITY.pace)
-    elseif latestTelemetry.waterTemp and latestTelemetry.waterTemp > 103 then
-      M.play('phrase.engineHot', nil, M.PRIORITY.pace)
-    else
-      local n = math.random(1, 3)
-      M.play('cc4.dmg.noDamage.' .. n, nil, M.PRIORITY.pace)
-    end
     return
   end
 
@@ -1315,19 +1471,100 @@ function M.onSetupChange(param, value)
   end
 end
 
+-- Sample the current player in vehicle Lua, where wheel and powertrain state live.
+local healthVehicle, healthGeneration, healthRequest, healthSentAt = nil, 0, 0, -1000
+
+local function invalidateHealth(id)
+  healthVehicle = id
+  healthGeneration = healthGeneration + 1
+  healthSentAt = -1000
+  guihooks.trigger('GT3VehicleHealth', {playerId = id, generation = healthGeneration})
+end
+
+function M.onVehicleResetted(id)
+  if id ~= nil and id == healthVehicle and guihooks then invalidateHealth(id) end
+end
+
+function M.onVehicleSwitched(_, _, playerIndex)
+  if guihooks and (playerIndex == nil or playerIndex == 0) then invalidateHealth(nil) end
+end
+
+function M.receiveVehicleHealth(generation, request, id, health)
+  local player = be:getPlayerVehicle(0)
+  if not player or player:getID() ~= id or id ~= healthVehicle
+      or generation ~= healthGeneration or request ~= healthRequest
+      or clockMs - healthSentAt > 350 then return end
+  health.playerId, health.generation = id, generation
+  guihooks.trigger('GT3VehicleHealth', health)
+end
+
+local function publishVehicleHealth()
+  if not be or not be.getPlayerVehicle or not guihooks or not guihooks.trigger then return end
+  local player = be:getPlayerVehicle(0)
+  local id = player and player:getID()
+  if id ~= healthVehicle then invalidateHealth(id) end
+  if not player or not player.queueLuaCommand or clockMs - healthSentAt < 400 then return end
+  healthSentAt = clockMs
+  healthRequest = healthRequest + 1
+  player:queueLuaCommand(string.format([[
+    local health = {wheels = {}}
+    for _, wheel in pairs(wheels and wheels.wheels or {}) do
+      if wheel.name == 'FL' or wheel.name == 'FR' or wheel.name == 'RL' or wheel.name == 'RR' then
+        health.wheels[wheel.name] = {broken = wheel.isBroken, deflated = wheel.isTireDeflated}
+        local temp = wheel.brakeSurfaceTemperature
+        if type(temp) == 'number' and temp > (health.brakeTemp or 0) then health.brakeTemp = temp end
+      end
+    end
+    local values = electrics and electrics.values or {}
+    health.waterTemp = values.watertemp or values.waterTemperature
+    for _, engine in pairs(powertrain and powertrain.getDevicesByCategory and powertrain.getDevicesByCategory('engine') or {}) do
+      if engine.isBroken == true then
+        health.engineBroken = true
+      elseif engine.isBroken == false and health.engineBroken == nil then
+        health.engineBroken = false
+      end
+    end
+    obj:queueGameEngineLua('if extensions.gt3CrewChief then extensions.gt3CrewChief.receiveVehicleHealth(%d,%d,' ..
+      obj:getID() .. ',' .. serialize(health) .. ') end')
+  ]], healthGeneration, healthRequest))
+end
+
 -- Per-frame pump. One clip at a time, so a phrase never overlaps itself.
+function M.onRollingCountdown(remaining)
+  if remaining == nil then
+    M.play('cc4.spotter.holdYourLine.1', nil, M.PRIORITY.safety, true)
+  elseif remaining == 0 then
+    M.play('phrase.green', nil, M.PRIORITY.safety, true)
+  elseif remaining >= 1 and remaining <= 5 then
+    M.play('num.'..remaining, nil, M.PRIORITY.safety, true)
+  end
+end
+
 function M.onUpdate(dtReal)
-  clockMs = clockMs + math.max(0, (dtReal or 0) * 1000)
+  local platform = Engine and Engine.Platform
+  if platform and platform.getRuntime then
+    local now = platform.getRuntime() * 1000
+    wallClockOrigin = wallClockOrigin or now - clockMs
+    clockMs = math.max(clockMs, now - wallClockOrigin)
+  else
+    clockMs = clockMs + math.max(0, (dtReal or 0) * 1000)
+  end
   updateGForce(dtReal or 0)
-  updateSpotter(dtReal or 0)
-  releaseDeferredCalls()
+  if enabled then publishVehicleHealth() end
+  if directorManaged then publishSpatial()
+  else
+    updateSpotter(dtReal or 0)
+    releaseDeferredCalls()
+  end
+
+
 
   -- Setup adjustment debounce processor
   if pendingSetupParam and clockMs >= pendingSetupAt then
     local p = pendingSetupParam
     pendingSetupParam = nil
     -- Broadcast is a race-control feed; control-position chatter stays out.
-    if not isBroadcastMode() then
+    if not directorManaged and not isBroadcastMode() then
       if p == 'tc' then
         M.play('phrase.ackTc', nil, M.PRIORITY.pace)
       elseif p == 'abs' then
@@ -1358,10 +1595,13 @@ function M.onUpdate(dtReal)
     end
   end
 
+  if directorManaged then updateManagedQueue() end
   if type(playing) == 'table' then
     if clockMs < (playing.endsAt or 0) then return end
+    local gap = playing.gapAfter or (#queue > 0 and 20 or 350)
+    local gapStart = directorManaged and playing.endsAt or clockMs
     stopPlaying()
-    gapUntil = clockMs + (#queue > 0 and 20 or 350)
+    gapUntil = gapStart + gap
     return
   elseif playing ~= nil then
     stopPlaying()
@@ -1369,13 +1609,19 @@ function M.onUpdate(dtReal)
   end
 
   if clockMs < gapUntil then return end
-  if #queue == 0 then return end
-  if not enabled or clockMs < mutedUntil then
+  if not directorManaged and #queue == 0 then return end
+  if not enabled or (not directorManaged and clockMs < mutedUntil) then
     clearQueue()
     return
   end
 
-  local clip = table.remove(queue, 1)
+  local clip, token, captionClips
+  if directorManaged then
+    clip, token, captionClips = nextManagedClip()
+  else
+    clip = table.remove(queue, 1)
+  end
+  if not clip then return end
 
   -- Guarantee single-channel exclusivity
   stopPlaying()
@@ -1384,19 +1630,17 @@ function M.onUpdate(dtReal)
   local ok, err = pcall(function()
     channelId = Engine.Audio.intercomPlayPacenote({ filename = clip.path })
   end)
-  if not ok then
+  if not ok or channelId == nil or channelId == false then
+    if directorManaged then managedActive = nil end
     errorCount = errorCount + 1
-    log('E', logTag, 'intercomPlayPacenote failed: ' .. tostring(err))
-    return
-  end
-  if channelId == nil then
-    errorCount = errorCount + 1
-    log('E', logTag, 'intercomPlayPacenote returned no channel for ' .. clip.path)
+    local reason = ok and 'no channel' or tostring(err)
+    log('E', logTag, 'intercomPlayPacenote failed for ' .. clip.path .. ': ' .. reason)
+    emitStatus()
     return
   end
 
   playCount = playCount + 1
-  if playCount <= 12 then
+  if playCount <= 12 or (directorManaged and (clip.priority >= 70 or clip.id == 'word.sector')) then
     log('I', logTag, string.format('playing %s (%.0f ms, channel %s)', clip.path, clip.ms, tostring(channelId)))
   end
   local tail = (clip.id == 'radio_start' or clip.id == 'radio_end') and 0 or TAIL_MS
@@ -1405,11 +1649,12 @@ function M.onUpdate(dtReal)
     id = clip.id,
     channelId = channelId,
     endsAt = clockMs + clip.ms + tail,
+    gapAfter = directorManaged and (clip.gapAfter or MANAGED_CALL_GAP_MS) or nil,
     priority = clip.priority or 0,
   }
   if guihooks and guihooks.trigger and clip.id ~= 'radio_start' and clip.id ~= 'radio_end' then
-    local isSpot = isUrgentSafetyOrSpotter({ clip.id })
-    guihooks.trigger('GT3RadioTransmission', { active = true, id = clip.id, role = isSpot and 'SPOTTER' or 'ENG' })
+    local isSpot = isUrgentSafetyOrSpotter({ clip.id }) or clip.id=='phrase.commitPass' or clip.id=='phrase.backingOut'
+    guihooks.trigger('GT3RadioTransmission', { active = true, id = clip.id, token = token, clips = captionClips, role = isSpot and 'SPOTTER' or 'ENG' })
   end
   emitStatus()
 end

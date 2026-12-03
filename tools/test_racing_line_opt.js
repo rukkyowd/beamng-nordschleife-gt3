@@ -1,11 +1,8 @@
+const assert = require('node:assert/strict');
 const fs = require('fs');
 const path = require('path');
 
-// 1. Load the DecalRoad points directly from items.level.json
-const UNPACKED_MAP_BASE = 'C:/Users/Paul/AppData/Local/BeamNG/BeamNG.drive/current/mods/unpacked/Gheo_Nordschleife_2026V27082026';
-const NORDS_ITEMS_FILE = path.join(UNPACKED_MAP_BASE, 'levels/Gheo_Nordschleife_2026/main/MissionGroup/obj/Nav/Nords/items.level.json');
-
-const itemsData = JSON.parse(fs.readFileSync(NORDS_ITEMS_FILE, 'utf8'));
+const itemsData = require('./ui/load-nordschleife-roads')();
 const aiRoad = itemsData.find(item => item.name === 'aiRoad');
 if (!aiRoad) {
   console.error('Could not find aiRoad');
@@ -132,36 +129,31 @@ const totalLength = spline.totalLength;
 console.log(`Total track length: ${totalLength.toFixed(1)} m`);
 
 // Read current race.race.json to get exact current pathnode stations and settings
-const curRace = JSON.parse(fs.readFileSync('gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json', 'utf8'));
+const curRace = JSON.parse(fs.readFileSync(path.join(__dirname, '../gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json'), 'utf8'));
 const N = curRace.pathnodes.length;
 console.log(`Optimizing ${N} pathnodes for Minimum Curvature Racing Line...`);
 
-// Sample stations
-const stations = [];
-let curS = 0;
-while (curS < totalLength) {
-  stations.push(curS);
-  const k = spline.getCurvatureAtStation(curS);
-  let step;
-  if (k > 0.015) step = 30;
-  else if (k > 0.008) step = 42;
-  else if (k > 0.004) step = 65;
-  else if (k > 0.002) step = 95;
-  else step = 135;
-  curS += step;
-}
-
-if (stations.length !== N) {
-  console.warn(`Station count (${stations.length}) differs from pathnodes count (${N}).`);
-}
-
-// Collect centerline data, right vectors, road widths
-const cData = [];
-for (let i = 0; i < N; i++) {
-  const s = stations[i];
-  const pt = spline.getPointAtStation(s);
-  cData.push(pt);
-}
+// Project every authored node onto the installed map's road. The current
+// mission path is densified and does not match the old adaptive node count.
+const cData = curRace.pathnodes.map(({ pos }) => {
+  let bestStation = 0;
+  let bestDistance = Infinity;
+  for (let i = 0; i < rawNodes.length; i++) {
+    const a = rawNodes[i], b = rawNodes[(i + 1) % rawNodes.length];
+    const delta = [b[0] - a[0], b[1] - a[1], b[2] - a[2]];
+    const offset = [pos[0] - a[0], pos[1] - a[1], pos[2] - a[2]];
+    const lengthSq = dotProduct(delta, delta);
+    if (lengthSq <= 1e-12) continue;
+    const t = Math.max(0, Math.min(1, dotProduct(offset, delta) / lengthSq));
+    const distance = (offset[0] - t * delta[0]) ** 2 +
+      (offset[1] - t * delta[1]) ** 2 + (offset[2] - t * delta[2]) ** 2;
+    if (distance < bestDistance) {
+      bestDistance = distance;
+      bestStation = spline.cumuDist[i] + t * Math.sqrt(lengthSq);
+    }
+  }
+  return spline.getPointAtStation(bestStation);
+});
 
 // Calculate signed curvature at each node
 // cross > 0: Left turn; cross < 0: Right turn
@@ -288,6 +280,7 @@ for (let iter = 0; iter < 1500; iter++) {
 }
 
 const E_optimized = computeEnergy(d);
+assert(Number.isFinite(E_optimized) && E_optimized < E_initial);
 const reductionPercent = ((E_initial - E_optimized) / E_initial * 100).toFixed(1);
 console.log(`Optimized racing line curvature energy: ${E_optimized.toFixed(2)} (${reductionPercent}% total curvature reduction!)`);
 

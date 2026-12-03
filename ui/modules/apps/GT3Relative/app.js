@@ -24,6 +24,7 @@ angular.module('beamng.apps').directive('gt3Relative', ['$interval', '$timeout',
         feed: false, live: false,
         rows: [], me: null, aheadCount: 0, behindCount: 0,
         fuel: DASH, fuelPct: null, fuelLow: false, fuelCritical: false, limiter: false,
+        fuelPerLap: null, fuelToEnd: null, fuelShort: false, lap: null, laps: null,
         aids: { abs: DASH, tc: DASH, map: DASH, absOn: false, tcOn: false },
         speed: DASH,
         posDelta: '', posDeltaCls: '', posChanged: false,
@@ -34,7 +35,58 @@ angular.module('beamng.apps').directive('gt3Relative', ['$interval', '$timeout',
       function isNum(v) { return typeof v === 'number' && isFinite(v); }
       function fmtGap(sec) {
         if (!isNum(sec)) return DASH;
-        return (sec >= 100 ? sec.toFixed(1) : sec.toFixed(3));
+        if (sec >= 60) {
+          var m = Math.floor(sec / 60);
+          return m + ':' + (sec - m * 60 < 10 ? '0' : '') + (sec - m * 60).toFixed(1);
+        }
+        // Tenths from a full second, thousandths for close combat.
+        return sec >= 1 ? sec.toFixed(1) : sec.toFixed(3);
+      }
+
+      /* ------------------------------------------------------- fuel-to-end plan */
+      var fuelState = { lap: null, laps: null, frac: null, lastFuel: null, startFuel: null, samples: [] };
+      function updateFuelPlan() {
+        if (fuelState.laps == null || fuelState.lap == null) {
+          hud.fuelPerLap = null; hud.fuelToEnd = null; hud.fuelShort = false;
+          return;
+        }
+        var perLap = null;
+        if (fuelState.samples.length) {
+          perLap = fuelState.samples.reduce(function (a, b) { return a + b; }, 0) / fuelState.samples.length;
+        }
+        hud.fuelPerLap = perLap == null ? null : perLap.toFixed(1);
+        var frac = isNum(fuelState.frac) ? fuelState.frac : 1;
+        var left = Math.max(0, fuelState.laps - fuelState.lap + (1 - frac));
+        if (perLap != null && fuelState.lastFuel != null) {
+          var need = perLap * left;
+          hud.fuelToEnd = need.toFixed(1);
+          hud.fuelShort = fuelState.lastFuel < need;
+        } else {
+          hud.fuelToEnd = null; hud.fuelShort = false;
+        }
+      }
+      function trackFuel(data) {
+        var s = data.session || {};
+        var lap = isNum(s.lap) ? s.lap : null;
+        var laps = isNum(s.laps) ? s.laps : null;
+        var player = data.player || {};
+        fuelState.laps = laps;
+        fuelState.frac = isNum(player.lapFrac) ? player.lapFrac : null;
+        if (lap != null) {
+          if (fuelState.lap != null && lap > fuelState.lap && fuelState.startFuel != null && fuelState.lastFuel != null) {
+            var used = fuelState.startFuel - fuelState.lastFuel;
+            if (used > 0.05 && used < 30) {
+              fuelState.samples.push(used);
+              if (fuelState.samples.length > 5) fuelState.samples.shift();
+            }
+          }
+          if (fuelState.lap !== lap) {
+            fuelState.lap = lap;
+            fuelState.startFuel = fuelState.lastFuel;
+          }
+        }
+        hud.lap = lap; hud.laps = laps;
+        updateFuelPlan();
       }
 
       function updateFrame() {
@@ -47,7 +99,27 @@ angular.module('beamng.apps').directive('gt3Relative', ['$interval', '$timeout',
 
       /* ---------------------------------------------------------------- standings */
       var prevPos = null;
+      // Short gap history per car for the trend chevron. Values are the absolute
+      // gap to the player, so "closing" simply means that number is falling.
+      var trendState = {};
+      function gapTrend(id, absGap) {
+        var now = Date.now();
+        var buf = trendState[id];
+        if (!buf) buf = trendState[id] = [];
+        buf.push({t: now, d: absGap});
+        while (buf.length && now - buf[0].t > 4000) buf.shift();
+        var ref = null;
+        for (var i = 0; i < buf.length; i++) {
+          if (now - buf[i].t <= 2200) { ref = buf[i]; break; }
+        }
+        if (!ref || now - ref.t < 1200) return 'holding';
+        var change = absGap - ref.d;
+        if (change < -0.08) return 'closing';
+        if (change > 0.08) return 'opening';
+        return 'holding';
+      }
       function applyStandings(data) {
+        trackFuel(data);
         // guihooks broadcasts ONE payload object to every app on the bus, so a
         // listener that annotates a standing would corrupt the other panels.
         // Copy the rows before writing anything onto them.
@@ -86,6 +158,7 @@ angular.module('beamng.apps').directive('gt3Relative', ['$interval', '$timeout',
           c.pos = c.pos || 0;
           if (!me || c.id === me.id) {
             c.gapText = '\u2014'; c.gapCls = 'me';
+            c.trendGlyph = ''; c.trendCls = ''; c.battle = false;
             return;
           }
           var mineGap = isNum(me.gap) ? me.gap : 0;
@@ -95,13 +168,21 @@ angular.module('beamng.apps').directive('gt3Relative', ['$interval', '$timeout',
           var delta = mineGap - theirs;
           c.isAhead = delta > 0;
           c.gapCls = c.isAhead ? 'ahead' : 'behind';
+          var trend = gapTrend(c.id, Math.abs(delta));
+          c.trendGlyph = trend === 'closing' ? '\u25BC' : (trend === 'opening' ? '\u25B2' : '');
+          c.trendCls = trend === 'closing' ? 'closing' : (trend === 'opening' ? 'opening' : '');
           // laps down (or up) read as a lap count instead of seconds
           var lapDiff = (isNum(c.lap) && isNum(me.lap)) ? c.lap - me.lap : 0;
           if (lapDiff !== 0) {
             c.gapText = Math.abs(lapDiff) + 'L';
             c.gapCls = c.isAhead ? 'ahead lapped' : 'behind lapped';
+            c.trendGlyph = ''; c.trendCls = ''; c.battle = false;
           } else {
             c.gapText = (c.isAhead ? '+' : '-') + fmtGap(Math.abs(delta));
+            // Direct fight: neighbour in the order, within a second, and the
+            // gap is actually moving.
+            c.battle = Math.abs(delta) <= 1.0 && isNum(c.pos) && isNum(me.pos) &&
+              Math.abs(c.pos - me.pos) === 1;
           }
         });
 
@@ -145,9 +226,13 @@ angular.module('beamng.apps').directive('gt3Relative', ['$interval', '$timeout',
           if (isNum(e.fuelVolume)) {
             hud.fuel = e.fuelVolume < 10 ? e.fuelVolume.toFixed(1) : Math.round(e.fuelVolume);
             if (isNum(e.fuelCapacity) && e.fuelCapacity > 0) hud.fuelPct = Math.max(0, Math.min(1, e.fuelVolume / e.fuelCapacity));
+            fuelState.lastFuel = e.fuelVolume;
+            if (fuelState.lap != null && fuelState.startFuel == null) fuelState.startFuel = e.fuelVolume;
+            updateFuelPlan();
           }
           hud.fuelLow = hud.fuelPct != null && hud.fuelPct <= 0.15;
           hud.fuelCritical = hud.fuelPct != null && hud.fuelPct <= 0.07;
+          hud.hasLimiter = typeof e.gt3PitLimiter === "boolean" || isNum(e.gt3PitLimiter);
           if (isNum(e.gt3PitLimiter)) hud.limiter = e.gt3PitLimiter > 0;
           else if (typeof e.gt3PitLimiter === 'boolean') hud.limiter = e.gt3PitLimiter;
           var spd = isNum(e.wheelspeed) ? Math.abs(e.wheelspeed) * 3.6 : (isNum(e.airspeed) ? Math.abs(e.airspeed) * 3.6 : null);

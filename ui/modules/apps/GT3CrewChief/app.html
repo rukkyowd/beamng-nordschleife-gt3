@@ -1,70 +1,67 @@
 <div class="gt3crewchief">
+<link rel="stylesheet" href="/ui/modules/apps/GT3Shared/gt3-theme.css">
 <style>
-@font-face{font-family:'GT3 Archivo';font-weight:500;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Medium.ttf') format('truetype')}
-@font-face{font-family:'GT3 Archivo';font-weight:700;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Bold.ttf') format('truetype')}
-@font-face{font-family:'GT3 Archivo';font-weight:900;font-style:normal;src:url('/ui/modules/apps/GT3Shared/fonts/Archivo-SemiExpanded-Black.ttf') format('truetype')}
 
 .gt3crewchief{position:relative;width:100%;height:100%;overflow:hidden;pointer-events:none;contain:layout style;
-  --panel:rgba(12,15,20,.58);--panel2:rgba(6,8,11,.64);--line:rgba(255,255,255,.14);--line2:rgba(255,255,255,.06);
-  --white:#f4f6f8;--dim:#a7b1ba;--faint:#8b96a0;--orange:#ff4d14;--green:#22e06a;--red:#ff3b30;--yellow:#ffd400;--blue:#4da6ff;
-  --font:'GT3 Archivo','Archivo SemiExpanded','Bahnschrift SemiCondensed','Arial Narrow',Arial,sans-serif;
-  font-family:var(--font);color:var(--white);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
-  text-shadow:0 1px 3px rgba(0,0,0,.92)}
+  font-family:var(--gt3-font);color:var(--gt3-white);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+  text-shadow:var(--gt3-text-shadow)}
 .gt3crewchief *{box-sizing:border-box;margin:0;padding:0}
 .gt3crewchief .hud{position:absolute;left:0;top:0;transform-origin:0 0;width:100%;height:100%}
-.gt3crewchief .radio-panel{position:relative;width:100%;height:100%;background:linear-gradient(180deg,var(--panel),var(--panel2));
-  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
-  border:1px solid var(--line);border-top:3px solid var(--orange);
+.gt3crewchief .radio-panel{position:relative;width:100%;height:100%;background:var(--gt3-panel);
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+  border:1px solid var(--gt3-line);border-top:3px solid var(--gt3-accent);
   box-shadow:0 12px 32px rgba(0,0,0,.40),inset 0 1px 0 rgba(255,255,255,.12);padding:4px 8px 3px;
   clip-path:polygon(0 0,100% 0,100% calc(100% - 10px),calc(100% - 10px) 100%,0 100%);
   display:flex;flex-direction:column;justify-content:space-between;
-  animation:gt3cc-in .5s cubic-bezier(.2,.85,.25,1) both}
-.gt3crewchief .radio-panel.tx{border-top-color:var(--green);box-shadow:0 12px 32px rgba(34,224,106,.25),inset 0 1px 0 rgba(255,255,255,.12)}
-.gt3crewchief .radio-panel.muted{border-top-color:var(--red)}
-@keyframes gt3cc-in{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+  height:0;opacity:0;overflow:hidden;padding:0;border-width:0;
+  transition:height .3s ease,opacity .3s ease}
+.gt3crewchief .radio-panel.tx{border-top-color:var(--gt3-gain);box-shadow:0 12px 32px rgba(244,246,248,.25),inset 0 1px 0 rgba(255,255,255,.12)}
+.gt3crewchief .radio-panel.muted{border-top-color:var(--gt3-loss)}
+.gt3crewchief .radio-panel.visible{height:100%;opacity:1;padding:4px 8px 3px;border-width:3px 1px 1px}
+.gt3crewchief .radio-panel:not(.visible) .btn-bar{pointer-events:none}
 
-.gt3crewchief .top-bar{display:flex;align-items:center;height:18px;font-size:8px;font-weight:700;letter-spacing:1px;color:var(--faint)}
-.gt3crewchief .comms-title{color:var(--white);font-weight:900;letter-spacing:1px;display:flex;align-items:center}
+.gt3crewchief .top-bar{display:flex;align-items:center;height:18px;font-size:9px;font-weight:700;letter-spacing:.04em;color:var(--gt3-faint)}
+.gt3crewchief .comms-title{color:var(--gt3-white);font-weight:900;letter-spacing:.04em;display:flex;align-items:center;white-space:nowrap}
 .gt3crewchief .wave-bars{display:flex;align-items:flex-end;height:10px;margin-left:5px;gap:2px}
-.gt3crewchief .wave-bars i{width:2px;height:3px;background:var(--dim);border-radius:1px;transition:height .15s}
-.gt3crewchief .radio-panel.tx .wave-bars i{background:var(--green);animation:gt3cc-wave .45s ease-in-out infinite alternate}
+.gt3crewchief .wave-bars i{width:2px;height:3px;background:var(--gt3-dim);border-radius:1px;transition:height .15s}
+.gt3crewchief .radio-panel.tx .wave-bars i{background:var(--gt3-gain);animation:gt3cc-wave .45s ease-in-out infinite alternate}
 .gt3crewchief .radio-panel.tx .wave-bars i:nth-child(2){animation-delay:.15s}
 .gt3crewchief .radio-panel.tx .wave-bars i:nth-child(3){animation-delay:.3s}
 @keyframes gt3cc-wave{0%{height:3px}100%{height:10px}}
 
-.gt3crewchief .tx-status{margin-left:auto;display:flex;align-items:center;font-size:7px;font-weight:900;letter-spacing:0.8px;padding:1px 4px;border-radius:2px;background:rgba(255,255,255,.06);color:var(--dim);white-space:nowrap}
-.gt3crewchief .tx-status.live{background:rgba(34,224,106,.2);color:var(--green)}
-.gt3crewchief .tx-status.live.spotter{background:rgba(77,166,255,.25);color:var(--blue)}
-.gt3crewchief .tx-status.muted{background:rgba(255,59,48,.2);color:var(--red)}
-.gt3crewchief .dot{width:4px;height:4px;border-radius:50%;margin-right:3px;background:var(--dim)}
-.gt3crewchief .tx-status.live .dot{background:var(--green);animation:gt3cc-pulse 1s infinite alternate}
-.gt3crewchief .tx-status.live.spotter .dot{background:var(--blue)}
-.gt3crewchief .tx-status.muted .dot{background:var(--red)}
+.gt3crewchief .tx-status{margin-left:auto;display:flex;align-items:center;font-size:8.5px;font-weight:900;letter-spacing:.04em;padding:1px 4px;border-radius:2px;background:rgba(255,255,255,.06);color:var(--gt3-dim);white-space:nowrap}
+.gt3crewchief .tx-status.live{background:rgba(244,246,248,.2);color:var(--gt3-gain)}
+.gt3crewchief .tx-status.live.spotter{background:rgba(167,177,186,.25);color:var(--gt3-blue)}
+.gt3crewchief .tx-status.muted{background:rgba(255,90,20,.2);color:var(--gt3-loss)}
+.gt3crewchief .dot{width:4px;height:4px;border-radius:50%;margin-right:3px;background:var(--gt3-dim)}
+.gt3crewchief .tx-status.live .dot{background:var(--gt3-gain);animation:gt3cc-pulse 1s infinite alternate}
+.gt3crewchief .tx-status.live.spotter .dot{background:var(--gt3-blue)}
+.gt3crewchief .tx-status.muted .dot{background:var(--gt3-loss)}
 @keyframes gt3cc-pulse{0%{opacity:.4}100%{opacity:1}}
 
 .gt3crewchief .btn-bar{display:flex;margin-left:4px;gap:2px;pointer-events:auto}
-.gt3crewchief .cc-btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.14);color:var(--white);
-  font:700 7px var(--font);letter-spacing:0.5px;padding:1px 3px;border-radius:2px;cursor:pointer;outline:none}
+.gt3crewchief .cc-btn{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.06);color:var(--gt3-white);
+  font:700 8px var(--gt3-font);letter-spacing:.04em;padding:1px 3px;border-radius:2px;cursor:pointer;outline:none}
 .gt3crewchief .cc-btn:hover{background:rgba(255,255,255,.18)}
-.gt3crewchief .cc-btn.active{background:var(--red);border-color:var(--red);color:#fff}
+.gt3crewchief .cc-btn.active{background:var(--gt3-loss);border-color:var(--gt3-loss);color:#fff}
 
 .gt3crewchief .msg-box{display:flex;align-items:center;height:24px;margin:2px 0;background:rgba(0,0,0,.35);
-  border:1px solid var(--line2);padding:0 7px;overflow:hidden;border-left:2px solid var(--orange)}
-.gt3crewchief .radio-panel.tx .msg-box{border-left-color:var(--green)}
-.gt3crewchief .radio-panel.muted .msg-box{border-left-color:var(--red)}
-.gt3crewchief .msg-tag{font-size:7.5px;font-weight:900;letter-spacing:1.2px;color:var(--orange);margin-right:7px;flex:none}
-.gt3crewchief .radio-panel.tx .msg-tag{color:var(--green)}
-.gt3crewchief .msg-text{font-size:11px;font-weight:700;letter-spacing:.3px;color:var(--white);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.gt3crewchief .radio-panel.tx .msg-text{color:#fff;text-shadow:0 0 6px rgba(34,224,106,.5)}
+  border:1px solid var(--gt3-line-2);padding:0 7px;overflow:hidden;border-left:2px solid var(--gt3-accent)}
+.gt3crewchief .radio-panel.tx .msg-box{border-left-color:var(--gt3-gain)}
+.gt3crewchief .radio-panel.muted .msg-box{border-left-color:var(--gt3-loss)}
+.gt3crewchief .msg-tag{font-size:9px;font-weight:900;letter-spacing:.04em;color:var(--gt3-accent);margin-right:7px;flex:none}
+.gt3crewchief .radio-panel.tx .msg-tag{color:var(--gt3-gain)}
+.gt3crewchief .msg-text{font-size:11px;font-weight:700;letter-spacing:.3px;color:var(--gt3-white);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gt3crewchief .radio-panel.tx .msg-text{color:#fff;text-shadow:var(--gt3-text-shadow)}
 
-.gt3crewchief .foot-bar{display:flex;align-items:center;height:14px;font-size:7px;font-weight:700;letter-spacing:1.4px;color:var(--faint)}
-.gt3crewchief .foot-bar .right{margin-left:auto;color:var(--dim)}
+.gt3crewchief .foot-bar{display:flex;align-items:center;height:14px;font-size:8.5px;font-weight:700;letter-spacing:.04em;color:var(--gt3-faint)}
+.gt3crewchief .foot-bar .right{margin-left:auto;color:var(--gt3-dim)}
 </style>
 
 <div class="hud" ng-style="hud.frame">
-  <div class="radio-panel" ng-class="{tx: hud.speaking, muted: hud.muted}">
+  <div class="radio-panel" ng-class="{visible: hud.visible, tx: hud.speaking, muted: hud.muted}">
     <div class="top-bar">
-      <span class="comms-title">CREW CHIEF // CH 1
+      <span class="comms-title">CREW CHIEF
         <span class="wave-bars"><i></i><i></i><i></i></span>
       </span>
       <div class="tx-status" ng-class="{live: hud.speaking, muted: hud.muted, spotter: hud.speakerRole === 'SPOTTER'}">

@@ -59,7 +59,7 @@ angular.module('beamng.apps').directive('gt3RaceControl', ['$interval', '$timeou
       function fmtGapSec(g) {
         if (!isNum(g)) return DASH;
         if (g >= 60) { var m = Math.floor(g / 60); return m + ':' + (g - m * 60 < 10 ? '0' : '') + (g - m * 60).toFixed(1); }
-        return g.toFixed(3);
+        return g >= 1 ? g.toFixed(1) : g.toFixed(3);
       }
       scope.fmtLap = fmtLap;
       scope.gapText = function (c, i) {

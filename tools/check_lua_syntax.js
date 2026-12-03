@@ -87,8 +87,6 @@ function stripCommentsAndStrings(src) {
   return out;
 }
 
-var OPENERS = { 'function': 1, 'if': 1, 'for': 1, 'while': 1 };
-
 function analyse(file) {
   var src = fs.readFileSync(file, 'utf8');
   var clean = stripCommentsAndStrings(src);
@@ -99,7 +97,7 @@ function analyse(file) {
 
   for (var k = 0; k < words.length; k++) {
     var w = words[k];
-    if (w === 'function' || w === 'if') {
+    if (w === 'function' || w === 'if' || w === 'repeat') {
       stack.push(w);
       continue;
     }
@@ -120,7 +118,10 @@ function analyse(file) {
       if (!stack.length) {
         report.push('unbalanced "' + w + '" with nothing open (word #' + k + ')');
       } else {
-        stack.pop();
+        var block = stack.pop();
+        if ((w === 'until') !== (block === 'repeat')) {
+          report.push('unexpected "' + w + '" for ' + block + ' (word #' + k + ')');
+        }
       }
       continue;
     }

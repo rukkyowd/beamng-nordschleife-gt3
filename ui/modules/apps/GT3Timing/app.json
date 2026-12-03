@@ -6,7 +6,7 @@
   "directive": "gt3Timing",
   "domElement": "<gt3-timing></gt3-timing>",
   "css": {
-    "width": "400px",
+    "width": "384px",
     "height": "144px",
     "top": "20px",
     "right": "20px"

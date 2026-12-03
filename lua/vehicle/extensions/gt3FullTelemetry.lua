@@ -177,6 +177,9 @@ local function sample(dt)
     end
   end
   row.engineDamageSum=beamstate and beamstate.damage
+  if e.gt3EngineMap or e.gt3TCLevel or e.gt3ABSLevel then
+    row.driverAids={engineMap=e.gt3EngineMap,tractionControl=e.gt3TCLevel,abs=e.gt3ABSLevel}
+  end
   row.kagoniThermalExtensionLoaded=extensions and rawget(extensions,'luukstyrethermalsandwear')~=nil or false
   if state.prevVel then
     local acc=(vel-state.prevVel)/dt

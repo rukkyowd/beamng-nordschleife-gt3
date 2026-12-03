@@ -85,7 +85,10 @@ angular.module('beamng.apps').directive('gt3Ticker', ['$interval', '$timeout', f
 
       function defaultMessage() {
         if (hud.flag === 'cheq' || hud.flag === 'red' || hud.flag === 'yellow') return flagMessage(hud.flag);
-        if (!hud.live) return {tag: 'RACE CONTROL', cls: 'info', msg: 'FORMATION \u2014 AWAITING GREEN FLAG'};
+        if (!hud.live) {
+          var msg = hud.phase === 'GARAGE_WARMUP' ? 'GARAGE \u2014 WARM-UP' : 'FORMATION \u2014 AWAITING GREEN FLAG';
+          return {tag: 'RACE CONTROL', cls: 'info', msg: msg};
+        }
         return flagMessage('green');
       }
 
@@ -196,7 +199,8 @@ angular.module('beamng.apps').directive('gt3Ticker', ['$interval', '$timeout', f
             hud.laps = isNum(s.laps) ? s.laps : null;
             hud.lap = playerLap(data, s);
             var explicitFlag = (data.flags && data.flags.session) || null;
-            hud.flag = explicitFlag || (hud.live ? 'green' : 'cheq');
+            hud.flag = explicitFlag || (finished ? 'cheq' : hud.live ? 'green' : 'grid');
+            hud.phase = s.phase;
             hud.clock = fmtClock(s.sessionTime);
 
             // dedicated events win over derived lap messages; a tick can carry several

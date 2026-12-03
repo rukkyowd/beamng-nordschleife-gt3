@@ -6,8 +6,8 @@
   "directive": "gt3Leaderboard",
   "domElement": "<gt3-leaderboard></gt3-leaderboard>",
   "css": {
-    "width": "420px",
-    "height": "314px",
+    "width": "400px",
+    "height": "300px",
     "top": "20px",
     "left": "20px"
   },

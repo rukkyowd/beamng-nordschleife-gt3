@@ -65,6 +65,49 @@ local function lazyInit()
 end
 
 local brakeBias = 58
+local axleBrakes = {}
+local function applyBrakeBias()
+  local fraction = brakeBias / 100
+  for _, brake in ipairs(axleBrakes) do
+    local torque = brake.front and fraction or (1-fraction)
+    brake.wheel.brakeTorque = brake.total * torque
+  end
+end
+
+local function cacheBrakes()
+  local front, rear, total = {}, {}, 0
+  for _, wheel in pairs(wheels.wheels or {}) do
+    if (wheel.initialBrakeTorque or 0)>0 then
+      local axle = (wheel.name == 'FL' or wheel.name == 'FR') and front or rear
+      axle[#axle+1] = wheel
+      total = total + wheel.initialBrakeTorque
+    end
+  end
+  axleBrakes = {}
+  for _, wheel in ipairs(front) do axleBrakes[#axleBrakes+1] = {wheel=wheel,front=true,total=total/#front} end
+  for _, wheel in ipairs(rear) do axleBrakes[#axleBrakes+1] = {wheel=wheel,total=total/#rear} end
+end
+
+local function applyGarageSetup(setup)
+  lazyInit()
+  if setup.tc then tcLevel=setup.tc; applyTC() end
+  if setup.abs then absLevel=setup.abs; applyABS() end
+  if setup.bias then
+    brakeBias=setup.bias
+    cacheBrakes()
+    applyBrakeBias()
+  end
+  if setup.fuel then
+    local tanks, capacity = {}, 0
+    for _, tank in pairs(energyStorage.getStorages()) do
+      if tank.setRemainingVolume and (tank.capacity or 0)>0 then
+        tanks[#tanks+1] = tank
+        capacity = capacity + tank.capacity
+      end
+    end
+    for _, tank in ipairs(tanks) do tank:setRemainingVolume(setup.fuel*tank.capacity/capacity) end
+  end
+end
 
 local function changeTC(delta)
   lazyInit()
@@ -99,6 +142,8 @@ end
 local function changeBrakeBias(delta)
   lazyInit()
   brakeBias = min(max(brakeBias + delta, 50), 68)
+  cacheBrakes()
+  applyBrakeBias()
   popup("BIAS", string.format("%d%%", brakeBias))
   if obj and obj.queueGameEngineLua then
     obj:queueGameEngineLua(string.format("if extensions.gt3CrewChief then extensions.gt3CrewChief.onSetupChange('bias', %d) end", brakeBias))
@@ -111,6 +156,7 @@ local function init(jbeamData)
   cfg.maps[2].throttle = jbeamData.safetyCarThrottle or cfg.maps[2].throttle
   startABSLevel = jbeamData.ABSLevel or startABSLevel
   absWarned = false
+  axleBrakes = {}
   tcLevel, absLevel, mapIndex, initialized = nil, nil, 1, false
 end
 
@@ -119,6 +165,10 @@ local function reset()
   if initialized then
     applyTC()
     applyABS()
+    if #axleBrakes>0 then
+      cacheBrakes()
+      applyBrakeBias()
+    end
   end
 end
 
@@ -153,6 +203,7 @@ local function updateGFX(dt)
   electrics.values.tyreTempMax = maxTyre > 0 and maxTyre or 90
 end
 
+M.applyGarageSetup = applyGarageSetup
 M.init = init
 M.reset = reset
 M.updateGFX = updateGFX

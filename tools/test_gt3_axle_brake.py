@@ -17,6 +17,11 @@ local object={getNodePosition=function(_,i) return v(0,i,0) end,getNodeVelocityV
 local wheels={{isPropulsed=true,node1=1,node2=2,radius=.3,wheelDir=1,angularVelocity=100,downForceRaw=500}}
 local coefficient,lock,available=axle.limit(wheels,object,v(1,0,0),v(0,0,1),1,.02)
 assert(coefficient==1 and lock==0 and available,'normal cornering lateral speed must not reduce brakes')
+wheels[1].angularVelocity=112
+local spin=axle.longitudinalSlip(wheels[1],object,v(1,0,0),v(0,0,1),3)
+assert(math.abs(spin-3.6/33.6)<1e-8,'wheelspin is positive and independent of lateral hub speed')
+assert(axle.longitudinalSlip(wheels[1],{},v(1,0,0),v(0,0,1),3)==nil,'missing API falls back to native traction')
+
 wheels[1].angularVelocity=85 -- 15percent rear lock even on a lightly loaded wheel
 coefficient,lock=axle.limit(wheels,object,v(1,0,0),v(0,0,1),1,.02)
 assert(math.abs(lock-.15)<1e-8 and coefficient<.8 and coefficient>.7)

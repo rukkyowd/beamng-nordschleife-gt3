@@ -23,9 +23,17 @@ function M.accelerationWindow(target,error,enabled,taperBand)
   -- technique is to hold full throttle until the speed error is nearly
   -- closed, then trail off over the last few m/s. The band is a speed error,
   -- not a distance: returning `error` makes the coefficient exactly 1.
-  local band=math.max(taperBand or .06*target,2.5)
+  local band=math.max(taperBand or .04*target,2.0)
   if error>=band then return error end
   return band
+end
+function M.driveSlipRestoreRate(longitudinalSlip,lateralG,bodySlipRatio,settledPower)
+  -- Once the driven tyres are rolling cleanly, restore torque while the
+  -- chassis has room for it. The ordinary filter owns loaded exits and cuts.
+  if longitudinalSlip<=.09 and lateralG<1.3 and bodySlipRatio<.06 then
+    if settledPower and longitudinalSlip<=.07 and lateralG<1.0 then return 20 end
+    return 12
+  end
 end
 function M.steeringBase(base,speed,enabled)
   -- Peregrinus applies this speed multiplier internally. Cancel only that
@@ -44,11 +52,8 @@ function M.budget(aggression,grip,enabled,paceGain)
   if not enabled or grip~=grip or grip<=0 then return native end
   -- Use the live load-dependent estimate with a reserve. First validation
   -- stage bounds demand growth to 10%; do not invent an aero/downforce model.
-  local baseline=math.max(native,math.min(grip*0.95,native*1.10))
-  -- v3.4.12: paceGain hard cap 1.03 -> 1.08 (measured grip 1.43-1.53 vs the
-  -- aggression-capped budget 1.28 - the tires carry more than the ceilings
-  -- use; the grip*0.95 baseline bound still holds the reserve).
-  return math.min(grip,baseline*math.max(1,math.min(paceGain or 1,1.08)))
+  local baseline=math.max(native,math.min(grip*0.98,native*1.15))
+  return math.min(grip,baseline*math.max(1,math.min(paceGain or 1,1.15)))
 end
 function M.vertical(raw,v1,v2,enabled)
   if not enabled then return raw end
@@ -166,7 +171,7 @@ function M.annotate(n,horizontalSq,verticalSq,enabled,brakingReserve)
   -- .75 made the plan brake ~25 percent earlier than the car can actually
   -- brake; .85 keeps a headroom for surface variation while braking near
   -- real capability (the coast guard paces arrival, so this is plan shape).
-  n.gt3BrakeAccel=enabled and n.acc_max and n.acc_max*math.max(.75,math.min(brakingReserve or .85,.85)) or nil
+  n.gt3BrakeAccel=enabled and n.acc_max and n.acc_max*math.max(.75,math.min(brakingReserve or .90,.90)) or nil
   n.gt3HorizontalSpeed=math.sqrt(horizontalSq)
   n.gt3VerticalSpeed=math.sqrt(verticalSq)
   n.gt3ConstraintReason=horizontalSq<=verticalSq and 'horizontal_curvature' or 'crest'

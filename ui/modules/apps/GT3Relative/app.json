@@ -6,9 +6,9 @@
   "directive": "gt3Relative",
   "domElement": "<gt3-relative></gt3-relative>",
   "css": {
-    "width": "400px",
+    "width": "384px",
     "height": "168px",
-    "bottom": "142px",
+    "bottom": "126px",
     "right": "20px"
   },
   "preserveAspectRatio": false,

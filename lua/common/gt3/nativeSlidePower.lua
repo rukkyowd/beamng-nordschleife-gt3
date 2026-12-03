@@ -10,24 +10,33 @@ function M.limit(throttle,slipDeg,dt,speed)
   M.previous=slip
   M.growth=M.growth+(growth-M.growth)*math.min(1,dt*8)
   local target=1
-  if sameSide and slip>4 and growth>.5 and M.growth>.5 then
+  if sameSide and slip>5.5 and growth>.6 and M.growth>.6 then
     M.growingTime=M.growingTime+dt
   else M.growingTime=0 end
   if M.growingTime>=.12 then M.sliding=true;M.settledTime=0 end
   if M.sliding then
-    local fastExit = (slip<2.5 and growth<=0)
-    if slip<3 then M.settledTime=M.settledTime+dt else M.settledTime=0 end
+    local fastExit = (slip<3.0 and growth<=0)
+    if slip<3.5 then M.settledTime=M.settledTime+dt else M.settledTime=0 end
     if fastExit or M.settledTime>=.15 then 
       M.sliding=false
     else
-      local recoveryTarget = math.max(0.15, 1 - (slip-2.5)*.25)
+      local recoveryTarget = math.max(0.18, 1 - (slip-3.0)*.24)
       target = (growth >= 0) and math.min(M.ceiling, recoveryTarget) or recoveryTarget
     end
   end
-  local restoreRate = (speed and speed>35) and 5.5 or 4.0
+  local restoreRate = (speed and speed>35) and 6.5 or 5.0
   local rate=target<M.ceiling and 1.5 or restoreRate
   M.ceiling=M.ceiling+math.max(-rate*dt,math.min(rate*dt,target-M.ceiling))
   return math.min(throttle,M.ceiling)
+end
+-- Return part of the legacy throttle cut when the current slip and its
+-- filtered trend are both unwinding. TCS and spin recovery still apply.
+function M.exitPowerBlend(slipDeg,lateralG,wheelSlip)
+  local slip=math.abs(slipDeg)
+  if not M.previous or M.previousSigned*slipDeg<=0 or slip>=M.previous
+    or M.growth>=0 or M.sliding then return 0 end
+  local gripWeight=math.min((5.5-slip)/1.5,(1.3-lateralG)/.4,(.10-wheelSlip)/.03)
+  return .60*math.max(0,math.min(1,gripWeight))
 end
 -- Recovery/three-point-turn branches bypass the normal path tracker. Do not
 -- let those low-speed maneuvers feed drive torque into a high-speed spin.

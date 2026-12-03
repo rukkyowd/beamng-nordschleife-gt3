@@ -14,8 +14,11 @@ for target in (10,30,60,80):
   assert fn(target,error,False,True)==native
   v=fn(target,error,True,True)
   if 0<error<native:
+   band=max(.04*target,2.0)
    assert error<=v<=native and error/v<=1
-   assert v==max(error,.20*target)
+   # v4: hold full power until the error is inside a narrow band, then trail
+   # over the last few m/s (band). No .20*target floor on fast straights.
+   assert v==(error if error>=band else band)
    assert error/v>=error/native
   else: assert v==native
 assert fn(50,2,True,True,10)==12.5, 'exit uplift suppressed during large lateral slip'
@@ -23,7 +26,7 @@ assert fn(50,2,True,True,10)==12.5, 'exit uplift suppressed during large lateral
 # (narrow window) survives normal corner-exit slip (~5 deg) and only the
 # genuinely-sliding case falls back to the wide stock taper.
 fn2=lua.execute('return function(targetSpeedControl,speedDif,enabled,latVel) local M={_gt3GripPlanner=policy};local abs,max=math.abs,math.max;local ego={speed=50,rightVec={},vel={dot=function() return latVel or 0 end}};local parameters={gt3RaceEnabled=true,gt3ExitPace=enabled,gt3ExitLatVelMult=.09};'+line+';return distT end')
-assert fn2(50,2,True,4)==10, 'raised gate keeps the racing taper at ~4.6 deg slip (latVel 4 < 50*.09)'
+assert fn2(50,2,True,4)==2, 'raised gate keeps the racing taper at ~4.6 deg slip (latVel 4 < 50*.09)'
 assert fn2(50,2,True,6)==12.5, 'raised gate still falls back to the stock taper past ~6.9 deg slip'
 assert fn(50,2,True,True,4)==12.5, 'stock 5 percent gate (default parameter) unchanged'
 # v3.3.1 stability: the racing taper is also gated on lateral load. Full
@@ -31,7 +34,7 @@ assert fn(50,2,True,True,4)==12.5, 'stock 5 percent gate (default parameter) unc
 # run 20261111T061802Z; below the gate slow-corner exits keep the taper.
 fn3=lua.execute('return function(targetSpeedControl,speedDif,enabled,latVel,gy) local M={_gt3GripPlanner=policy};local abs,max=math.abs,math.max;local sensors={gx=gy*9.80665};local ego={speed=50,rightVec={},vel={dot=function() return latVel or 0 end}};local parameters={gt3RaceEnabled=true,gt3ExitPace=enabled,gt3ExitLatVelMult=.09,gt3ExitLatGGate=1.4};'+line+';return distT end')
 assert fn3(50,2,True,1,2.0)==12.5, 'cornering above the latG gate must shed power (stock taper)'
-assert fn3(50,2,True,1,0.8)==10, 'below the latG gate the racing taper survives'
+assert fn3(50,2,True,1,0.8)==2, 'below the latG gate the racing taper survives'
 assert fn3(50,2,True,6,0.8)==12.5, 'latvel gate still applies inside the latG gate'
 # v3.3.2 Aremberg hotfix: the stability governor must collapse power fast past
 # onset. Runs 160557Z + 161343Z spun at the Schwedenkreuz->Aremberg transition
@@ -77,22 +80,22 @@ assert len([l for l in source.splitlines() if 'crestCaps(plan,' in l])==2, 'both
 # # v3.4.8: crestCaps must receive the solver's own lateral capability basis
 # # (totalAccel, m/s^2) so horizontal kink caps use the same grip budget the
 # # corner fold trusts (Flugplatz nodes 123-132 kinks, run 20261112T174940Z).
-assert len([l for l in source.splitlines() if 'crestCaps(plan,parameters.gt3CrestLoadReserve or 1,ego.staticFrictionCoef*g*0.95,parameters.gt3KinkZones)' in l])==2, 'both loops must pass the latAccel basis into crestCaps'
+assert len([l for l in source.splitlines() if 'crestCaps(plan,parameters.gt3CrestLoadReserve or 1,ego.staticFrictionCoef*g*0.95,parameters.gt3KinkZones' in l])==2, 'both loops must pass the latAccel basis into crestCaps'
 assert len([l for l in source.splitlines() if 'n1.gt3CrestCapSq<crestCeiling' in l])==2, 'both loops must apply the raw crest cap'
-# # v3.4.6: applyCeiling overwrites n.speed with the surface ceiling AFTER the
-# # speed assignment, clobbering the crest cap (run 20261112T050315Z: crestCap
-# # 229 in the plan, target still 302, car crested at 239). Both loops must
-# # re-fold the raw cap after applyCeiling.
-assert len([l for l in source.splitlines() if 'n1.gt3CrestCapSq<n1.speed' in l])==2, 'both loops must re-fold the raw crest cap after applyCeiling'
+# Both loops must annotate the original crest and use the same combined
+# ceiling. The runtime corner-aero tests exercise the actual numeric bound.
+assert source.count('M._gt3Surface.applyAeroPace(n1,')==2
+surface=(root/'lua/common/gt3/nativeSurface650.lua').read_text()
+assert 'local cornerSpeed=min(aeroSpeed,crest,n.manSpeed or math.huge)' in surface
 grip=(root/'lua/common/gt3/nativeGripPlanner.lua').read_text()
-assert 'function M.crestCaps(plan,reserve,latAccel,zones)' in grip, 'grip planner must expose the raw crest cap builder'
+assert 'function M.crestCaps(plan,reserve,latAccel,zones,' in grip, 'grip planner must expose the raw crest cap builder'
 cc=lua.execute('return function(gN,g,kz,reserve) local max=math.max '
  'local parameters={gt3CrestLoadReserve=reserve} local n1={curvatureZ=kz} '
  'local crestCeiling=gN*g/max(n1.curvatureZ,1e-30)*(parameters.gt3CrestLoadReserve or 1) return crestCeiling end')
 assert abs(cc(1,9.81,1/800,0.5)-9.81*800*0.5)<1e-6, 'reserve scales the crest ceiling'
 assert abs(cc(1,9.81,1/800,None)-9.81*800)<1e-6, 'stock default keeps the full flight ceiling'
 mission=(root/'gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/script.lua').read_text()
-assert 'gt3CrestLoadReserve = 0.5' in mission, 'mission must deploy the crest load reserve (0.42: crash 239 = 0.55 load, stable 225 = 0.44; 0.5 left the arrival at 239 when execution shortfall ate the margin)'
+assert 'gt3CrestLoadReserve = 0.70' in mission, 'mission must deploy the crest load reserve'
 # v3.4.3: the vehicle bootstrap must clear EVERY gt3/* module and pin the
 # version nativeAi declares. Run 20261111T185156Z ran stale vehicle Lua - the
 # crest reserve and lift feather were on disk but inactive (crest targets
@@ -111,12 +114,15 @@ sector=lua.execute(prefix+'\nreturn getSectorTuning')
 for node in range(1039):
     config=sector(node)
     assert config.exitPace == (node>=15)
-    assert config.paceGain in (1,1.08)
+    assert 1.00 <= config.paceGain <= 1.15, (node, config.paceGain)
     assert (config.brakingReserve or .75) == .75
-    if node<28 or 363<=node<=410 or 603<=node<=630:
-        assert config.paceGain==1
+assert sector(0).paceGain == 1.08, 'T13 launch keeps its boost'
+assert sector(125).paceGain == 1.10, 'Flugplatz sweeps keep their boost'
+assert sector(20).paceGain <= 1.06, 'Nordkehre follows qualifying tuning'
+assert sector(332).paceGain == 1.00, 'Adenauer chicane apex avoids artificial slowdown'
+assert sector(420).paceGain <= 1.06, 'Wehrseifen hairpin is not over-driven'
 assert 'tuning.paceGain or 1' in mission
-assert 'gt3SurfaceGripReserve = 0.95' in mission, 'mission must deploy the raised corner grip reserve'
-assert 'gt3ExitLatVelMult = 0.09' in mission, 'mission must deploy the raised corner-exit taper gate'
-assert 'gt3ExitLatGGate = 1.4' in mission, 'mission must deploy the corner-exit lateral-load gate'
+assert 'gt3SurfaceGripReserve = 1.00' in mission, 'mission must deploy the full validated corner grip reserve'
+assert 'gt3ExitLatVelMult = 0.16' in mission, 'mission must deploy the raised corner-exit taper gate'
+assert 'gt3ExitLatGGate = 2.2' in mission, 'mission must deploy the corner-exit lateral-load gate'
 print('PASS full-lap acceleration window, slip gate, all1039 sector assignments, unchanged braking and demand bound')

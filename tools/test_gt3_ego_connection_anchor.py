@@ -19,6 +19,13 @@ for i=0,79 do local angle=i*2*math.pi/80
  profile.stations[#profile.stations+1]={s=angle*200,center={200*math.cos(angle),200*math.sin(angle),0},preferred={200*math.cos(angle),200*math.sin(angle),0},
  preferredDerivative={-math.sin(angle),math.cos(angle),0},up={0,0,1},left={-math.cos(angle),-math.sin(angle),0},low=-6,high=6,roadLow=-8,roadHigh=8}end
 assert(surface.configure(profile,'scintilla','sro_gt3_sequential',{mapVerified=true,level='fixture',sourceHash='fixture',widthM=2,lengthM=4.71}))
+local verification={mapVerified=true,level='fixture',sourceHash='fixture',widthM=2,lengthM=4.71}
+profile.restoredBaseline=nil
+profile.lineReference='front';profile.chassisOrientation='rear_axle_kinematic';profile.lineLengthM=profile.lengthM
+profile.validation={footprintViolations=0,wallFootprintViolations=1,denseStepM=.5,footprintSamples=math.ceil(profile.lengthM/.5)}
+assert(not surface.configure(profile,'scintilla','sro_gt3_sequential',verification),'uncleared walls must reject a new line')
+profile.validation.wallFootprintViolations=0
+assert(surface.configure(profile,'scintilla','sro_gt3_sequential',verification),'a complete surveyed line can load without archived provenance')
 local function plan()
  local p={planCount=4}
  for i=1,4 do local s=surface.sampleAtStation(30+i*10);local q=s.preferred
@@ -59,5 +66,48 @@ assert(not disconnected.gt3SurfaceConnectionEgoAnchored and distance(disconnecte
 params.gt3RaceEnabled=false
 surface.applyLine(current,ego,params)
 assert(not current.gt3SurfaceOriginalCrestGeometry and not current.gt3SurfaceConnectionEgoAnchored,'race opt-out clears cached anchor/crest state')
+for i=2,6 do profile.stations[i].exitKerbRightM=.6 end
+assert(not surface.configure(profile,'scintilla','sro_gt3_sequential',verification),'kerb widths require dense survey provenance')
+profile.validation.exitKerbDenseStepM=.5
+profile.sourceHashes['exit_kerb_dense_screen.json']='fixture'
+profile.stations[2].exitKerbRightM=.70000000000000007
+assert(surface.configure(profile,'scintilla','sro_gt3_sequential',verification))
+assert(profile.stations[2].exitKerbRightM==.7,'BeamNG decoder rounding is accepted and clamped')
+local exit=surface.sampleAtStation(50)
+local lo,hi=surface.connectionBounds(exit,25,5,nil,true)
+assert(math.abs(lo+6.6)<1e-9 and hi==6,'extra room belongs only to the surveyed exit side')
+lo,hi=surface.connectionBounds(exit,25,25,nil,true)
+assert(lo==-6 and hi==6,'return reaches the unmodified preferred corridor')
+local front={exit.preferred[1]-7.2*exit.left[1],exit.preferred[2]-7.2*exit.left[2],0}
+local right={-exit.left[1],-exit.left[2],0}
+local asphalt=surface.footprint(front,exit.tangent,right,2,4.71)
+local extended=surface.footprint(front,exit.tangent,right,2,4.71,true)
+assert(asphalt.minClearanceR<0 and extended.minClearanceR>.05 and extended.usesExitKerb,'only an eligible join can count swept kerb clearance')
+assert(surface.sampleAtStation(0).exitKerbRightM==0,'extra room tapers to zero outside the approved interval')
+params.gt3RaceEnabled=true;params.gt3SurfaceConnectionEnabled=true;params.gt3EgoAnchoredConnectionEnabled=false
+local function exitPlan()
+ local current=plan()
+ local point=surface.sampleAtStation(40)
+ current[1].pos:set(point.preferred[1]-6.4*point.left[1],point.preferred[2]-6.4*point.left[2],0)
+ return current
+end
+local wider=exitPlan()
+surface.applyLine(wider,ego,params)
+assert(wider.gt3SurfaceConnectionUsesExitKerb and wider.gt3SurfaceConnectionFeasible,'a clear-air return can use the surveyed margin')
+surface.annotatePlan(wider,ego,params)
+assert(not wider[2].gt3SurfaceAeroEligible,'kerb joins have no pavement-based aero uplift')
+wider=exitPlan();wider.gt3TrafficManeuver=true
+surface.applyLine(wider,ego,params)
+assert(not wider.gt3SurfaceConnectionUsesExitKerb,'traffic cannot use the clear-air kerb join')
+for i=2,6 do
+  profile.stations[i].exitKerbLeftM=nil;profile.stations[i].exitKerbRightM=nil
+  profile.stations[i].junction=true
+end
+assert(surface.configure(profile,'scintilla','sro_gt3_sequential',verification))
+local junction=surface.sampleAtStation(50)
+local nearEdge={junction.preferred[1]-6.7*junction.left[1],junction.preferred[2]-6.7*junction.left[2],0}
+local lane=surface.footprint(nearEdge,junction.tangent,right,2,4.71,false,true)
+local apron=surface.footprint(nearEdge,junction.tangent,right,2,4.71)
+assert(lane.minClearanceR<0 and apron.minClearanceR>0,'a smooth junction join must fit the marked lane even when the asphalt apron is wider')
 ''')
 print('PASS actual ego anchor/return curve/force stencil, navigation metadata and default/traffic/partial/backwards/disconnected fallbacks')

@@ -81,7 +81,7 @@ angular.module('beamng.apps').directive('gt3Pilot', ['$interval', '$timeout', fu
       scope.fmtGap = function (g) {
         if (!isNum(g)) return DASH;
         if (g >= 60) return Math.floor(g / 60) + ':' + (g % 60 < 10 ? '0' : '') + (g % 60).toFixed(1);
-        return g.toFixed(3);
+        return g >= 1 ? g.toFixed(1) : g.toFixed(3);
       };
       function fmtLap(sec) {
         if (!isNum(sec) || sec <= 0) return DASH;

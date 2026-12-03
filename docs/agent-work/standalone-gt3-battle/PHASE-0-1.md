@@ -1,0 +1,17 @@
+# Following and stop validation
+
+Stage `001-Scintilla` on the Nordschleife before each run. The fixture enrolls two Scintillas at surveyed stations 549.870 and 559.868 with the same setup. The leader uses the same standalone steering and pedal controller in all comparisons, with scripted speed caps of 0 and 12 m/s. The stopped fixture releases the leader at 5, 17, and 28 simulated seconds. The rolling fixture starts with the 12 m/s cap and uses the same later stop and restart schedule. `--reverse-fixture-cars` swaps which car leads. Reports include the full command, roster, source hashes, ownership, progress, damage, bumper clearance, and each hold and restart.
+
+| Controller under test | Command after `python tools/run_gt3_recovery_check.py` | Capture | Result |
+| --- | --- | --- | --- |
+| Native | `--battle-fixture stopped --seconds 34` | `20261130T215005Z_5641579` | The follower used native control for every observed sample after 0.5 s. The run stopped on added damage after 5.96 s. |
+| Standalone with native traffic fallback | `--battle-fixture stopped --standalone-ai --no-battle --seconds 34` | `20261130T215050Z_5685791` | The follower alternated between standalone and native near traffic. It reached −0.28 m measured bumper clearance with damage to both cars. |
+| Standalone battle, follow only | `--battle-fixture stopped --standalone-ai --seconds 34` | `20261130T214745Z_5501122` | Both cars stayed under standalone control after launch and completed all three stop and restart cycles. Minimum measured bumper gap was 2.28 m with zero added damage. The follower held for 3.60, 4.16, and 4.12 s and restarted 0.92, 1.00, and 1.04 s after each lead release. |
+| Standalone battle, rolling with roles swapped | `--battle-fixture rolling --standalone-ai --reverse-fixture-cars --seconds 34` | `20261130T215303Z_5818654` | Both cars had standalone ownership throughout the measured interval. Both stop and restart cycles passed with at least 2.38 m bumper clearance and 0.29 m surveyed road footprint clearance. Zero contact samples and zero added damage. The observation recorded 34.9 simulated seconds in 52.4 wall seconds. |
+| Standalone battle, stopped repeat | `--battle-fixture stopped --standalone-ai --seconds 34` | `20261130T215436Z_5911683` | All three stop and restart cycles passed. Both cars had standalone ownership, zero contact samples, zero added damage, and at least 2.35 m measured bumper clearance and 0.34 m surveyed road footprint clearance. |
+
+The fixture reports surveyed road footprint clearance separately from the planner's preferred-line corridor. The scripted lead can sit slightly outside the preferred-line corridor while parked before moving. The final acceptance runs also log engine-reported opponent contacts in the battle state.
+
+The planner takes a named battle input. Individual cars retain their own gap and collision constraints. A zero cap requests a stop, followed by a timed release after the leader moves or opens the gap. The vehicle adapter uses the parking brake at walking speed during a traffic stop so BeamNG's arcade gearbox keeps the service brake from becoming reverse throttle. Rolling braking still uses the existing brake actuator.
+
+The [solo regression reference](SOLO-BASELINE.md) contains the original 7:10.650 calibration and Hatzenbach evidence. Full telemetry remains in the BeamNG user directory, with archived run summaries under `reports/pace_stability_recovery/<run>/status.json`.

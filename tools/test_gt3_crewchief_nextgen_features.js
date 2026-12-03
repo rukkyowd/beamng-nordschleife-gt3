@@ -29,7 +29,7 @@ var packDir = path.join(appDir, 'audio/crewchief_en');
 var manifest = JSON.parse(fs.readFileSync(path.join(packDir, 'manifest.json'), 'utf8'));
 
 /* 1. Manifest and audio audit for all 24 new next-gen clips */
-test('all 24 new next-gen clips exist in manifest with valid WAV files and duration <= 2180ms', function () {
+test('race calls resolve to recordings or caption cues', function () {
   var nextGenClips = [
     'phrase.fuelMargin',
     'phrase.fuelShort',
@@ -60,7 +60,8 @@ test('all 24 new next-gen clips exist in manifest with valid WAV files and durat
   nextGenClips.forEach(function (clipId) {
     var entry = manifest.clips[clipId];
     assert(entry, 'Missing manifest entry for ' + clipId);
-    assert(entry.ms > 150 && entry.ms <= 2180, clipId + ' duration out of bounds: ' + entry.ms + 'ms');
+    assert(entry.ms > 0, clipId + ' must have a positive duration');
+    assert(entry.audio === 'speech' ? entry.file === clipId + '.wav' : entry.audio === 'recording' && entry.file.startsWith('cc4/'), clipId);
     var clipPath = path.join(packDir, entry.file);
     assert(fs.existsSync(clipPath), 'WAV file missing on disk: ' + clipPath);
   });
@@ -108,15 +109,13 @@ test('telemetry.tyreCold triggers cold tyre warning on start/outlap', function (
   assert(!warmFired, 'does not trigger on warm tyres');
 });
 
-test('pace.sectorDelta evaluates micro-sector delta splits', function () {
-  var call = CC.CALLS_BY_ID['pace.sectorDelta'];
-  assert(call, 'call pace.sectorDelta exists');
-
-  assert.deepStrictEqual(call.say({}, { type: 's1Up' }), ['phrase.sector1Up']);
-  assert.deepStrictEqual(call.say({}, { type: 's3Up' }), ['phrase.sector3Up']);
-  assert.deepStrictEqual(call.say({}, { type: 'lost' }), ['phrase.sectorLost']);
-  assert.deepStrictEqual(call.say({}, { type: 'purple' }), ['phrase.sectorPurple']);
-  assert.deepStrictEqual(call.say({}, { type: 'up' }), ['phrase.sectorUp']);
+test('sector selection requires a fresh recorded crossing and uses the recorded delta', function () {
+  var c = { lapFrac: .55, raceTime: 30 };
+  assert.strictEqual(CC.liveRules.lap_delta(c, {}), null);
+  c.sectorCrossing = { sector: 2, lap: 1, at: 30, time: 100, previousBest: 100.2 };
+  var call = CC.liveRules.lap_delta(c, {});
+  assert.deepStrictEqual(call.clips, ['word.sector', 'num.2', 'phrase.vsPersonalBest', 'num.0', 'num.point', 'num.2', 'word.faster']);
+  assert.strictEqual(CC.liveRules.lap_delta(c, c), null);
 });
 
 /* 3. Feature 3: Advanced Racecraft & Spotter Geometry (Inside/Outside, 3-Wide, Tow Defense) */

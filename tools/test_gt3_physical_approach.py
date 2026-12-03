@@ -17,11 +17,11 @@ local drag=.5+.0006*45^2
 local function requirement(value)plan[2].gt3HorizontalSpeed=math.sqrt(45^2-60*(drag+value))end
 local function command()return coast.decide(plan,ego,.05,{throttle=0,brake=0},4,nil,1,0,nil)end
 local function run()coast.reset();return command()end
-requirement(6)
+requirement(7.5)
 local t,b=run();assert(t==0 and b>0,'baseline brakes at its fixed raw-grip point')
 plan.gt3PhysicalBrakeBudget=18;plan.gt3PhysicalProfileMin=60;plan.gt3PhysicalLateralAccel=0
 t,b,d=run();assert(t==1 and b==0 and d.physicalApproachHeadroom,'valid force/profile headroom carries power')
-plan.gt3PhysicalProfileMin=47
+plan.gt3PhysicalProfileMin=46
 t,b,d=run();assert(b>0 and not d.physicalBrakeBudgetMps2,'raw profile reaction margin is mandatory')
 plan.gt3PhysicalProfileMin=60;plan.gt3PhysicalLateralAccel=8
 t,b=run();assert(b>0,'corner demand cannot initiate a later approach')
@@ -33,7 +33,7 @@ plan.gt3PhysicalBrakeBudget=18;plan[2].gt3HorizontalSpeed=0
 t,b,d=run();assert(t==0 and b==1 and coast.physicalBrake,'urgent physical stop retains full braking')
 -- Hold a lower trail demand after the initial late application, even when
 -- raw-profile headroom disappears, instead of returning immediately to power.
-requirement(6);plan.gt3PhysicalProfileMin=0
+requirement(7.5);plan.gt3PhysicalProfileMin=0
 t,b,d=command();assert(t==0 and b>0 and d.physicalBrakeBudgetMps2,'active brake trails to the original release threshold')
 requirement(2)
 t,b=command();assert(b==0 and not coast.brake and not coast.physicalBrake,'low demand releases the trail latch')

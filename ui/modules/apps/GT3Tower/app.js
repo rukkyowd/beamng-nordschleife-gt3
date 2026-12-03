@@ -40,7 +40,8 @@ angular.module('beamng.apps').directive('gt3Tower', ['$interval', '$timeout', fu
           var m = Math.floor(g / 60);
           return m + ':' + (g - m * 60 < 10 ? '0' : '') + (g - m * 60).toFixed(1);
         }
-        return '+' + g.toFixed(3);
+        // Tenths from a full second, thousandths for close combat.
+        return '+' + (g >= 1 ? g.toFixed(1) : g.toFixed(3));
       }
 
       function updateFrame() {

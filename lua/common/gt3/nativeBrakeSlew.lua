@@ -18,11 +18,12 @@ local M = {}
 local min, max = math.min, math.max
 
 -- A real GT3 driver needs roughly 80-120 ms to load the pads and 150-200 ms
--- to bleed them off. 8/s reaches 0.65 in ~81 ms, 2.5/s releases 0.4 in
--- ~160 ms at the AI's 60 Hz driver rate (updateGFX dt).
-local DEFAULT_RISE_PER_SECOND = 8
-local DEFAULT_FALL_PER_SECOND = 2.5
-local SNAP_TO_ZERO = 0.02
+-- to bleed them off. 10/s reaches 0.82 in ~82 ms, 3.5/s releases 0.4 in
+-- ~114 ms at the AI's 60 Hz driver rate (updateGFX dt).
+local DEFAULT_RISE_PER_SECOND = 14
+local DEFAULT_FALL_PER_SECOND = 6.0
+local EXIT_FALL_PER_SECOND = 12.0
+local SNAP_TO_ZERO = 0.04
 
 function M.reset(value)
   value = tonumber(value) or 0
@@ -33,12 +34,19 @@ function M.reset(value)
 end
 M.reset(0)
 
+function M.canReleaseForPreview(decision)
+  if not decision or decision.reason ~= 'coast_meets_preview' then return false end
+  return (decision.marginMps or 0) >= 0.5
+    or (decision.coastRequiredDecelMps2 or math.huge) <= 0
+end
+
 -- target: raw pedal demand (0..1)
 -- dt: seconds since the previous driver update
 -- rise/fall: maximum pedal change per second on each edge; <= 0 disables
 --            shaping for that edge so the request passes through untouched
+-- clearRelease: the driver can accelerate or the tracked preview clears braking
 -- returns shaped pedal, applied rate in pedal/second (>0 applying, <0 releasing)
-function M.limit(target, dt, rise, fall)
+function M.limit(target, dt, rise, fall, clearRelease)
   target = min(1, max(0, tonumber(target) or 0))
   dt = tonumber(dt) or 0
   if dt <= 0 then
@@ -50,6 +58,9 @@ function M.limit(target, dt, rise, fall)
   if dt > .25 then dt = .25 end
   rise = tonumber(rise) or DEFAULT_RISE_PER_SECOND
   fall = tonumber(fall) or DEFAULT_FALL_PER_SECOND
+  -- Once the planner has fully released the brakes, avoid trailing the
+  -- previous pressure into a settled power-on exit.
+  if clearRelease and target == 0 and fall > 0 then fall = max(fall, EXIT_FALL_PER_SECOND) end
 
   M.target = target
   local value = M.value

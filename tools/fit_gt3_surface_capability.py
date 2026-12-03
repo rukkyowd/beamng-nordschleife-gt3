@@ -4,6 +4,7 @@ Downforce/mass = wheel normal force/mass - (world acceleration - gravity).normal
 This separates aero load from crests, compressions, grade and banking. It does
 not equate achieved lateral demand to a measured maximum tire coefficient.
 """
+import argparse
 import collections
 import json
 from pathlib import Path
@@ -16,6 +17,42 @@ from gt3_line_geometry import load_barrier_survey,barrier_interval,project_sampl
 
 ROOT=Path(__file__).resolve().parents[1]
 USER=Path.home()/'AppData/Local/BeamNG/BeamNG.drive/current'
+
+def aero_model(evidence):
+    x=np.array([r['speedMps']**2 for r in evidence])
+    y=np.array([r['aeroDownAccelMps2'] for r in evidence])
+    assert len(x)>100,'Insufficient settled load evidence'
+    # Force the aerodynamic term to zero at zero speed.
+    fitted=least_squares(lambda a:a[0]*x-y,[.002],bounds=(0,.02),loss='soft_l1',f_scale=.8)
+    coefficient=float(fitted.x[0])
+    per_run={}
+    groups=collections.defaultdict(list)
+    for i,row in enumerate(evidence):
+        groups[row['run']].append(i)
+    for run,indices in groups.items():
+        if len(indices)<=30:continue
+        xx,yy=x[indices],y[indices]
+        f=least_squares(lambda a:a[0]*xx-yy,[coefficient],bounds=(0,.02),loss='soft_l1',f_scale=.8)
+        per_run[run]=dict(samples=len(indices),coefficient=float(f.x[0]),
+            residualP90Mps2=float(np.quantile(abs(f.x[0]*xx-yy),.9)))
+    return dict(formula='downforce/mass = coefficient * speedMps^2',coefficient=coefficient,
+        conservativeCoefficient=min(v['coefficient'] for v in per_run.values()),perRun=per_run,
+        calibratedSpeedRangeMps=[float(np.sqrt(x.min())),float(np.sqrt(x.max()))],
+        residualMedianMps2=float(np.median(abs(coefficient*x-y))),
+        source='sum wheel downForce minus gravity-corrected world acceleration projected on map collision normal')
+
+
+def force_bins(evidence):
+    bins=[]
+    for low in range(10,80,5):
+        subset=[r for r in evidence if low<=r['speedMps']<low+5]
+        if not subset:continue
+        bins.append(dict(minSpeedMps=low,maxSpeedMps=low+5,samples=len(subset),runs=len({r['run'] for r in subset}),
+            achievedLateralAccelP90=float(np.quantile([r['achievedLateralAccelMps2'] for r in subset],.9)),
+            requiredMuP90=float(np.quantile([r['requiredMu'] for r in subset],.9)),
+            rawFrictionEstimateP10=float(np.quantile([r['rawFrictionEstimate'] for r in subset],.1))))
+    return bins
+
 
 def fit(output=ROOT/'reports/surface_model/capability.json'):
     corridor=json.loads((ROOT/'reports/surface_model/corridor.json').read_text())
@@ -106,18 +143,6 @@ def fit(output=ROOT/'reports/surface_model/capability.json'):
                 sustained=window[-1]['time']-window[0]['time']>=1
                 if sustained and all(p['gear']==r['gear'] and p['throttle']<.01 and p['brake']<.01 for p in window) and longitudinal<0:
                     observe('sustainedStraightCoast',-longitudinal)
-    x=np.array([r['speedMps']**2 for r in all_evidence]);y=np.array([r['aeroDownAccelMps2'] for r in all_evidence])
-    assert len(x)>100,'Insufficient settled load evidence'
-    # Zero-speed aero is zero; robust residuals reject unmodeled suspension transients.
-    fitted=least_squares(lambda a:a[0]*x-y,[.002],bounds=(0,.02),loss='soft_l1',f_scale=.8)
-    coefficient=float(fitted.x[0]);per_run={}
-    for source in sources:
-        subset=[r for r in all_evidence if r['run']==source['run']]
-        xx=np.array([r['speedMps']**2 for r in subset]);yy=np.array([r['aeroDownAccelMps2'] for r in subset])
-        if len(xx)>30:
-            f=least_squares(lambda a:a[0]*xx-yy,[coefficient],bounds=(0,.02),loss='soft_l1',f_scale=.8)
-            per_run[source['run']]=dict(samples=len(subset),coefficient=float(f.x[0]),
-                residualP90Mps2=float(np.quantile(abs(f.x[0]*xx-yy),.9)))
     bins=[]
     for key,channels in sorted(pedal_bins.items(),key=lambda kv:(kv[0][0] or 0,kv[0][1])):
         bins.append(dict(gear=key[0],minSpeedMps=key[1],maxSpeedMps=key[1]+5,
@@ -128,14 +153,6 @@ def fit(output=ROOT/'reports/surface_model/capability.json'):
                          p10=float(np.quantile(values,.1)),
                          p50=float(np.quantile(values,.5)),p90=float(np.quantile(values,.9)))
                           for channel,values in channels.items()}))
-    speedbins=[]
-    for low in range(10,80,5):
-        subset=[r for r in all_evidence if low<=r['speedMps']<low+5]
-        if not subset:continue
-        speedbins.append(dict(minSpeedMps=low,maxSpeedMps=low+5,samples=len(subset),runs=len({r['run'] for r in subset}),
-            achievedLateralAccelP90=float(np.quantile([r['achievedLateralAccelMps2'] for r in subset],.9)),
-            requiredMuP90=float(np.quantile([r['requiredMu'] for r in subset],.9)),
-            rawFrictionEstimateP10=float(np.quantile([r['rawFrictionEstimate'] for r in subset],.1))))
     coast_evidence=[]
     for b in bins:
         c=b['observations'].get('sustainedStraightCoast')
@@ -153,12 +170,8 @@ def fit(output=ROOT/'reports/surface_model/capability.json'):
         dataQuality=dict(historicalWheelLoadsProvisional=any(s['wheelReadMode']!='published_gfx_snapshot' for s in sources),
             wheelReadAudit='sources/wheel_getter_read_audit.json',
             reason='Legacy logger called a destructive wheel accumulator getter; wheel-load fits and unperturbed controller behavior require fresh verification.'),
-        aeroDownforceModel=dict(formula='downforce/mass = coefficient * speedMps^2',coefficient=coefficient,
-            conservativeCoefficient=min(v['coefficient'] for v in per_run.values()),perRun=per_run,
-            calibratedSpeedRangeMps=[float(np.sqrt(x.min())),float(np.sqrt(x.max()))],
-            residualMedianMps2=float(np.median(abs(coefficient*x-y))),
-            source='sum wheel downForce minus gravity-corrected world acceleration projected on map collision normal'),
-        forceBins=speedbins,pedalBins=bins,coastEvidenceBins=coast_evidence,
+        aeroDownforceModel=aero_model(all_evidence),
+        forceBins=force_bins(all_evidence),pedalBins=bins,coastEvidenceBins=coast_evidence,
         limitations=['Fitted aerodynamic residual assumes wheel downForce is total tire normal load and aero follows local road normal.',
             'Historical wheel accumulator reads could perturb the native wheel-state inputs; the load fit is provisional, not an accepted runtime calibration.',
             'Collision normals are matched to nearby 5m road stations; detailed road undulations can remain in the residual.',
@@ -169,4 +182,27 @@ def fit(output=ROOT/'reports/surface_model/capability.json'):
     (output.parent/'capability_evidence.jsonl').write_text(''.join(json.dumps(r)+'\n' for r in all_evidence))
     print(json.dumps({k:result[k] for k in ('settledSamples','aeroDownforceModel')},indent=2))
 
-if __name__=='__main__':fit()
+def refit_archived(archive,output):
+    with (archive/'capability_evidence.jsonl').open(encoding='utf-8') as source:
+        evidence=[json.loads(row) for row in source]
+    original=json.loads((archive/'capability.json').read_text(encoding='utf-8'))
+    # Gear-window classifications were made from the full original streams.
+    # Keep those measured bins when only the screened observations survive.
+    result=dict(original,settledSamples=len(evidence),
+        aeroDownforceModel=aero_model(evidence),forceBins=force_bins(evidence),
+        refitEvidence='archived screened samples; original drive and coast bins')
+    output.write_text(json.dumps(result,indent=2),encoding='utf-8')
+    print(json.dumps({'settledSamples':len(evidence),
+        'aeroCoefficient':result['aeroDownforceModel']['conservativeCoefficient'],
+        'forceBins':len(result['forceBins'])},indent=2))
+
+
+if __name__=='__main__':
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--output',type=Path,default=ROOT/'reports/surface_model/capability.json')
+    parser.add_argument('--archived-evidence',type=Path)
+    args=parser.parse_args()
+    if args.archived_evidence:
+        refit_archived(args.archived_evidence,args.output)
+    else:
+        fit(args.output)

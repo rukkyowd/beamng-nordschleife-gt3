@@ -1,4 +1,5 @@
 """Render physical corridor, candidate line and load-aware speed evidence."""
+import argparse
 import csv
 import hashlib
 import json
@@ -11,7 +12,12 @@ from matplotlib.collections import LineCollection
 from scipy.spatial import cKDTree
 
 ROOT=Path(__file__).resolve().parents[1]
-OUT=ROOT/'reports/surface_model'
+ARCHIVE=ROOT/'reports/surface_model'
+parser=argparse.ArgumentParser(description=__doc__)
+parser.add_argument('--report',type=Path,default=ARCHIVE)
+parser.add_argument('--reference',type=Path,help='Previous report directory for station-matched comparison')
+args=parser.parse_args()
+OUT=args.report
 corridor=json.loads((OUT/'corridor.json').read_text());line=json.loads((OUT/'line_candidate.json').read_text())
 speed=json.loads((OUT/'speed_candidate.json').read_text());cap=json.loads((OUT/'capability.json').read_text())
 assert speed['lineSha256']==hashlib.sha256((OUT/'line_candidate.json').read_bytes()).hexdigest(),'Stale speed candidate'
@@ -23,7 +29,15 @@ bound_right=c+left*np.array([r['roadInterval']['low'] for r in corridor['station
 usable_left=c+left*np.array([r['maxOffsetM'] for r in line['stations']])[:,None]
 usable_right=c+left*np.array([r['minOffsetM'] for r in line['stations']])[:,None]
 positions=np.array([r['posXYZ'] for r in line['stations']]);v=np.array([r['targetSpeedKph'] for r in speed['stations']])
-s=np.array([r['lineDistanceM'] for r in line['stations']]);tree=cKDTree(c)
+s=np.array([r['stationM'] for r in line['stations']]);tree=cKDTree(c)
+reference=None
+if args.reference:
+    reference=json.loads((args.reference/'speed_candidate.json').read_text())
+    ref_stations=np.array([r['stationM'] for r in reference['stations']])
+    if len(ref_stations)!=len(s) or not np.allclose(ref_stations,s,rtol=0,atol=.002):
+        raise ValueError('Reference and candidate must use the same surveyed station axis')
+    ref_positions=np.array([r['posXYZ'] for r in reference['stations']])
+    ref_speed=np.array([r['targetSpeedKph'] for r in reference['stations']])
 plt.style.use('dark_background')
 fig=plt.figure(figsize=(16,11),layout='constrained');grid=fig.add_gridspec(3,3)
 ax=fig.add_subplot(grid[:2,:2])
@@ -31,7 +45,7 @@ for bounds in (bound_left,bound_right):ax.plot(bounds[:,0],bounds[:,1],color='#b
 for bounds in (usable_left,usable_right):ax.plot(bounds[:,0],bounds[:,1],color='#dfaa68',lw=.4,alpha=.65)
 segments=np.stack((positions[:,:2],np.roll(positions[:,:2],-1,axis=0)),axis=1)
 lc=LineCollection(segments,cmap='turbo',norm=plt.Normalize(70,285),linewidth=1.5);lc.set_array(v);ax.add_collection(lc)
-ax.autoscale();ax.set_aspect('equal');ax.set(title='Grey: asphalt edges | orange: permitted car-center corridor',xlabel='World X (m)',ylabel='World Y (m)')
+ax.autoscale();ax.set_aspect('equal');ax.set(title='Grey asphalt edges · orange permitted front-reference corridor',xlabel='World X (m)',ylabel='World Y (m)')
 fig.colorbar(lc,ax=ax,label='Modeled steady-lap speed (km/h)',fraction=.025)
 cases=[('T13 merge',[-230,-2110,393]),('Nordkehre wall clearance',line['stations'][62]['posXYZ']),('Doettinger Hoehe',[387,-1505.6,360.39])]
 for slot,(label,position) in enumerate(cases):
@@ -41,9 +55,14 @@ for slot,(label,position) in enumerate(cases):
     for bounds in (usable_left,usable_right):
         points=bounds.copy();points[~mask]=np.nan;a.plot(points[:,0],points[:,1],color='#dfaa68',lw=.7)
     points=c.copy();points[~mask]=np.nan;a.plot(points[:,0],points[:,1],'--',color='#6382a3',lw=.8)
+    if reference:
+        points=ref_positions.copy();points[~mask]=np.nan
+        a.plot(points[:,0],points[:,1],'--',color='#c89ae6',lw=1,label='Archived line')
     points=positions.copy();points[~mask]=np.nan;a.plot(points[:,0],points[:,1],color='#87ed9d',lw=1.5)
     a.set_title(label);a.set_aspect('equal');a.grid(alpha=.15)
 profile=fig.add_subplot(grid[2,:2]);profile.plot(s/1000,v,color='#87ed9d',lw=1,label='Forward/backward speed envelope')
+if reference:
+    profile.plot(s/1000,ref_speed,color='#c89ae6',lw=.65,alpha=.7,label='Archived speed envelope')
 comparison=json.loads((ROOT/'reports/low_target_investigation/all_examples.json').read_text())
 mission=json.loads((ROOT/'gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json').read_text())
 matched=[];earlier=[]
@@ -56,8 +75,12 @@ for row in comparison['nodes']:
             earlier.append((station,ref['screenedMedianKph']))
 profile.scatter([x for x,y in matched],[y for x,y in matched],s=3,color='#edb574',alpha=.65,label='Controlled actual speed at matched nodes')
 profile.scatter([x for x,y in earlier],[y for x,y in earlier],s=4,color='#da8de7',alpha=.7,label='Earlier set-speed sample (screened)')
-profile.set(xlabel='Distance along candidate line (km)',ylabel='Speed (km/h)',ylim=(40,300));profile.grid(alpha=.15);profile.legend(fontsize=8)
-fig.suptitle('Nordschleife collision-map model — offline candidate, runtime validation pending',fontsize=16)
+profile.set(xlabel='Surveyed station (km)',ylabel='Speed (km/h)',ylim=(40,300));profile.grid(alpha=.15);profile.legend(fontsize=8)
+modeled=speed['idealizedSteadyLapTimeSeconds']
+title=f'Nordschleife racing line | modeled lap {modeled:.2f} s'
+if reference:
+    title+=f" | archived model {reference['idealizedSteadyLapTimeSeconds']:.2f} s"
+fig.suptitle(title,fontsize=16)
 fig.savefig(OUT/'physical_corridor_line_speed.png',dpi=150);plt.close(fig)
 
 with (OUT/'station_summary.csv').open('w',newline='') as file:
@@ -70,10 +93,9 @@ with (OUT/'station_summary.csv').open('w',newline='') as file:
             **{k:l[k] for k in ('offsetM','lateralCurvature','normalCurvature','junctionBoundsUnverified')},
             **{k:e[k] for k in ('targetSpeedKph','localCeilingKph','predictedNormalLoadG','requiredLateralG','pedalPhase','coastCalibrationAvailable','bindingCeilingStationM','bindingDirection')}))
 
-checks=json.loads((OUT/'sources/export_validation.json').read_text())
+checks=json.loads((ARCHIVE/'sources/export_validation.json').read_text())
 summary=['# Physical map → line → speed model','',
-'This phase builds and checks the offline model. Native AI integration, controller tracking and pace/stability validation remain outstanding. '
-'Experimental surface line and force modes remain disabled by default. The native planner retains the separately tested T13 steering look-ahead fix.','',
+'The calibrated speed envelope estimates travel time along each line. BeamNG lap times and controller behavior are recorded separately.','',
 '## Geometry evidence','',
 f"- Exported all12 Nordschleife collision details: {sum(corridor['materialTriangles'].values()):,} triangles with material labels."
 ' Asphalt/Karussell, curb, grass and astroturf are distinct physical mesh groups.',
@@ -83,9 +105,8 @@ f"- Live collision verification: {checks['samples']} points, {checks['misses']} 
 '- Material-defined asphalt can extend outside or stop inside the navigation decal. Full measurements and differences are retained in corridor.json.',
 '- Wide connected asphalt can include junctions/pits.124 stations retain navigation bounds pending race-limit verification; they are flagged, not declared surveyed legal track limits.','',
 '## Line evidence','',
-'The optimizer minimizes actual curvature-squared integrated over actual line arc length. A circle regression checks that it prefers a larger radius; '
-'a fixed-station second-difference objective can incorrectly prefer shrinking the circle inward. '
-'The failed incremental runtime optimizer remains disabled.',
+'The optimizer balances integrated curvature with distance and apex speed when a pace weight is enabled. The common forward and backward speed solver compares the resulting lines.',
+f"- Applied pace weight {line['optimizer'].get('paceWeight',0):g}.",
 f"- Fresh Scintilla GT3 dimensions: {cap['vehicle']['widthM']:.3f}m width, {cap['vehicle']['lengthM']:.3f}m length, {cap['vehicle']['nodeMassKg']:.2f}kg node mass.",
 f"- Closed periodic spline: position and tangent closure errors {line['validation']['loopPositionErrorM']:.1g}m / {line['validation']['loopTangentError']:.1g}.",
 f"- Candidate line arc length {line['lineLengthM']:.2f}m, distinct from navigation distance {line['lengthM']:.2f}m.",

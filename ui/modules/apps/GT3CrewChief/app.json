@@ -8,7 +8,7 @@
   "css": {
     "width": "240px",
     "height": "60px",
-    "bottom": "272px",
+    "bottom": "240px",
     "left": "20px"
   },
   "preserveAspectRatio": false,

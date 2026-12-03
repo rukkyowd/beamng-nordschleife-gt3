@@ -1,9 +1,10 @@
 """Stream completed lap evidence and pedal attribution from native telemetry."""
-import argparse,json,collections
+import argparse,json,collections,gzip
 from pathlib import Path
 p=argparse.ArgumentParser();p.add_argument('capture',type=Path);p.add_argument('--output',type=Path,required=True);a=p.parse_args()
 laps=[];previous=None;oldnode=None;start=0;state=None
-for line in a.capture.open(encoding='utf-8'):
+capture=gzip.open(a.capture,'rt',encoding='utf-8') if a.capture.suffix=='.gz' else a.capture.open(encoding='utf-8')
+for line in capture:
  try:r=json.loads(line)
  except json.JSONDecodeError:continue
  if 'speedKph' not in r:continue
@@ -20,6 +21,7 @@ for line in a.capture.open(encoding='utf-8'):
   d=r.get('pedalDecision') or {};state['brakeReasonSeconds'][d.get('reason','unknown')+('/native' if d.get('nativeBrake',0)>.01 else '/added')]+=dt
  if throttle<=.01 and brake<=.01 and (r.get('targetSpeed') or 0)*3.6-r['speedKph']>10:state['underTargetNoPowerSeconds']+=dt
  state['maximumSlipDeg']=max(state['maximumSlipDeg'],abs(r.get('bodySlipAngleDeg') or 0));state['peakSpeedKph']=max(state['peakSpeedKph'],r['speedKph'])
+capture.close()
 if state:state.update(endSim=previous,elapsedSeconds=previous-start,completed=False);laps.append(state)
 a.output.parent.mkdir(parents=True,exist_ok=True)
 a.output.write_text(json.dumps({'capture':str(a.capture),'laps':laps},indent=2),encoding='utf-8')

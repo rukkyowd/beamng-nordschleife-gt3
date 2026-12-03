@@ -6,9 +6,9 @@
   "directive": "gt3Draft",
   "domElement": "<gt3-draft></gt3-draft>",
   "css": {
-    "width": "400px",
+    "width": "384px",
     "height": "44px",
-    "bottom": "334px",
+    "bottom": "294px",
     "right": "20px"
   },
   "preserveAspectRatio": false,

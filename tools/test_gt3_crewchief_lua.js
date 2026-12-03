@@ -159,7 +159,7 @@ test('driving mode API and broadcast gating exist', function () {
   mustMatch(/mode = resolveDrivingMode\(\)/, statusBody, 'emitStatus includes mode');
   mustMatch(/isBroadcastMode\(\) then return end/, spotterBody,
     'broadcast disables spotter, hazard and recovery radar');
-  mustMatch(/if not isBroadcastMode\(\) then/, updateBody,
+  mustMatch(/if not directorManaged and not isBroadcastMode\(\) then/, updateBody,
     'broadcast suppresses setup-change acknowledgements');
   mustMatch(/not isHighG and not isBroadcastMode\(\)/, source,
     'broadcast suppresses live setup coaching');

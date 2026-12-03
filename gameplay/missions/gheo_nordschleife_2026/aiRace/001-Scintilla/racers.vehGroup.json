@@ -1,88 +1,148 @@
 {
   "data": [
     {
-      "config": "sro_gt3_sequential",
+      "config": "sro_gt3_winnabet",
       "model": "scintilla",
-      "paintName": "wtskin",
-      "paintName2": "random",
-      "paintName3": "random",
       "driverName": "A. Rossi",
       "carNumber": "1",
+      "driverStyle": "consistent",
       "color": [
-        0.9,
-        0.1,
-        0.1
-      ]
+        0.86,
+        0.06,
+        0.06
+      ],
+      "paint": {
+        "baseColor": [
+          0.78,
+          0.04,
+          0.04,
+          1
+        ],
+        "metallic": 0.02,
+        "roughness": 0.28,
+        "clearcoat": 1,
+        "clearcoatRoughness": 0.08
+      }
     },
     {
-      "config": "sro_gt3_sequential",
+      "config": "sro_gt3_gonoob",
       "model": "scintilla",
-      "paintName": "nbskin",
-      "paintName2": "random",
-      "paintName3": "random",
       "driverName": "L. Weber",
       "carNumber": "2",
+      "driverStyle": "attacker",
       "color": [
-        0.1,
-        0.1,
-        0.9
-      ]
+        0.06,
+        0.12,
+        0.55
+      ],
+      "paint": {
+        "baseColor": [
+          0.05,
+          0.12,
+          0.55,
+          1
+        ],
+        "metallic": 0.02,
+        "roughness": 0.28,
+        "clearcoat": 1,
+        "clearcoatRoughness": 0.08
+      }
     },
     {
-      "config": "sro_gt3_sequential",
+      "config": "sro_gt3_scuderia",
       "model": "scintilla",
-      "paintName": "random",
-      "paintName2": "random",
-      "paintName3": "random",
       "driverName": "M. Jager",
       "carNumber": "9",
+      "driverStyle": "conservative",
       "color": [
-        0.92,
-        0.92,
-        0.94
-      ]
+        0.88,
+        0.88,
+        0.9
+      ],
+      "paint": {
+        "baseColor": [
+          0.82,
+          0.84,
+          0.86,
+          1
+        ],
+        "metallic": 0,
+        "roughness": 0.24,
+        "clearcoat": 1,
+        "clearcoatRoughness": 0.08
+      }
     },
     {
-      "config": "sro_gt3_sequential",
+      "config": "sro_gt3_cd_corse_51",
       "model": "scintilla",
-      "paintName": "wtskin",
-      "paintName2": "random",
-      "paintName3": "random",
       "driverName": "T. Carter",
       "carNumber": "11",
+      "driverStyle": "qualifier",
       "color": [
-        0.1,
-        0.75,
-        0.35
-      ]
+        0.05,
+        0.55,
+        0.2
+      ],
+      "paint": {
+        "baseColor": [
+          0.05,
+          0.45,
+          0.18,
+          1
+        ],
+        "metallic": 0,
+        "roughness": 0.3,
+        "clearcoat": 1,
+        "clearcoatRoughness": 0.1
+      }
     },
     {
-      "config": "sro_gt3_sequential",
+      "config": "sro_gt3_fire_horse",
       "model": "scintilla",
-      "paintName": "nbskin",
-      "paintName2": "random",
-      "paintName3": "random",
       "driverName": "K. Burton",
       "carNumber": "22",
+      "driverStyle": "consistent",
       "color": [
         0.95,
-        0.8,
+        0.7,
         0.1
-      ]
+      ],
+      "paint": {
+        "baseColor": [
+          0.85,
+          0.58,
+          0.08,
+          1
+        ],
+        "metallic": 0.02,
+        "roughness": 0.3,
+        "clearcoat": 1,
+        "clearcoatRoughness": 0.1
+      }
     },
     {
-      "config": "sro_gt3_sequential",
+      "config": "sro_gt3_cd_corse_71",
       "model": "scintilla",
-      "paintName": "random",
-      "paintName2": "random",
-      "paintName3": "random",
       "driverName": "R. Voss",
       "carNumber": "48",
+      "driverStyle": "qualifier",
       "color": [
-        1.0,
+        0.98,
         0.3,
         0.08
-      ]
+      ],
+      "paint": {
+        "baseColor": [
+          0.95,
+          0.22,
+          0.04,
+          1
+        ],
+        "metallic": 0,
+        "roughness": 0.3,
+        "clearcoat": 1,
+        "clearcoatRoughness": 0.1
+      }
     }
   ],
   "name": "gt3-racers",

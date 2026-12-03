@@ -30,6 +30,11 @@ provider.selectLineRepair(lua.table_from(dict(settings,gt3RaceEnabled=False)))
 assert provider.lineRepair is None, 'Disabled racing restores base geometry'
 provider.selectLineRepair(lua.table_from(settings))
 repair=profile['lineClearanceRepair']
+rolling=profile['rollingLineClearanceRepair']
+assert provider.rollingLineRepair is not None
+for edge in (rolling['centerM']-rolling['halfLengthM'], rolling['centerM']+rolling['halfLengthM']):
+    assert provider.repairOffset(edge,provider.rollingLineRepair)==(0,0,0), 'Rolling repair joins C2'
+
 for s in (0,repair['centerM']-repair['halfLengthM'],repair['centerM']+repair['halfLengthM'],1000):
     assert provider.repairOffset(s)==(0,0,0), 'Repair must meet baseline with zero displacement/slope/curvature'
 for s in np.arange(261,369,.7):
@@ -41,7 +46,7 @@ triangles,materials,_=load_collision(root/'reports/surface_model/sources')
 surface=CollisionSurface(triangles,materials)
 stations=profile['stations'];axis=np.array([r['s'] for r in stations]);vehicle=profile['vehicle']
 wall_failures=[];support_failures=[];maximum_height_error=0;poses=0
-for s in np.arange(250,380.001,.5):
+for s in np.r_[np.arange(83,142,.5),np.arange(250,380.001,.5)]:
     index=int(np.searchsorted(axis,s,side='right')-1)
     fraction=(s-axis[index])/(axis[index+1]-axis[index])
     sample=provider.sample(index+1,float(fraction))
@@ -57,16 +62,21 @@ for s in np.arange(250,380.001,.5):
     for angle in (-5,5):
         a=np.deg2rad(angle);headings.append(body*np.cos(a)+base_left*np.sin(a))
     for forward in headings:
-        poses+=1;left=np.cross(up,forward);left/=np.linalg.norm(left)
-        walls=wall_intersections(surface,footprint_box_center(p,forward,vehicle['lengthM'],'front'),
-            forward,up,vehicle['widthM']+1,vehicle['lengthM'],vehicle['heightM'])
-        if walls:wall_failures.append(dict(stationM=float(s),triangle=walls[0]))
-        for longitudinal in longitudinal_footprint_offsets(vehicle['lengthM'],'front'):
-            for side in (-1,1):
-                probe=p+forward*longitudinal+left*side*(vehicle['widthM']*.5+.5)
-                hit=surface.support_hit(probe)
-                if not hit or hit['material'] not in ('asph','karussel'):
-                    support_failures.append(dict(stationM=float(s),material=hit and hit['material']))
+        left=np.cross(up,forward);left/=np.linalg.norm(left)
+        tracking_errors=(-.45,0,.45) if s<142 else (0,)
+        for tracking_error in tracking_errors:
+            poses+=1
+            placed=p+left*tracking_error
+            walls=wall_intersections(surface,footprint_box_center(placed,forward,vehicle['lengthM'],'front'),
+                forward,up,vehicle['widthM']+1,vehicle['lengthM'],vehicle['heightM'])
+            if walls:wall_failures.append(dict(stationM=float(s),triangle=walls[0]))
+            for longitudinal in longitudinal_footprint_offsets(vehicle['lengthM'],'front'):
+                for side in (-1,1):
+                    probe=placed+forward*longitudinal+left*side*(vehicle['widthM']*.5+.5)
+                    hit=surface.support_hit(probe)
+                    if not hit or hit['material'] not in ('asph','karussel'):
+                        support_failures.append(dict(stationM=float(s),material=hit and hit['material']))
+
 result=dict(status='Offline evidence only; live tracking and pace remain unvalidated.',
     archivedStationsUnchanged=True,posesChecked=poses,wallViolations=len(wall_failures),
     supportViolations=len(support_failures),maximumCenterHeightErrorM=maximum_height_error,

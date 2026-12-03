@@ -1,0 +1,1121 @@
+"""Exercise the standalone battle layer with measured road-frame conventions."""
+
+from pathlib import Path
+
+from lupa.luajit21 import LuaRuntime
+
+root = Path(__file__).resolve().parents[1]
+lua = LuaRuntime()
+lua.globals().package.path = (root / 'lua/common/?.lua').as_posix() + ';' + lua.globals().package.path
+lua.execute(r"""
+local function fakeRacecraft()
+  local fake={THREAT_SCORE=1}
+  function fake.vehicleRelation(ego,car)
+    if car.otherRoad then return nil end
+    return car.forward,car.lateral,car.longitudinal,
+      car.bodyLength or 4.5,car.width or 2,car.closing or 0
+  end
+  function fake.trafficThreat(ego,car) return car.threat or 0 end
+  function fake.defenseThreat(ego,car) return car.defense or 0 end
+  return fake
+end
+package.loaded['gt3/nativeRacecraft']=fakeRacecraft()
+
+_G.TEST_SURFACE={}
+local surface=TEST_SURFACE
+surface.reference={s=0,center={0,0,0},preferred={0,0,0},
+  left={0,1,0},lateral={0,1,0},low=-4,high=4,kL=0,tangent={1,0,0}}
+surface.futureKL=0
+function surface.projectPreferred(pos) return surface.reference end
+function surface.sampleAtStation(station)
+  return {s=station,kL=surface.futureKL,lateral={0,1,0},left={0,1,0},tangent={1,0,0},
+    center={station,0,0},preferred={station,0,0},low=-4,high=4}
+end
+
+_G.TEST_EGO={pos={x=0,y=0,z=0},width=2,length=4.5,speed=50,
+  dirVec={x=1,y=0,z=0},rightVec={x=0,y=1,z=0},vel={x=50,y=0,z=0}}
+function TEST_AHEAD(overrides)
+  local car={id=1,forward=30,lateral=0,longitudinal=30,bodyLength=4.5,width=2,closing=5,threat=1,
+    vel={x=35,y=0,z=0}}
+  for k,v in pairs(overrides or {}) do car[k]=v end
+  return car
+end
+""")
+
+battle = lua.execute((root / "lua/common/gt3/raceSoloBattle.lua").read_text())
+lua.globals().TEST_BATTLE = battle
+
+results = lua.execute(r"""
+local b=TEST_BATTLE
+local surface,ego=TEST_SURFACE,TEST_EGO
+local ahead=TEST_AHEAD
+local function run(objects,frames)
+  local result
+  for _=1,frames or 1 do result=b.update(surface,ego,objects,nil,.05,9) end
+  return result
+end
+
+local out={}
+out.clear=run({},1)
+out.follow=run({ahead({forward=60,longitudinal=60,closing=0})},1)
+
+b.reset()
+out.attack=run({ahead({})},20)
+
+b.reset()
+surface.reference.low,surface.reference.high=-.6,.6
+out.narrow=run({ahead({})},20)
+surface.reference.low,surface.reference.high=-4,4
+
+b.reset()
+out.alongside=run({ahead({forward=0,longitudinal=-1,lateral=1.5,closing=0})},10)
+
+out.far=run({ahead({forward=150,longitudinal=150,threat=0,cap=nil})},1)
+
+surface.futureKL=.01
+b.reset()
+out.defend=run({ahead({forward=-15,longitudinal=-15,threat=0,defense=2,cap=nil})},20)
+surface.futureKL=0
+
+b.reset()
+local car=ahead({lateral=0})
+run({car},20)
+out.committedFirst=b.offsetM
+car.lateral=-2
+out.committed=run({car},10)
+
+b.reset()
+local switchCar=ahead({})
+run({switchCar},20)
+surface.reference.high=.5
+out.roomSwitch=run({switchCar},30)
+surface.reference.high=4
+
+b.reset()
+local stopped=ahead({id=3,forward=4.8,longitudinal=7.05,vel={x=0,y=0,z=0}})
+local beside=ahead({id=2,forward=-2.5,longitudinal=-.25,lateral=2.1})
+out.blocked=run({beside,stopped})
+local slower=ahead({id=4,forward=20,longitudinal=22.25,vel={x=7,y=0,z=0}})
+stopped.lateral=5
+out.otherCarStillLimits=run({slower,stopped})
+stopped.lateral,stopped.otherRoad=0,true
+out.stackedRoad=run({stopped})
+stopped.otherRoad=false
+ego.speed=0
+out.hold=run({stopped},20)
+stopped.forward,stopped.longitudinal=8,10.25
+stopped.vel.x=2
+out.releasePending=run({stopped},2)
+out.released=run({stopped},8)
+
+b.reset()
+ego.speed=24
+surface.profile={lengthM=1000}
+function surface.project(pos)
+  return {s=pos.x,preferred={pos.x,pos.y,0},lateral={0,1,0},tangent={1,0,0}}
+end
+local aroundBend=ahead({id=5,forward=30,longitudinal=32.25,lateral=5,
+  pos={x=31,y=5,z=0},vel={x=12,y=0,z=0}})
+out.aroundBend=run({aroundBend})
+
+b.reset()
+ego.speed,ego.vel.x,ego.vel.y=16,16,0
+surface.project=nil
+b.pass={id=6,phase='pass',path={station=0,trackLength=1000,transition=20,initial=0,target=-2.9,slope=0,commitment=6}}
+b.pathCheckIn=.2
+local yielding=ahead({id=6,forward=14,longitudinal=16.25,lateral=1.55,vel={x=15,y=2.5,z=0}})
+local stillAhead=ahead({id=7,forward=22,longitudinal=24.25,vel={x=16,y=0,z=0}})
+out.openingLane=b.update(surface,ego,{yielding,stillAhead},{gt3SoloBattlePathEnabled=true},.04,9)
+stillAhead.forward,stillAhead.longitudinal,stillAhead.vel.x=7,9.25,0
+out.openingWithBlocker=b.update(surface,ego,{yielding,stillAhead},{gt3SoloBattlePathEnabled=true},.04,9)
+b.reset()
+out.yellow=b.update(surface,ego,{}, {gt3SoloBattlePathEnabled=true,gt3RacecraftLocalYellow=true},.04,9)
+out.blue=b.update(surface,ego,{ahead({})},{gt3SoloBattlePathEnabled=true,gt3RacecraftBlueFlag=true},.04,9)
+local approachingFromRear=ahead({forward=-21.25,longitudinal=-19,closing=1.5,vel={x=17.5,y=0,z=0}})
+b.reset()
+out.earlyDefense=b.update(surface,ego,{approachingFromRear},{gt3SoloBattlePathEnabled=true},.04,9)
+
+b.reset()
+surface.reference.s=40
+ego.speed,ego.vel.x=30,30
+function surface.sampleAtStation(station)
+  return {s=station,preferred={station,0,0},center={station,0,0},
+    left={0,1,0},lateral={0,1,0},up={0,0,1},roadLow=-5,roadHigh=5}
+end
+local departing=ahead({id=8,forward=58,longitudinal=60.25,lateral=-2.7,vel={x=32,y=0,z=0}})
+local blocker=ahead({id=9,forward=35,longitudinal=37.25,vel={x=20,y=0,z=0}})
+local options={gt3SoloBattlePathEnabled=true}
+local jointOptions={gt3SoloBattlePathEnabled=true,gt3SoloBattleJointEnabled=true}
+b.reset()
+local alongside=ahead({id=10,forward=0,longitudinal=-1,lateral=-2.7,closing=0,vel={x=30,y=0,z=0}})
+ego.pos.y=2.70
+local firstHold=b.update(surface,ego,{alongside},jointOptions,.04,10)
+assert(firstHold.mode=='hold_lane' and firstHold.offsetM==2.70,
+  'start holding the observed lane immediately when a car is alongside')
+ego.pos.y=2.55
+local holdWithDrift=b.update(surface,ego,{alongside},jointOptions,.04,10)
+assert(holdWithDrift.offsetM==2.70,'keep the lane target when the car drifts towards its neighbor')
+ego.pos.y=0
+local function jointPullOut(gap,extra)
+  b.reset()
+  ego.pos.y=-1.5
+  local leader=ahead({id=8,forward=gap+2.25,longitudinal=gap+4.5,lateral=1.5,vel={x=20,y=0,z=0}})
+  local cars={leader}
+  if extra then cars[2]=extra end
+  local path={station=40,trackLength=1000,transition=25,initial=-1.5,target=-2.9,slope=0,commitment=8}
+  b.pass={id=8,phase='pass',path=path}
+  b.pathCheckIn=.24
+  local result=b.update(surface,ego,cars,jointOptions,.04,10)
+  ego.pos.y=0
+  return result
+end
+local jointOpen=jointPullOut(19)
+assert(jointOpen.speedCap>=30 and jointOpen.trafficPaceSource=='pull_out_clearance')
+assert(jointOpen.trafficLine=='pass' and not jointOpen.brakeDemandMps2)
+local jointBlocked=jointPullOut(19,ahead({id=9,forward=15,longitudinal=17.25,lateral=-1.35,vel={x=10,y=0,z=0}}))
+assert(jointBlocked.speedCap<30 and jointBlocked.trafficPaceSource=='following_gap'
+  and jointBlocked.followingVehicleId==9)
+local jointEmergency=jointPullOut(3)
+assert(jointEmergency.speedCap<30 and jointEmergency.collisionVehicleId==8 and jointEmergency.brakeDemandMps2>0)
+b.reset()
+b.pass={id=8,phase='pass',path={station=0,trackLength=1000,transition=25,initial=0,target=.45,slope=0,commitment=8}}
+out.activeBlocker=b.update(surface,ego,{departing,blocker},options,.04,10)
+b.reset()
+departing.forward,departing.longitudinal=1,3.25
+b.pass={id=8,phase='pass',path={station=0,trackLength=1000,transition=25,initial=0,target=.45,slope=0,commitment=8}}
+out.overlapTarget=b.update(surface,ego,{departing,blocker},options,.04,10)
+
+b.reset()
+ego.speed,ego.vel.x=20,20
+local firstLead=ahead({id=8,forward=8.35,longitudinal=10.60,closing=0,vel={x=20,y=0,z=0}})
+local secondLead=ahead({id=9,forward=8.85,longitudinal=11.10,lateral=2.15,closing=0,vel={x=20,y=0,z=0}})
+local activePath={station=40,trackLength=1000,transition=35,initial=0,target=-2.65,slope=0,commitment=8}
+b.pass={id=8,phase='pass',path=activePath}
+b.pathCheckIn=.24
+local twoLeads=b.update(surface,ego,{firstLead,secondLead},options,.04,10)
+assert(twoLeads.followingVehicleId==9 and twoLeads.releasedFollowingVehicleId==8)
+assert(twoLeads.speedCap==twoLeads.constraints[2].speedMps,
+  'the pull-out allowance cannot exceed the nearby second car cap')
+secondLead.forward,secondLead.longitudinal=7.85,10.10
+local secondLimits=b.update(surface,ego,{firstLead,secondLead},options,.04,10)
+assert(secondLimits.followingVehicleId==9 and secondLimits.speedCap==secondLimits.constraints[2].speedMps,
+  'the active pass cannot loosen the cap of another car')
+
+b.reset()
+surface.reference.s=45
+ego.speed,ego.vel.x,ego.pos.y=23,23,2.0
+local beforeNarrowing=surface.sampleAtStation
+function surface.sampleAtStation(station)
+  local row=beforeNarrowing(station)
+  if station>=65 then row.roadHigh=2.7 end
+  return row
+end
+local movingLead=ahead({id=10,forward=45,longitudinal=47.25,lateral=-2,vel={x=20,y=0,z=0}})
+b.pass={id=10,phase='pass',path={station=0,trackLength=1000,transition=30,initial=0,target=2.9,slope=0,commitment=10}}
+out.narrowingRetreat=b.update(surface,ego,{movingLead},options,.04,10)
+
+b.reset()
+surface.sampleAtStation=beforeNarrowing
+surface.reference.s=50
+ego.speed,ego.vel.x,ego.pos.y=26,26,2.7
+local equalLeader=ahead({id=10,forward=25,longitudinal=27.25,lateral=-2.7,vel={x=26,y=0,z=0}})
+b.clock=2
+b.pass={id=10,phase='pass',stalledSince=.4,path={station=0,trackLength=1000,
+  transition=30,initial=0,target=2.7,slope=0,commitment=10}}
+out.stalledRetreat=b.update(surface,ego,{equalLeader},options,.04,10)
+assert(not b.passRetry,'a lost closing advantage must not back out of a committed pass')
+
+b.reset()
+local pathModule=require('gt3/raceSoloBattlePath')
+local realCheck=pathModule.check
+local laneBlocked=true
+pathModule.check=function(s,path,...)
+  if path.station==0 or (laneBlocked and path.target==0) then return nil,'traffic_clearance' end
+  return realCheck(s,path,...)
+end
+ego.pos.y=2.5
+b.pass={id=10,phase='pass',path={station=0,trackLength=1000,transition=30,
+  initial=0,target=2.7,slope=0,commitment=10}}
+out.blockedRetreat=b.update(surface,ego,{equalLeader},options,.04,10)
+assert(out.blockedRetreat.holdingAbortLane and out.blockedRetreat.path.target>2)
+assert(not out.blockedRetreat.pathBlock,'no extra pathBlock scrub on a checked held abort lane')
+assert(out.blockedRetreat.speedCap==nil or out.blockedRetreat.speedCap<ego.speed,
+  'no extra passSpeedLimit on a checked held abort lane')
+laneBlocked=false
+b.pathCheckIn=0
+out.clearRetreat=b.update(surface,ego,{equalLeader},options,.04,10)
+assert(not out.clearRetreat.holdingAbortLane and out.clearRetreat.path.target==0)
+pathModule.check=realCheck
+
+b.reset()
+surface.reference.s=100
+ego.speed,ego.vel.x,ego.vel.y,ego.pos.y=56,56,-3.4,-3.35
+local distantLead=ahead({id=10,forward=34,longitudinal=36.25,lateral=3.35,vel={x=54,y=0,z=0}})
+function surface.sampleAtStation(station)
+  local row=beforeNarrowing(station)
+  row.roadLow,row.roadHigh=-7,7
+  return row
+end
+b.pass={id=10,phase='pass',path={station=0,trackLength=1000,transition=75,initial=0,
+  target=-2.7,slope=0,commitment=10}}
+out.divergingRetreat=b.update(surface,ego,{distantLead},options,.04,14)
+surface.sampleAtStation=beforeNarrowing
+b.reset()
+b.pass={id=10,phase='pass',path={station=0,trackLength=1000,transition=75,initial=0,
+  target=-2.7,slope=0,commitment=10}}
+out.divergingNoReturn=b.update(surface,ego,{distantLead},options,.04,14)
+ego.vel.y=0
+
+b.reset()
+surface.reference.s=50
+ego.speed,ego.vel.x,ego.pos.y=30,30,2.3
+b.pass={id=11,phase='pass',path={station=0,trackLength=1000,transition=30,initial=0,target=2.3,slope=0,commitment=11}}
+b.pathCheckIn=.20
+local adjacent=ahead({id=11,forward=15,longitudinal=17.25,lateral=-2.28,vel={x=24,y=0,z=0}})
+out.settledPass=b.update(surface,ego,{adjacent},options,.04,10)
+adjacent.vel.y=1.0
+out.convergingLane=b.update(surface,ego,{adjacent},options,.04,10)
+adjacent.vel.y,adjacent.vel.x,adjacent.forward,adjacent.longitudinal=0,6,5,7.25
+out.settledEmergency=b.update(surface,ego,{adjacent},options,.04,10)
+
+b.reset()
+surface.project=function(pos)
+  return {s=pos.x,tangent={1,0,0},lateral={0,1,0},preferred={pos.x,0,0}}
+end
+ego.pos.y=2.52
+b.pass={id=11,phase='pass',path={station=0,trackLength=1000,transition=30,initial=0,target=2.52,slope=0,commitment=11}}
+b.pathCheckIn=.24
+adjacent.posMiddle={x=57.25,y=0,z=0}
+adjacent.vel.x,adjacent.vel.y=15,.42
+out.projectedClearPass=b.update(surface,ego,{adjacent},options,.04,10)
+local stopped=ahead({id=17,forward=5,longitudinal=7.25,vel={x=0,y=0,z=0}})
+out.projectedClearPassWithBlocker=b.update(surface,ego,{adjacent,stopped},options,.04,10)
+adjacent.vel.y=.85
+out.projectedConvergingPass=b.update(surface,ego,{adjacent},options,.04,10)
+surface.project=nil
+
+surface.sampleAtStation=beforeNarrowing
+surface.reference.s=50
+ego.speed,ego.vel.x,ego.pos.y=24,24,0
+local slowLeader=ahead({id=13,forward=29,longitudinal=31.25,closing=0,vel={x=24,y=0,z=0}})
+b.reset()
+out.noPaceGain=b.update(surface,ego,{slowLeader},options,.04,10,{clearAirPaceMps=40,usableDriveMps2=3,passPreviewDistanceM=45})
+b.reset()
+local nearLeader=ahead({id=13,forward=4.5,longitudinal=6.75,lateral=2,closing=0,vel={x=24,y=0,z=0}})
+out.passFromSmallGain=b.update(surface,ego,{nearLeader},options,.04,10,{clearAirPaceMps=25.4,usableDriveMps2=3,passPreviewDistanceM=240})
+b.reset()
+out.passFromMatchedSpeed=b.update(surface,ego,{slowLeader},options,.04,10,{clearAirPaceMps=40,usableDriveMps2=3,passPreviewDistanceM=240})
+b.reset()
+local pacedGrid={gt3SoloBattlePathEnabled=true,gt3ValidationPaceLimitMps=25}
+local paceLimitedPass=b.update(surface,ego,{slowLeader},pacedGrid,.04,10,
+  {clearAirPaceMps=40,usableDriveMps2=3,passPreviewDistanceM=240})
+assert(not paceLimitedPass.path and paceLimitedPass.departureForecast.clearAirPaceMps==25
+  and paceLimitedPass.departureForecast.rejection=='insufficient_pass_distance',
+  'a staged pace ceiling cannot create imaginary acceleration for a matched-speed pass')
+b.reset()
+function surface.sampleAtStation(station)
+  local row=beforeNarrowing(station)
+  if station>=130 then row.roadLow,row.roadHigh=-2.8,2.8 end
+  return row
+end
+local laneTooShort=b.update(surface,ego,{slowLeader},options,.04,10,
+  {clearAirPaceMps=40,usableDriveMps2=3,passPreviewDistanceM=240})
+assert(laneTooShort.departureForecast.requiredDistanceM>80 and not laneTooShort.path
+  and laneTooShort.pathRejection=='road_clearance','a pull-out must fit until the forecast clears the opponent')
+surface.sampleAtStation=beforeNarrowing
+b.reset()
+function surface.sampleAtStation(station)
+  local row=beforeNarrowing(station)
+  row.roadLow,row.roadHigh=-3.85,3.85
+  return row
+end
+out.matchedWithTighterRoad=b.update(surface,ego,{slowLeader},options,.04,10,{clearAirPaceMps=40,usableDriveMps2=3,passPreviewDistanceM=240})
+surface.sampleAtStation=beforeNarrowing
+b.reset()
+local blockedOptions={gt3SoloBattlePathEnabled=true,gt3RacecraftLocalYellow=true}
+out.matchedUnderYellow=b.update(surface,ego,{slowLeader},blockedOptions,.04,10,{clearAirPaceMps=40,usableDriveMps2=3,passPreviewDistanceM=240})
+
+b.reset()
+surface.project=function(pos)
+  return {s=pos.x,tangent={1,0,0},lateral={0,1,0},preferred={pos.x,0,0}}
+end
+local acceleratingLead=ahead({id=13,forward=29,longitudinal=31.25,closing=0,
+  vel={x=24,y=0,z=0},posMiddle={x=79,y=0,z=0}})
+b.clock=.2
+b.opponentTracks[13]={station=78,speed=23.1,time=.2,acceleration=4}
+out.matchedAcceleration=b.update(surface,ego,{acceleratingLead},options,.05,10,
+  {clearAirPaceMps=40,usableDriveMps2=3,passPreviewDistanceM=240})
+surface.project=nil
+
+b.reset()
+local freeLaneCar=ahead({id=14,forward=18,longitudinal=20.25,lateral=-2.45,closing=3,vel={x=21,y=0,z=0}})
+local centerBlocker=ahead({id=15,forward=34,longitudinal=36.25,closing=3,vel={x=21,y=0,z=0}})
+out.targetLaneBlocker=b.update(surface,ego,{freeLaneCar,centerBlocker},options,.04,10)
+
+b.reset()
+surface.reference.s=68
+ego.speed,ego.vel.x,ego.pos.y=22,22,0
+local overtaker=ahead({id=16,forward=49,longitudinal=51.25,closing=4,vel={x=18,y=0,z=0}})
+b.cover={id=16,defending=true,mode='cover_merge',path={station=30,trackLength=1000,transition=25,
+  initial=1.45,target=0,slope=0,commitment=16}}
+out.armedSwitchback=b.update(surface,ego,{overtaker},options,.04,10)
+b.switchback.age=7.99
+out.expiredSwitchback=b.update(surface,ego,{overtaker},options,.04,10)
+
+b.reset()
+surface.reference.s=995
+ego.pos.x=995
+function surface.project(pos)
+  return {s=pos.x,preferred={pos.x,0,0},lateral={0,1,0},tangent={1,0,0}}
+end
+local acrossFinish=ahead({id=17,forward=9,longitudinal=11.25,lateral=0,vel={x=10,y=0,z=0},
+  pos={x=4,y=0,z=0}})
+b.update(surface,ego,{acrossFinish},nil,.05,10)
+assert(b.egoStation==995 and b.opponentTracks[17].station==1004)
+surface.reference.s,ego.pos.x,acrossFinish.pos.x=2,2,12
+b.update(surface,ego,{acrossFinish},nil,.05,10)
+assert(b.egoStation==1002 and b.opponentTracks[17].station==1012)
+b.update(surface,ego,{},nil,.61,10)
+assert(b.opponentTracks[17]==nil)
+
+b.reset()
+surface.reference.s,ego.pos.x,ego.pos.y=50,50,0
+ego.speed,ego.vel.x=22,22
+local laterPass=ahead({id=16,forward=18,longitudinal=20.25,
+  pos={x=68,y=0,z=0},vel={x=20,y=0,z=0}})
+b.coveredOpponent=16
+local late=b.update(surface,ego,{laterPass},nil,.05,10)
+assert(late.switchbackOpponentId==16,'the same defensive rival can clear after the cover has ended')
+b.switchback=nil
+assert(b.update(surface,ego,{laterPass},nil,.05,10).switchbackOpponentId==nil,'a defense can arm only once')
+
+b.reset()
+surface.reference.s=50
+ego.speed,ego.vel.x,ego.pos.y=28,28,0
+local secondGearLeader=ahead({id=18,forward=20,longitudinal=22.25,closing=0,vel={x=28,y=0,z=0}})
+out.secondGearPass=b.update(surface,ego,{secondGearLeader},options,.04,10,{clearAirPaceMps=55,usableDriveMps2=4,passPreviewDistanceM=240})
+assert(out.secondGearPass.path and out.secondGearPass.path.commitment==18,
+  'matched-pace trailing car commits to pass slow leader')
+assert(out.secondGearPass.speedCap==nil or out.secondGearPass.speedCap>=28,
+  'active pass pull-out does not brake below leader speed')
+
+b.reset()
+ego.speed,ego.vel.x,ego.pos.y=27,27,0
+local slightPullAway=ahead({id=19,forward=20,longitudinal=22.25,closing=-1.0,vel={x=28,y=0,z=0}})
+out.slightDipPass=b.update(surface,ego,{slightPullAway},options,.04,10,{clearAirPaceMps=55,usableDriveMps2=4,passPreviewDistanceM=240})
+assert(out.slightDipPass.path and out.slightDipPass.path.commitment==19,
+  'slight negative closing after braking does not block pass commitment')
+
+b.reset()
+surface.reference.s,ego.pos.x,ego.speed,ego.vel.x=40,40,70,70
+local narrowsAfterLaneChange=false
+function surface.sampleAtStation(station)
+  local edge=narrowsAfterLaneChange and station>=200 and 2.7 or 5
+  return {s=station,preferred={station,0,0},center={station,0,0},
+    left={0,1,0},lateral={0,1,0},up={0,0,1},tangent={1,0,0},roadLow=-edge,roadHigh=edge,kL=0,kN=0}
+end
+function surface.forceBudget(speedSq,row) return 0,18,speedSq*row.kL,1.5 end
+local fastLeader=ahead({id=21,forward=65,longitudinal=67.25,closing=10,vel={x=60,y=0,z=0}})
+local racePace=b.update(surface,ego,{fastLeader},options,.04,10,{condition=1})
+assert(racePace.path and racePace.path.transition==126,'commit at race pace with room to settle')
+assert(racePace.releasedFollowingVehicleId==21 and racePace.speedCap==nil,
+  'a committed pass releases its opponent before the lane change scrubs approach speed')
+assert(math.abs(math.abs(racePace.path.target)-2.70)<1e-8,'prefer the wider clearance when the road can carry it')
+b.reset()
+local approachLeader=ahead({id=24,forward=80,longitudinal=82.25,closing=10,vel={x=60,y=0,z=0}})
+local longApproach=b.update(surface,ego,{approachLeader},options,.04,10,{condition=1})
+assert(longApproach.path and longApproach.path.commitment==24 and longApproach.releasedFollowingVehicleId==24,
+  'plan the pass before the following cap has to slow a high-speed approach')
+b.reset()
+narrowsAfterLaneChange=true
+local endsAtNarrowing=b.update(surface,ego,{fastLeader},options,.04,10,{condition=1})
+assert(not endsAtNarrowing.path and endsAtNarrowing.pathRejection=='road_clearance',
+  'reject a corridor that narrows before a race-speed pass can settle')
+
+b.reset()
+narrowsAfterLaneChange=false
+ego.speed,ego.vel.x=28,28
+local straightSample=surface.sampleAtStation
+function surface.sampleAtStation(station)
+  local row=straightSample(station)
+  if station>=70 and station<110 then row.kL=station==90 and .012 or .006 end
+  return row
+end
+local loadedPlanner=package.loaded['gt3/raceSoloPlanner']
+local lateApexTime=6.038
+package.loaded['gt3/raceSoloPlanner']={compareAtStation=function(_,_,_,_,_,path)
+  if not path then return {seconds=5.955,exitSpeedMps=25.39} end
+  if path.kind=='late_apex' then return {seconds=lateApexTime,exitSpeedMps=33.99} end
+  return {seconds=6.116,exitSpeedMps=32.85}
+end}
+local cornerOptions={gt3SoloBattlePathEnabled=true,gt3SoloBattleCornerEnabled=true}
+local slowCornerLeader=ahead({id=22,forward=28,longitudinal=30.25,closing=6,vel={x=22,y=0,z=0}})
+local availablePace={clearAirPaceMps=27}
+local losingMove=b.update(surface,ego,{slowCornerLeader},cornerOptions,.04,10,availablePace)
+assert(losingMove.cornerDecision and not losingMove.path and losingMove.pathRejection=='slower_than_following',
+  'a slower ordinary pass cannot make a slower late apex look like a gain')
+b.reset()
+lateApexTime=5.50
+local winningMove=b.update(surface,ego,{slowCornerLeader},cornerOptions,.04,10,availablePace)
+assert(winningMove.path and winningMove.path.kind=='late_apex','commit when the late apex beats following')
+
+b.reset()
+lateApexTime=6.038
+local setupOptions={gt3SoloBattlePathEnabled=true,gt3SoloBattleCornerEnabled=true,gt3SoloBattleJointEnabled=true}
+local equalCornerLeader=ahead({id=23,forward=14,longitudinal=16.25,closing=-.4,vel={x=28.4,y=0,z=0}})
+pathModule.check=function() return 1.2 end
+local exitMove=b.update(surface,ego,{equalCornerLeader},setupOptions,.04,10,availablePace)
+assert(exitMove.path and exitMove.path.kind=='late_apex'
+  and exitMove.path.prediction.exitSpeedMps>exitMove.path.referencePrediction.exitSpeedMps,
+  'compare a checked setup line before a straight-line pass is forecast to complete')
+pathModule.check=realCheck
+
+b.reset()
+surface.sampleAtStation=straightSample
+surface.profile.driveCalibration={}
+package.loaded['gt3/raceSoloPlanner']={passEntrySpeed=function(_,_,_,_,path)
+  return path.transition>54 and 30 or 24
+end}
+local leftOnly={gt3SoloBattlePathEnabled=true,gt3ValidationPassSide=-1}
+local approach={condition=1,clearAirPaceMps=40}
+local avoidBrake=b.update(surface,ego,{slowCornerLeader},leftOnly,.04,10,approach)
+assert(avoidBrake.path and avoidBrake.path.transition>54 and avoidBrake.pathCandidates[1].entrySpeedMps==30,
+  'choose the checked longer path when the first path would introduce a brake pulse')
+b.reset()
+pathModule.check=function(_,path)
+  if path.transition>54 then return nil,'traffic_clearance',nil,24 end
+  return 1.2
+end
+local blockedRetry=b.update(surface,ego,{slowCornerLeader},leftOnly,.04,10,approach)
+assert(not blockedRetry.path and blockedRetry.pathCandidates[1].rejection=='entry_speed_loss'
+  and blockedRetry.pathCandidates[1].entryRetryRejection=='traffic_clearance',
+  'discard a gentler pull-out when a second car blocks its extended trajectory')
+pathModule.check=realCheck
+package.loaded['gt3/raceSoloPlanner']=loadedPlanner
+
+b.reset()
+surface.profile.driveCalibration=nil
+local previewOptions={gt3SoloBattlePathEnabled=true,gt3SoloBattleJointEnabled=true,gt3ValidationPassSide=1}
+local previewLeader=ahead({id=31,forward=44,longitudinal=46.25,lateral=0,closing=6,vel={x=22,y=0,z=0}})
+local previewBlocker=ahead({id=32,forward=44,longitudinal=46.25,lateral=2.95,closing=6,vel={x=22,y=0,z=0}})
+pathModule.check=function(_,_,_,traffic,_,_,horizon)
+  if #traffic==2 and horizon>70 then return nil,'traffic_clearance',nil,32 end
+  return 1.2
+end
+local previewPace={clearAirPaceMps=60,usableDriveMps2=6}
+local blockedAtOverlap=b.update(surface,ego,{previewLeader,previewBlocker},previewOptions,.04,10,previewPace)
+assert(not blockedAtOverlap.path and blockedAtOverlap.pathCandidates[1].blockingVehicleId==32
+  and blockedAtOverlap.pathCandidates[1].overlapPreviewM>70)
+b.reset()
+local openAtOverlap=b.update(surface,ego,{previewLeader},previewOptions,.04,10,previewPace)
+assert(openAtOverlap.path and openAtOverlap.trafficLine=='pass')
+pathModule.check=realCheck
+
+b.reset()
+local linkedSample=surface.sampleAtStation
+function surface.sampleAtStation(station)
+  local row=linkedSample(station)
+  if station>=surface.reference.s+20 and station<=surface.reference.s+145 then row.kL=.006 end
+  return row
+end
+local linkedHorizon
+pathModule.check=function(_,_,_,_,_,_,horizon)
+  if horizon>150 then linkedHorizon=horizon;return nil,'road_clearance' end
+  return 1.2
+end
+previewOptions.gt3SoloBattleCornerEnabled=true
+local linkedAbort=b.update(surface,ego,{previewLeader},previewOptions,.04,10,previewPace)
+assert(not linkedAbort.path and linkedAbort.pathRejection=='road_clearance' and linkedHorizon>=165,
+  'check the lane through the linked exit before starting a passing move')
+surface.sampleAtStation=linkedSample
+pathModule.check=realCheck
+
+b.reset()
+ego.speed,ego.vel.x,ego.pos.y=50,50,-2.65
+function surface.project(pos)
+  return {s=pos.x,preferred={pos.x,0,0},lateral={0,1,0},tangent={1,0,0}}
+end
+local pulsingLead=ahead({id=23,forward=40,longitudinal=40.25,closing=20.5,
+  posMiddle={x=78,y=0,z=0},vel={x=29.5,y=-1.46,z=0}})
+b.pass={id=23,phase='pass',path={station=0,trackLength=1000,transition=30,initial=0,target=-2.72,slope=0,commitment=23}}
+b.pathCheckIn=.24
+local projectedConvergence=b.update(surface,ego,{pulsingLead},options,.04,10)
+assert(projectedConvergence.releasedFollowingVehicleId==23 and projectedConvergence.speedCap==nil
+  and not projectedConvergence.collisionVehicleId,
+  'release the committed opponent immediately so the approach speed carries into the checked path')
+pulsingLead.forward,pulsingLead.longitudinal,pulsingLead.posMiddle.x=12,14.25,52
+local closingEmergency=b.update(surface,ego,{pulsingLead},options,.04,10)
+assert(not closingEmergency.holdingApproachSpeedForVehicleId and closingEmergency.collisionVehicleId==23,
+  'closer convergence keeps the emergency brake active')
+
+b.reset()
+ego.speed,ego.vel.x,ego.pos.y=24,24,0
+local nearLane=ahead({id=33,forward=14,longitudinal=16.25,lateral=2.5,closing=16,
+  posMiddle={x=54,y=2.5,z=0},vel={x=8,y=-.31,z=0}})
+local jointFollow={gt3SoloBattlePathEnabled=true,gt3SoloBattleJointEnabled=true,gt3SoloBattleFollowOnly=true}
+local adjacent=b.update(surface,ego,{nearLane},jointFollow,.04,10)
+assert(adjacent.followingVehicleId==33 and not adjacent.brakeDemandMps2,
+  'retain ordinary protection but avoid emergency braking for a separate adjacent footprint')
+nearLane.vel.y=-.50
+local intersecting=b.update(surface,ego,{nearLane},jointFollow,.04,10)
+assert(intersecting.collisionVehicleId==33 and intersecting.brakeDemandMps2>0,
+  'retain emergency braking as the body sweep approaches the adjacent vehicle')
+
+b.reset()
+ego.speed,ego.vel.x=12,12
+nearLane.forward,nearLane.longitudinal,nearLane.posMiddle.x=4.5,6.75,44.5
+nearLane.vel.y=-.30
+local shortAdjacent=b.update(surface,ego,{nearLane},jointFollow,.04,10)
+assert(shortAdjacent.followingGap<2.5 and not shortAdjacent.brakeDemandMps2,
+  'a short longitudinal gap alone does not trigger emergency braking across a verified side gap')
+nearLane.vel.y=-.50
+local shortCrossing=b.update(surface,ego,{nearLane},jointFollow,.04,10)
+assert(shortCrossing.collisionVehicleId==33 and shortCrossing.brakeDemandMps2>0,
+  'keep emergency braking for a short gap when side clearance is closing')
+
+b.reset()
+nearLane.forward,nearLane.longitudinal,nearLane.posMiddle.x=.75,3,40.75
+nearLane.posMiddle.y,nearLane.vel.y=2.34,0
+local clearOverlap=b.update(surface,ego,{nearLane},jointFollow,.04,10)
+assert(clearOverlap.followingGap<0 and not clearOverlap.brakeDemandMps2,
+  'use the surveyed side gap even when the bodies overlap longitudinally')
+nearLane.vel.y=-1
+local unsafeOverlap=b.update(surface,ego,{nearLane},jointFollow,.04,10)
+assert(unsafeOverlap.collisionVehicleId==33 and unsafeOverlap.brakeDemandMps2>0,
+  'retain emergency braking when an overlapping car is converging laterally')
+nearLane.posMiddle.y=2.5
+
+b.reset()
+ego.speed,ego.vel.x=23,23
+nearLane.forward,nearLane.longitudinal,nearLane.posMiddle.x=10,12.25,50
+nearLane.vel.x,nearLane.vel.y=23.2,-.32
+local sidePartner=ahead({id=37,forward=0,longitudinal=-.5,lateral=2.5,vel={x=30,y=0,z=0}})
+local openSide=true
+pathModule.check=function(_,candidate,_,traffic)
+  assert(candidate.target<0 and #traffic==2,'check the available lane against every nearby footprint')
+  if openSide then return .6 end
+  return nil,'traffic_clearance'
+end
+local spaced=b.update(surface,ego,{nearLane,sidePartner},jointOptions,.04,10,{condition=1})
+assert(spaced.mode=='hold_lane' and spaced.path.target<0,
+  'preserve door-to-door clearance by moving into the available portion of the current lane')
+b.reset()
+openSide=false
+local boxedIn=b.update(surface,ego,{nearLane,sidePartner},jointOptions,.04,10,{condition=1})
+assert(boxedIn.mode=='hold_lane' and not boxedIn.path,
+  'keep the lane when the spacing move would interfere with traffic')
+
+b.reset()
+ego.pos.y=2.4
+local beforeNarrowing=surface.sampleAtStation
+function surface.sampleAtStation(station)
+  local row=beforeNarrowing(station)
+  row.roadHigh=3.9
+  return row
+end
+pathModule.check=function(_,candidate,_,traffic)
+  assert(candidate.overlapAdjustment=='road_margin' and #traffic==1)
+  return .5
+end
+local insideRoom=b.update(surface,ego,{sidePartner},jointOptions,.04,10,{condition=1})
+assert(insideRoom.path and math.abs(insideRoom.path.target-1.95)<.001,
+  'move into verified room toward center before the outside narrows')
+b.reset()
+pathModule.check=function() return nil,'traffic_clearance' end
+local noInsideRoom=b.update(surface,ego,{sidePartner},jointOptions,.04,10,{condition=1})
+assert(not noInsideRoom.path and noInsideRoom.mode=='hold_lane',
+  'keep both lanes when the rival prevents an inward adjustment')
+surface.sampleAtStation=beforeNarrowing
+pathModule.check=realCheck
+
+b.reset()
+ego.speed,ego.vel.x=50,50
+local openingPath={station=17,trackLength=1000,transition=63,initial=0,target=-2.92,slope=0,commitment=23}
+ego.pos.y=pathModule.offsetAt(openingPath,23)
+ego.vel.y=-2.5
+pulsingLead.forward,pulsingLead.longitudinal,pulsingLead.posMiddle.x,pulsingLead.vel.y=34,36.25,74,0
+b.pass={id=23,phase='pass',path=openingPath}
+b.pathCheckIn=.24
+local stillOpening=b.update(surface,ego,{pulsingLead},options,.04,10)
+assert(stillOpening.constraints[1].reactionSideClearanceM<-.10 and stillOpening.releasedFollowingVehicleId==23
+  and stillOpening.speedCap==nil and not stillOpening.collisionVehicleId,
+  'release the named constraint during a verified pull-out instead of braking for the lane change')
+ego.vel.y=0
+
+b.reset()
+surface.project=nil
+surface.profile.driveCalibration=nil
+ego.speed,ego.vel.x,ego.pos.y=28,28,.50
+local firstOpening=ahead({id=25,forward=38,longitudinal=40.25,lateral=.50,closing=6,vel={x=22,y=0,z=0}})
+local closesOpening=ahead({id=26,forward=36,longitudinal=38.25,lateral=-2.3,closing=3,vel={x=25,y=0,z=0}})
+local oldPassPath={station=0,trackLength=1000,transition=80,initial=0,target=2.65,slope=0,commitment=25}
+local oppositeBlocked=false
+local checkedAlternatives=0
+pathModule.check=function(_,path,_,traffic)
+  if path==oldPassPath then return nil,'traffic_clearance',nil,26 end
+  if path.target<-.25 then
+    assert(path.initial==.50 and #traffic==2,'check from the measured pose against both cars')
+    checkedAlternatives=checkedAlternatives+1
+    if oppositeBlocked then return nil,'traffic_clearance',nil,26 end
+  end
+  return 1.2
+end
+b.pass={id=25,phase='pass',path=oldPassPath}
+local crossover=b.update(surface,ego,{firstOpening,closesOpening},options,.04,10,{condition=1})
+assert(crossover.replannedPassFromVehicleId==25 and crossover.passPhase=='pass' and crossover.path.target<0,
+  'use the checked opposite side without returning behind the same leader first')
+b.reset()
+b.pass={id=25,phase='pass',path=oldPassPath}
+oppositeBlocked=true
+local bothBlocked=b.update(surface,ego,{firstOpening,closesOpening},options,.04,10,{condition=1})
+assert(bothBlocked.passPhase=='abort' and bothBlocked.path.target==0 and not bothBlocked.replannedPassFromVehicleId,
+  'return safely when neither path can fit')
+assert(checkedAlternatives>=2)
+pathModule.check=realCheck
+
+local driverProfiles=require('gt3/raceSoloPlanner').driverProfiles
+local attacker={driver=driverProfiles['fast-corner-reserve']}
+local conservativeDriver={driver=driverProfiles['earlier-braking']}
+local fartherLead=ahead({id=27,forward=75,longitudinal=77.25,closing=9,vel={x=19,y=0,z=0}})
+ego.pos.y=0
+b.reset()
+local earlyAttack=b.update(surface,ego,{fartherLead},options,.04,10,attacker)
+b.reset()
+local waitingAttack=b.update(surface,ego,{fartherLead},options,.04,10,conservativeDriver)
+assert(earlyAttack.passPhase=='pass' and waitingAttack.path,
+  'once a lane is feasible, do not keep waiting just because the opening is already in range')
+
+b.reset()
+b.pathCheckIn=.20
+surface.reference.junction=true
+local beforeExit=b.update(surface,ego,{fartherLead},options,.04,10,attacker)
+assert(not beforeExit.path and beforeExit.pathRejection=='surface','keep the lane while the road is unverified')
+surface.reference.junction=false
+local justPastExit=b.update(surface,ego,{fartherLead},options,.04,10,attacker)
+assert(justPastExit.passPhase=='pass','check the lane on the first clear frame when the chaser has a run')
+
+function surface.sampleAtStation(station)
+  local row=straightSample(station)
+  if station>=70 and station<100 then row.kL=.006 end
+  return row
+end
+local approachingRival=ahead({id=28,forward=-41.25,longitudinal=-39,closing=10,threat=0,vel={x=38,y=0,z=0}})
+b.reset()
+local earlyCover=b.update(surface,ego,{approachingRival},options,.04,10,attacker)
+b.reset()
+local waitingCover=b.update(surface,ego,{approachingRival},options,.04,10,conservativeDriver)
+assert(earlyCover.coverPhase=='defend' and earlyCover.path.target==1.60 and not waitingCover.path,
+  'an early defender takes a checked inside line while the patient driver holds line')
+
+b.reset()
+pathModule.check=function(_,path,_,_,_,_,_,_,condition)
+  assert(path.gripLimited and condition==.90)
+  if math.abs(path.target)>1.3 then return nil,'road_clearance' end
+  return .49
+end
+local narrowedCover=b.update(surface,ego,{approachingRival},options,.04,10,{condition=.90,driver=attacker.driver})
+assert(narrowedCover.coverPhase=='defend' and math.abs(narrowedCover.path.target-1.20)<1e-8,
+  'use a smaller defensive move only when it clears the modeled road and grip checks')
+pathModule.check=realCheck
+
+b.reset()
+ego.pos.y=-2.65
+local narrowingRival=ahead({id=29,forward=1,longitudinal=3.25,lateral=-2.65,closing=4,vel={x=24,y=0,z=0}})
+local overlapPath={station=0,trackLength=1000,transition=30,initial=0,target=-2.65,slope=0,commitment=29}
+local nearbyRoadClear=true
+pathModule.check=function(_,path,_,_,_,_,horizon)
+  assert(path==overlapPath)
+  if nearbyRoadClear and horizon<=20 then return 1 end
+  return nil,'road_clearance'
+end
+b.pass={id=29,phase='pass',path=overlapPath}
+local distantNarrowing=b.update(surface,ego,{narrowingRival},options,.04,10)
+assert(distantNarrowing.passPhase=='pass' and distantNarrowing.pathSpeedLimit==26.7,
+  'ease off in a checked alongside lane when the narrowing is farther ahead')
+b.reset()
+b.pass={id=29,phase='pass',path=overlapPath}
+nearbyRoadClear=false
+local immediateNarrowing=b.update(surface,ego,{narrowingRival},options,.04,10)
+assert(immediateNarrowing.pathSpeedLimit==22.5,'retain the stronger reduction when the nearby lane also fails')
+pathModule.check=realCheck
+
+b.reset()
+ego.speed,ego.vel.x,ego.pos.y=70,70,-2.65
+local wideRival=ahead({id=39,forward=1,longitudinal=3.25,lateral=-4.25,closing=0,vel={x=70,y=0,z=0}})
+local widePass={station=0,trackLength=1000,transition=20,initial=0,target=-2.65,slope=0,commitment=39,joint=true}
+b.pass={id=39,phase='pass',path=widePass}
+pathModule.check=function(_,path,_,_,_,_,horizon)
+  if path==widePass and horizon>100 then return nil,'road_clearance' end
+  return .6
+end
+local adjustPass=b.update(surface,ego,{wideRival},jointOptions,.27,10,{condition=1})
+assert(adjustPass.passPhase=='pass' and adjustPass.path.passLaneAdjustment=='narrowing'
+  and math.abs(adjustPass.path.target+2.2)<.001 and not adjustPass.pathSpeedLimit,
+  'keep the pass at pace by using verified space on the same side of the rival')
+b.reset()
+b.pass={id=39,phase='pass',path=widePass}
+local longSample=surface.sampleAtStation
+function surface.sampleAtStation(station)
+  local row=longSample(station)
+  if station>surface.reference.s+285 then row.roadLow=-3.8 end
+  return row
+end
+local narrowedPreview
+pathModule.check=function(_,path,_,_,_,_,horizon)
+  if path~=widePass then narrowedPreview=horizon end
+  return .6
+end
+local earlyInset=b.update(surface,ego,{wideRival},jointOptions,.27,10,{condition=1})
+assert(earlyInset.path.passLaneAdjustment=='narrowing' and narrowedPreview>=320,
+  'take the checked inside part of the lane before the near road preview reaches the narrowing')
+surface.sampleAtStation=longSample
+b.reset()
+wideRival.lateral=-2.65
+b.pass={id=39,phase='pass',path=widePass}
+local noSpace=b.update(surface,ego,{wideRival},jointOptions,.27,10,{condition=1})
+assert(noSpace.path==widePass and not noSpace.pathSpeedLimit,
+  'continue the locally safe lane when the rival occupies the potential inward adjustment')
+b.reset()
+wideRival.lateral=-3.15
+b.pass={id=39,phase='pass',path=widePass}
+local tightTrackingRoom=b.update(surface,ego,{wideRival},jointOptions,.27,10,{condition=1})
+assert(tightTrackingRoom.path==widePass and not tightTrackingRoom.pathSpeedLimit,
+  'keep the settled lane if an inward correction would consume the tracking reserve')
+pathModule.check=realCheck
+
+b.reset()
+ego.pos.y=-1.53
+function surface.project(pos)
+  return {s=pos.x,preferred={pos.x,0,0},lateral={0,1,0},tangent={1,0,0}}
+end
+local convergingRival=ahead({id=40,forward=3,longitudinal=5.25,lateral=-2.55,
+  posMiddle={x=surface.reference.s+3,y=1.02,z=0},vel={x=69,y=-.4,z=0}})
+local settledOverlap={station=(surface.reference.s-40)%1000,trackLength=1000,
+  transition=20,initial=-1.53,target=-1.53,slope=0,commitment=40,joint=true}
+b.pass={id=40,phase='pass',path=settledOverlap}
+pathModule.check=function() return .6 end
+local separateLanes=b.update(surface,ego,{convergingRival},jointOptions,.27,10,{condition=1})
+assert(separateLanes.path and separateLanes.path.passLaneAdjustment=='side_clearance'
+  and separateLanes.path.target<settledOverlap.target,
+  'check an outward adjustment when the rival starts coming across during overlap')
+surface.project=nil
+pathModule.check=realCheck
+
+b.reset()
+ego.pos.y=-2.65
+ego.speed,ego.vel.x=70,70
+local fastRival=ahead({id=34,forward=30,longitudinal=32.25,lateral=-2.65,closing=6,vel={x=64,y=0,z=0}})
+local fastPath={station=0,trackLength=1000,transition=30,initial=0,target=-2.65,slope=0,commitment=34,joint=true}
+b.pass={id=34,phase='pass',path=fastPath}
+pathModule.check=function(_,path,_,cars,_,_,horizon)
+  if path==fastPath and horizon>150 then
+    assert(#cars==0,'the far check detects road limitations')
+    return nil,'road_clearance'
+  end
+  return 1
+end
+local earlyRetreat=b.update(surface,ego,{fastRival},jointOptions,.04,10)
+assert(earlyRetreat.passPhase=='abort' and earlyRetreat.path.target==0 and earlyRetreat.path.transition>130,
+  'start a longer return before the usual race-speed preview reaches the narrowing')
+pathModule.check=realCheck
+
+b.reset()
+ego.speed,ego.vel.x,ego.pos.y=40,40,-2.65
+surface.profile.driveCalibration={}
+local clearedRival=ahead({id=35,forward=-17,longitudinal=-14.75,lateral=-2.65,vel={x=35,y=0,z=0}})
+local settledPass={station=0,trackLength=1000,transition=20,initial=0,target=-2.65,slope=0,commitment=35,joint=true}
+b.pass={id=35,phase='pass',path=settledPass}
+pathModule.check=function() return 1 end
+local mergeEntrySpeed=36
+package.loaded['gt3/raceSoloPlanner']={passEntrySpeed=function(_,_,_,_,candidate)
+  return candidate==settledPass and 48 or mergeEntrySpeed
+end}
+local keepPassingLane=b.update(surface,ego,{clearedRival},jointOptions,.27,10,{condition=1})
+assert(keepPassingLane.path==settledPass and keepPassingLane.passPhase=='pass',
+  'defer a discretionary return that would require braking on an otherwise clear straight')
+mergeEntrySpeed=40
+local pacedMerge=b.update(surface,ego,{clearedRival},jointOptions,.27,10,{condition=1})
+assert(pacedMerge.passPhase=='merge' and pacedMerge.path.target==0,
+  'merge when the return can hold the existing pace')
+surface.profile.driveCalibration=nil
+package.loaded['gt3/raceSoloPlanner']=loadedPlanner
+pathModule.check=realCheck
+
+b.reset()
+ego.speed,ego.vel.x,ego.pos.y=30,30,1.5
+b.overlapLane=1.5
+local canMerge=false
+pathModule.check=function()
+  if canMerge then return .5 end
+  return nil,'traffic_clearance'
+end
+local waitingForMerge=b.update(surface,ego,{},jointOptions,.04,10)
+assert(waitingForMerge.mode=='hold_lane' and not waitingForMerge.path and b.overlapLane==1.5,
+  'keep the occupied lane while the return to the preferred line is blocked')
+canMerge=true
+local checkedLaneReturn=b.update(surface,ego,{},jointOptions,.26,10)
+assert(checkedLaneReturn.path and checkedLaneReturn.path.target==0 and checkedLaneReturn.mode=='hold_lane',
+  'return only after the projected merge clears traffic')
+pathModule.check=realCheck
+
+return out
+""")
+
+
+def check(name, mode, offset=None, cap=None, offset_gt=None, offset_lt=None):
+    row = results[name]
+    assert row["mode"] == mode, (name, row)
+    if offset is not None:
+        assert abs(row["offsetM"] - offset) < 1e-9, (name, row)
+    if cap is not None:
+        assert row["speedCap"] == cap, (name, row)
+    if offset_gt is not None:
+        assert row["offsetM"] > offset_gt, (name, row)
+    if offset_lt is not None:
+        assert row["offsetM"] < offset_lt, (name, row)
+
+
+check("clear", "clear", offset=0)
+check("follow", "follow", offset=0)
+check("attack", "attack")
+assert results["attack"]["speedCap"] > 35
+assert abs(results["attack"]["offsetM"]) > 0.5, results["attack"]
+assert abs(results["attack"]["offsetM"]) <= 3.0, results["attack"]
+check("narrow", "follow", offset=0)
+check("alongside", "hold_lane", offset=0)
+assert results["alongside"]["speedCap"] is None, results["alongside"]
+check("far", "clear")
+check("defend", "defend", offset_gt=0.3)
+check("committed", "attack", offset_gt=0.5)
+assert results["committedFirst"] > 0.5, results["committedFirst"]
+check("roomSwitch", "attack", offset_lt=-0.3)
+assert results["blocked"]["followingVehicleId"] == 3
+assert results["blocked"]["collisionVehicleId"] == 3
+assert results["otherCarStillLimits"]["followingVehicleId"] == 4
+assert results["stackedRoad"]["speedCap"] is None
+assert results["hold"]["stopHold"] and results["hold"]["speedCap"] == 0
+assert results["releasePending"]["speedCap"] == 0
+assert results["released"]["speedCap"] > 0 and not results["released"]["stopHold"]
+assert results["aroundBend"]["followingVehicleId"] == 5
+assert results["openingLane"]["releasedFollowingVehicleId"] == 6
+assert results["openingLane"]["followingVehicleId"] == 7
+assert results["openingWithBlocker"]["collisionVehicleId"] == 7
+assert results["yellow"]["raceFlag"] == 'local_yellow' and results["yellow"]["speedCap"] == 24
+assert results["blue"]["raceFlag"] == 'blue' and results["blue"]["path"] is None
+assert results["earlyDefense"]["rearThreatDistanceM"] == 19
+
+assert results["activeBlocker"]["path"]["commitment"] == 9
+assert results["overlapTarget"]["path"]["commitment"] == 8
+
+assert results["narrowingRetreat"]["passPhase"] == "abort"
+assert results["narrowingRetreat"]["path"]["target"] == 0
+assert results["narrowingRetreat"]["followingVehicleId"] == 10
+assert results["stalledRetreat"]["passPhase"] == "pass"
+assert results["stalledRetreat"]["pathRejection"] != "lost_closing_advantage"
+assert results["divergingRetreat"]["passPhase"] == "abort"
+assert results["divergingRetreat"]["pathRejection"] == "path_tracking"
+assert results["divergingNoReturn"]["pathBlock"] == "path_tracking"
+assert results["divergingNoReturn"]["pathSpeedLimit"] < 56
+
+assert results["settledPass"]["releasedFollowingVehicleId"] == 11
+assert results["settledPass"]["speedCap"] is None
+assert results["convergingLane"]["releasedFollowingVehicleId"] == 11
+assert results["convergingLane"]["speedCap"] is None
+assert results["settledEmergency"]["releasedFollowingVehicleId"] == 11
+assert results["settledEmergency"]["collisionVehicleId"] == 11
+assert results["projectedClearPass"]["releasedFollowingVehicleId"] == 11
+assert results["projectedClearPass"]["collisionVehicleId"] is None
+assert results["projectedClearPassWithBlocker"]["collisionVehicleId"] == 17
+assert results["projectedConvergingPass"]["collisionVehicleId"] == 11
+
+assert results["noPaceGain"]["path"] is None
+assert results["passFromSmallGain"]["path"]["commitment"] == 13
+assert results["passFromMatchedSpeed"]["path"]["commitment"] == 13
+assert results["matchedAcceleration"]["path"] is None
+assert results["matchedAcceleration"]["departureForecast"]["rejection"] == "insufficient_pass_distance"
+assert abs(results["passFromMatchedSpeed"]["path"]["target"]) == 2.75
+assert abs(results["matchedWithTighterRoad"]["path"]["target"]) == 2.48
+assert results["matchedUnderYellow"]["path"] is None
+
+assert results["targetLaneBlocker"]["path"]["commitment"] == 15
+
+assert results["armedSwitchback"]["switchbackOpponentId"] == 16
+assert results["expiredSwitchback"]["switchbackOpponentId"] is None
+
+lua.execute(r"""
+local paths=require('gt3/raceSoloBattlePath')
+local track={profile={lengthM=1000}}
+function track.sampleAtStation(s)
+  local x=(s+500)%1000-500
+  return {s=s%1000,preferred={x,0,0},center={x,0,0},left={0,1,0},lateral={0,1,0},up={0,0,1},
+    roadLow=-5,roadHigh=5,kL=0,kN=0}
+end
+local ego={speed=18,width=2.2,length=4.7}
+local footprint={profile={lengthM=1000,steeringCalibration={frontReferenceToRearAxleM=3.77}}}
+local roadWidth,yawSide=1.43,0
+function footprint.sampleAtStation(station)
+  local row=track.sampleAtStation(station)
+  row.roadLow,row.roadHigh=-roadWidth,roadWidth
+  return row
+end
+function footprint.frontBodyFrame()
+  local forward=math.sqrt(1-yawSide^2)
+  return {forward,yawSide,0},{yawSide,-forward,0}
+end
+local bodyPath=paths.build(footprint,footprint.sampleAtStation(50),0,0,0,ego.speed,4)
+assert(paths.check(footprint,bodyPath,ego,{},10),'room for the ordinary path on a straight')
+bodyPath.kind='late_apex'
+local _,tightCorner=paths.check(footprint,bodyPath,ego,{},10)
+assert(tightCorner=='road_clearance','retain a small tracking margin through a corner tactic')
+bodyPath.kind=nil
+roadWidth,yawSide=1.75,.20
+local _,rearOutside=paths.check(footprint,bodyPath,ego,{},10)
+assert(rearOutside=='road_clearance','sample the full rear reach of the front-referenced body')
+
+local reference=track.sampleAtStation(985)
+local leader={forward=39,offset=0,speed=3,lateralSpeed=0,halfWidth=1.1,halfLength=2.35}
+local left=paths.build(track,reference,0,2.9,0,ego.speed,3)
+local right=paths.build(track,reference,0,-2.9,0,ego.speed,3)
+local outsideTracking=paths.build(track,reference,0,3.2,0,ego.speed,3)
+local _,outsideReason=paths.check(track,outsideTracking,ego,{},10)
+assert(outsideReason=='unreachable_offset','wide pavement does not defeat the tracked offset limit')
+assert(paths.advance(left,5)==20 and paths.advance(left,980)==-5)
+assert(paths.offsetAt(left,0)==0 and paths.offsetAt(left,90)==2.9)
+assert(paths.check(track,left,ego,{leader},10) and paths.check(track,right,ego,{leader},10))
+local faster={speed=34,width=2.2,length=4.7}
+local feasible,_,curvatureLimit=paths.check(track,left,faster,{},10,0,30,true)
+assert(feasible and curvatureLimit and curvatureLimit<faster.speed,
+  'a committed path receives a speed limit when the same transition tightens at higher speed')
+function track.forceBudget(speedSq,row)
+  return 0,9.80665,speedSq*row.kL,1.6*row.conditionScale
+end
+assert(not paths.check(track,left,ego,{leader},.5))
+assert(paths.check(track,left,ego,{leader},.5,nil,nil,false,1),
+  'lateral force budget stays available when remaining longitudinal braking is low')
+local _,rejection=paths.check(track,left,ego,{},10,nil,nil,false,.10)
+assert(rejection=='transition_grip','loss of tire grip blocks a new commitment')
+local safeGrip,_,gripLimit=paths.check(track,left,ego,{},10,0,30,true,.10)
+assert(safeGrip and gripLimit and gripLimit<ego.speed,
+  'an existing commitment receives a reduced cap when the tires lose grip')
+local matching={id=14,forward=10,offset=0,speed=18,lateralSpeed=0,halfWidth=1.1,halfLength=2.35}
+assert(paths.check(track,left,ego,{matching},10), 'constant speeds leave the gap open')
+local _,earlyOverlap,_,matchingObstacle=paths.check(track,left,ego,{matching},10,nil,nil,false,nil,
+  {speed=36,acceleration=7})
+assert(earlyOverlap=='traffic_clearance' and matchingObstacle==14,
+  'pulling out from equal pace checks for earlier overlap under acceleration')
+local crossing={id=12,forward=48,offset=3,speed=2,lateralSpeed=0,halfWidth=1.1,halfLength=2.35}
+assert(not paths.check(track,left,ego,{leader,crossing},10))
+local _,occupied,_,blockedBy=paths.check(track,left,ego,{leader,crossing},10,nil,nil,false,1)
+assert(occupied=='traffic_clearance' and blockedBy==12, 'the check identifies which car occupies the opening')
+assert(paths.check(track,right,ego,{leader,crossing},10))
+local sample=track.sampleAtStation
+local junctionMargin=5
+function track.sampleAtStation(s)
+  local row=sample(s)
+  row.tangent={1,0,0}
+  row.junction=s>=150 and s<=175
+  row.roadHigh=row.junction and 12 or junctionMargin
+  return row
+end
+local junctionPath=paths.build(track,track.sampleAtStation(50),0,2.9,0,ego.speed,3)
+junctionPath.settledJunction=true
+assert(paths.check(track,junctionPath,ego,{},10,100,35,true),
+  'a settled commitment can use the verified road width through a short straight junction')
+junctionMargin=4.2
+local _,junctionRejection=paths.check(track,junctionPath,ego,{},10,100,10,true)
+assert(junctionRejection=='road_clearance','the junction cannot borrow width from the intersecting road')
+junctionPath.recovery=true
+local _,junctionMerge=paths.check(track,junctionPath,ego,{},10,100,10,true)
+assert(junctionMerge=='surface','a merge needs verified samples through the whole lateral transition')
+track.sampleAtStation=sample
+function track.sampleAtStation(s)
+  local row=sample(s)
+  if s>1015 then row.roadHigh=3.6 end
+  return row
+end
+local safe,reason=paths.check(track,left,ego,{leader},10)
+assert(not safe and reason=='road_clearance','reject a lane that narrows down-course')
+local _,requestedOffset=paths.sample(track,left,reference.s+left.transition+18)
+assert(requestedOffset==2.9,'steering and force samples keep the same checked lateral position')
+assert(paths.check(track,right,ego,{leader},10))
+track.sampleAtStation=sample
+leader.forward=11
+assert(not paths.check(track,left,ego,{leader},10), 'reject longitudinal overlap before the lane change')
+function track.sampleAtStation(station)
+  local x=(station+500)%1000-500
+  local y=.006*math.max(0,x-42)^2
+  return {s=station%1000,preferred={x,y,0},center={x,y,0},left={0,1,0},
+    lateral={0,1,0},up={0,0,1},roadLow=-5,roadHigh=5}
+end
+local turn=paths.build(track,track.sampleAtStation(0),0,0,0,34,nil)
+local approaching={speed=34,width=2.2,length=4.7}
+assert(not paths.check(track,turn,approaching,{},10),
+  'constant-speed test rejects a downstream turn')
+local reachable,_,immediateLimit=paths.check(track,turn,approaching,{},10,nil,nil,false,.80)
+assert(reachable and not immediateLimit, 'a downstream turn with braking room allows the present speed')
+local _,tooLate=paths.check(track,turn,approaching,{},10,44,20,false,.80)
+assert(tooLate=='transition_grip', 'current speed over the immediate force limit still blocks commitment')
+track.sampleAtStation=sample
+local steering={wheelbaseM=2.65,points={
+  {input=1,wheelAngleRad=.25},{input=0,wheelAngleRad=0},{input=-1,wheelAngleRad=-.25},
+}}
+local ceiling=paths.steeringSpeedLimit(steering,0,.012,3,70)
+assert(ceiling<50 and ceiling>25, 'high-speed steering slew limits abrupt changes')
+assert(paths.steeringSpeedLimit(steering,.003,.004,10,70)==70, 'a settled lane has no extra cap')
+function track.sampleAtStation(station)
+  local row=sample(station)
+  local rise=-.005*math.max(0,15-(station-reference.s))
+  row.lateral={0,math.sqrt(1-rise^2),rise}
+  row.kN=-.001
+  return row
+end
+left.gripLimited=true
+local bankKnot=paths.sample(track,left,reference.s+15)
+assert(bankKnot.kN>-.007 and bankKnot.kN<-.001,
+  'bank-slope interpolation does not create a false crest during the lane change')
+local center=paths.build(track,reference,0,0,0,ego.speed,nil)
+center.gripLimited=true
+assert(math.abs(paths.sample(track,center,reference.s+15).kN+.001)<1e-8,
+  'the surveyed crest is preserved with zero lateral displacement')
+function track.sampleAtStation(station)
+  local row=sample(station)
+  row.kL,row.kN=.004,.001
+  return row
+end
+left.gripLimited=true
+local parallel=paths.sample(track,left,reference.s+left.transition+2)
+local curveScale=1-.004*left.target
+assert(math.abs(parallel.kL-.004/curveScale)<1e-8 and math.abs(parallel.kN-.001/curveScale)<1e-8,
+  'a settled offset preserves the surveyed turn and crest curvature')
+track.sampleAtStation=sample
+local corner=paths.build(track,reference,0,2.9,0,ego.speed,3)
+assert(paths.setAnchors(corner,{{distance=20,offset=-.45},{distance=50,offset=.32},{distance=95,offset=2.9}}))
+assert(math.abs(paths.offsetAt(corner,20)+.45)<1e-8)
+assert(math.abs(paths.offsetAt(corner,50)-.32)<1e-8)
+assert(math.abs(paths.sample(track,corner,5).kL)<.001)
+assert(not paths.setAnchors(corner,{{distance=20,offset=0},{distance=19,offset=1}}))
+""")
+
+lua.execute(r"""
+local provider=require('gt3/nativeSurface650')
+provider.profile={lengthM=1000,stations={
+  {s=0,center={-5,0,0}},{s=10,center={5,0,0}},
+  {s=400,center={.2,-5,0}},{s=410,center={.2,5,0}},
+  {s=600,center={-5,0,4}},{s=610,center={5,0,4}},
+}}
+provider.grid={['0:0']={1,3,5}}
+function provider.sample(index,fraction)
+  local a,b=provider.profile.stations[index],provider.profile.stations[index+1]
+  return {index=index,s=a.s+(b.s-a.s)*fraction,center={
+    a.center[1]+(b.center[1]-a.center[1])*fraction,
+    a.center[2]+(b.center[2]-a.center[2])*fraction,a.center[3],
+  }}
+end
+local crossing={x=0,y=.4,z=0}
+assert(provider.project(crossing).index==3)
+assert(provider.project(crossing,{direction={x=1,y=0,z=0}}).index==1)
+assert(provider.project(crossing,{station=1005}).index==1)
+assert(provider.project({x=0,y=.4,z=4},{station=1005}).index==5)
+""")
+
+print("PASS following, stop and release, isolated opponent caps and both surveyed pass paths")

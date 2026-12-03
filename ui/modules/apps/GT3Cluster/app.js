@@ -26,6 +26,8 @@ angular.module('beamng.apps').directive('gt3Cluster', ['$timeout', function ($ti
         lights: [], gearPulse: false, hasData: false,
         aids: {abs: DASH, tc: DASH, map: DASH, hasAbs: false, hasTc: false, hasMap: false},
         fuel: DASH, fuelPct: null, fuelLow: false, fuelCritical: false, limiter: false,
+        fuelPerLap: null, fuelToEnd: null, fuelShort: false,
+        lap: null, laps: null,
         frame: {}
       };
       for (var i = 0; i < LIGHTS; i++) hud.lights.push(0);
@@ -41,6 +43,55 @@ angular.module('beamng.apps').directive('gt3Cluster', ['$timeout', function ($ti
       }
 
       function isNum(v) { return typeof v === 'number' && isFinite(v); }
+
+      /* ------------------------------------------------------- fuel-to-end plan */
+      var fuelState = { lap: null, laps: null, frac: null, lastFuel: null, startFuel: null, samples: [] };
+      function updateFuelPlan() {
+        if (fuelState.laps == null || fuelState.lap == null) {
+          hud.fuelPerLap = null; hud.fuelToEnd = null; hud.fuelShort = false;
+          return;
+        }
+        var perLap = null;
+        if (fuelState.samples.length) {
+          perLap = fuelState.samples.reduce(function (a, b) { return a + b; }, 0) / fuelState.samples.length;
+        }
+        hud.fuelPerLap = perLap == null ? null : perLap.toFixed(1);
+        var frac = isNum(fuelState.frac) ? fuelState.frac : 1;
+        var left = Math.max(0, fuelState.laps - fuelState.lap + (1 - frac));
+        if (perLap != null && fuelState.lastFuel != null) {
+          var need = perLap * left;
+          hud.fuelToEnd = need.toFixed(1);
+          hud.fuelShort = fuelState.lastFuel < need;
+        } else {
+          hud.fuelToEnd = null; hud.fuelShort = false;
+        }
+      }
+      scope.$on('GT3RaceState', function (_, data) {
+        scope.$evalAsync(function () {
+          if (!data || typeof data !== 'object') return;
+          var s = data.session || {};
+          var lap = isNum(s.lap) ? s.lap : null;
+          var laps = isNum(s.laps) ? s.laps : null;
+          var player = data.player || {};
+          fuelState.laps = laps;
+          fuelState.frac = isNum(player.lapFrac) ? player.lapFrac : null;
+          if (lap != null) {
+            if (fuelState.lap != null && lap > fuelState.lap && fuelState.startFuel != null && fuelState.lastFuel != null) {
+              var used = fuelState.startFuel - fuelState.lastFuel;
+              if (used > 0.05 && used < 30) {
+                fuelState.samples.push(used);
+                if (fuelState.samples.length > 5) fuelState.samples.shift();
+              }
+            }
+            if (fuelState.lap !== lap) {
+              fuelState.lap = lap;
+              fuelState.startFuel = fuelState.lastFuel;
+            }
+          }
+          hud.lap = lap; hud.laps = laps;
+          updateFuelPlan();
+        });
+      });
 
       /* SVG ring geometry: r = 25, circumference = 2*pi*r */
       var CIRC = 2 * Math.PI * 25;
@@ -111,6 +162,12 @@ angular.module('beamng.apps').directive('gt3Cluster', ['$timeout', function ($ti
             ? Math.max(0, Math.min(1, e.fuelVolume / e.fuelCapacity)) : null;
           hud.fuelLow = hud.fuelPct != null && hud.fuelPct <= 0.15;
           hud.fuelCritical = hud.fuelPct != null && hud.fuelPct <= 0.07;
+          if (isNum(e.fuelVolume)) {
+            fuelState.lastFuel = e.fuelVolume;
+            if (fuelState.lap != null && fuelState.startFuel == null) fuelState.startFuel = e.fuelVolume;
+            updateFuelPlan();
+          }
+          hud.hasLimiter = e.gt3PitLimiter != null;
           hud.limiter = isNum(e.gt3PitLimiter) ? e.gt3PitLimiter > 0 : e.gt3PitLimiter === true;
         });
       });

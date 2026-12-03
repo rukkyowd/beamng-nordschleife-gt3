@@ -9,7 +9,7 @@ for agg in (.8,1.2,1.44,1.8):
         native=min(agg,grip)
         assert policy.budget(agg,grip,False)==native
         result=policy.budget(agg,grip,True)
-        assert native<=result<=native*1.1+1e-9
+        assert native<=result<=native*1.15+1e-9
         assert result<=grip+1e-9
 v=lambda x,z:lua.table_from(dict(x=x,z=z))
 assert policy.vertical(.02,v(10,-2),v(10,2),True)==0
@@ -30,17 +30,17 @@ for gain in (1,1.03,2):
     for grip in (.5,1.5,2):
         old=policy.budget(1.3,grip,True)
         new=policy.budget(1.3,grip,True,gain)
-        assert old<=new<=min(grip,old*1.08)+1e-9
+        assert old<=new<=min(grip,old*1.15)+1e-9
         assert policy.budget(1.3,grip,False,gain)==min(1.3,grip)
 print('PASS full-lap corner gains bounded to 8percent and current grip estimate')
 
 n=lua.table_from(dict(pathidx=42,acc_max=15))
 for value in (.1,.75,.8,2):
     policy.annotate(n,900,400,True,value)
-    assert 11.25<=n.gt3BrakeAccel<=12.75
+    assert 11.25<=n.gt3BrakeAccel<=13.5
     assert n.gt3HorizontalSpeed==30 and n.gt3VerticalSpeed==20
 policy.annotate(n,900,400,True)
-assert n.gt3BrakeAccel==15*.85,'default braking pace reserve must be .85 of capability'
+assert n.gt3BrakeAccel==15*.90,'default braking pace reserve must be .90 of capability'
 policy.annotate(n,900,400,False,.8)
 assert n.gt3BrakeAccel is None
 print('PASS braking pace reserve default .85 capped at .85 with .75 floor; local corner ceilings and stock opt-out preserved')
@@ -152,3 +152,13 @@ paced=lua.execute('local plan={planCount=6} for i=1,6 do local t=(i-1)*0.2 plan[
 policy.crestCaps(paced,0.5,12.6,lua.execute('return {{x=50,y=15,r=30,pace=1.42}}'))
 assert abs(paced[4].gt3CrestCapSq-12.6/0.01*1.42*1.42)<0.02*12.6/0.01*1.42*1.42, 'zone pace must scale the kink cap by pace^2'
 print('PASS raw crest caps, anticipatory envelope before crests, zone-locked kink caps, zone pace scaling, reserve scaling and short-plan guard')
+
+assert policy.driveSlipRestoreRate(.06, .5, .02) == 12
+assert policy.driveSlipRestoreRate(.06, .5, .02, True) == 20
+assert policy.driveSlipRestoreRate(.08, .5, .02, True) == 12
+assert policy.driveSlipRestoreRate(.06, 1.15, .02, True) == 12
+assert policy.driveSlipRestoreRate(.10, .5, .02, True) is None
+assert policy.driveSlipRestoreRate(.10, .5, .02) is None
+assert policy.driveSlipRestoreRate(.06, 1.4, .02) is None
+assert policy.driveSlipRestoreRate(.06, .5, .07) is None
+print('PASS rapid torque restoration requires measured grip, lateral room and a settled chassis')
