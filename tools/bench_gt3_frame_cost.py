@@ -245,8 +245,8 @@ end
     if errors and len(errors):
         raise SystemExit(f'telemetry sampler failed: {errors[1]}')
     gfx = bench(lambda: lua.globals().benchGfx(3000), 5)
-    print(f"telemetry sample()              {sample * 1e3:7.4f} ms/call   (6 cars @25Hz: {sample * 25 * 6 * 1e3:6.2f} ms/s, production capture off: 0.00)")
-    print(f"telemetry updateGFX()           {gfx * 1e3:7.4f} ms/call   (6 cars @25Hz cap: {gfx * 25 * 6 * 1e3:6.2f} ms/s, was 60fps: {gfx * 60 * 6 * 1e3:6.2f})")
+    print(f"telemetry sample()              {sample * 1e3:7.4f} ms/call   ({VEHICLES} cars @25Hz: {sample * 25 * VEHICLES * 1e3:6.2f} ms/s, production capture off: 0.00)")
+    print(f"telemetry updateGFX()           {gfx * 1e3:7.4f} ms/call   ({VEHICLES} cars @25Hz cap: {gfx * 25 * VEHICLES * 1e3:6.2f} ms/s, was 60fps: {gfx * 60 * VEHICLES * 1e3:6.2f})")
     return sample, gfx
 
 
@@ -288,9 +288,13 @@ end
 
 
 def main():
+    global VEHICLES
     parser = argparse.ArgumentParser()
     parser.add_argument('--repeat', type=int, default=3)
+    parser.add_argument('--vehicles', type=int, default=VEHICLES,
+                        help='grid size to measure (default %d)' % VEHICLES)
     args = parser.parse_args()
+    VEHICLES = args.vehicles
     print(f"stub harness, {VEHICLES} cars, {NODES} pathnodes; median of {args.repeat} batches")
     bench_mission()
     bench_telemetry()

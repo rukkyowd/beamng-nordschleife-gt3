@@ -62465,6 +62465,70 @@
    ]
   },
   {
+   "group": "start",
+   "name": "Racer Start 6",
+   "oldId": 3126,
+   "pos": [
+    -72.58,
+    -2062.94,
+    384.343
+   ],
+   "rot": [
+    0,
+    0,
+    -0.376758,
+    0.926311
+   ]
+  },
+  {
+   "group": "start",
+   "name": "Racer Start 7",
+   "oldId": 3127,
+   "pos": [
+    -63.797,
+    -2057.08,
+    383.716
+   ],
+   "rot": [
+    0,
+    0,
+    -0.252434,
+    0.967614
+   ]
+  },
+  {
+   "group": "start",
+   "name": "Racer Start 8",
+   "oldId": 3128,
+   "pos": [
+    -63.023,
+    -2046.45,
+    383.126
+   ],
+   "rot": [
+    0,
+    0,
+    -0.1775,
+    0.984121
+   ]
+  },
+  {
+   "group": "start",
+   "name": "Racer Start 9",
+   "oldId": 3129,
+   "pos": [
+    -56.424,
+    -2038.29,
+    382.561
+   ],
+   "rot": [
+    0,
+    0,
+    -0.187138,
+    0.982334
+   ]
+  },
+  {
    "group": "rollingStart",
    "name": "Rolling Formation Anchor",
    "oldId": 3123,
