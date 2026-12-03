@@ -62,6 +62,7 @@ function M.reset()
   M.pathCandidateStation=nil
   M.departureForecast=nil
   M.cornerDecision=nil
+  M.backoff=nil
   M.cover=nil
   M.coverCheckIn=0
   M.coverRejection=nil
@@ -249,6 +250,13 @@ local function followingConstraints(surface,reference,egoOffset,objects,ego,brak
       if swept<width+.35 then
         local gap=forward-longitudinalReach
         local buffer=STANDSTILL_GAP+.18*leadSpeed
+        if M.backoff and M.backoff.id==car.id and M.clock<M.backoff.expires
+          and gap<M.backoff.gap then
+          -- Sitting on the gearbox leaves nowhere to put the car: at that gap
+          -- every attack line is off the road or inside the rival's body.
+          -- Give the room back so the next corner can be attacked.
+          buffer=max(buffer,M.backoff.gap)
+        end
         local speed=leadSpeed+(gap-buffer)*.7
         local closing=max(0,ego.speed-leadSpeed)
         local remaining=max(0,gap-STANDSTILL_GAP)
@@ -644,11 +652,18 @@ local function cornerPath(surface,reference,ego,initial,slope,target,ahead,corne
     })
   elseif target*corner.direction<=0 then
     return nil,'outside_lane'
-  elseif ahead.closing<2 then
+  elseif ahead.closing<-1 then
+    -- Only a rival that is pulling away rules the dive out.  Requiring a
+    -- sustained two metres per second of closing speed vetoed the move that
+    -- works between equal cars: arriving at the corner at the same speed and
+    -- braking later.  Whether the line is actually quicker is decided by the
+    -- plan comparison, and the path check still vets road and traffic room.
     return nil,'overlap_after_turn_in'
   else
     -- Arrival time to turn-in is not entry/current-speed: the car is on the
     -- brakes and reaches the entry slower, so the rival has longer to clear.
+    -- This still guards a fast-closing car that would reach the corner before
+    -- the rival has cleared it.
     local entrySpeed=math.sqrt(max(64,ego.speed*ego.speed
       -2*(braking or 9.80665)*.7*max(0,corner.entry)))
     local arrival=2*corner.entry/max(8,ego.speed+entrySpeed)
@@ -1169,6 +1184,7 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
     best=nil
   end
   if best then
+    M.backoff=nil
     M.pathRejection=nil
     best.joint=parameters.gt3SoloBattleJointEnabled
     local switchback=M.switchback
@@ -1179,6 +1195,12 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
     end
     M.pass={id=ahead.car.id,path=best,phase='pass'}
     return best,'pass'
+  end
+  if corner and ahead then
+    -- A corner is coming and no line fits from here: fall back to the gap the
+    -- lines need instead of following nose to tail through the corner.
+    M.backoff={id=ahead.car.id,gap=min(22,STANDSTILL_GAP+.18*max(0,ego.speed)+8),
+      expires=M.clock+3}
   end
 end
 

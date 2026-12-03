@@ -1211,6 +1211,45 @@ for _=1,6 do defending=b.update(turn,followEgo,{trainLead,trainChaser},options,.
 assert(defending.mode=='defend' and defending.side==1 and defending.offsetM>.3,
   'hold the inside line while following a car that cannot be passed')
 b.reset()
+-- Nose to tail is not an attack position: from eight metres back the inside
+-- lane is off the road and the late apex cuts across the rival, so nothing is
+-- legal. Give the room back instead of following through the corner.
+local solidPlanner=package.loaded['gt3/raceSoloPlanner']
+package.loaded['gt3/raceSoloPlanner']={compareAtStation=function(_,_,_,_,_,path)
+  if path then return {seconds=9.20,exitSpeedMps=34.5} end
+  return {seconds=9.50,exitSpeedMps=33}
+end,passEntrySpeed=function() return 30 end}
+local pinchCorner={profile={lengthM=2000}}
+function pinchCorner.sampleAtStation(station)
+  local kL=0
+  if station>=70 and station<110 then kL=station==90 and .012 or .006 end
+  return {s=station,kL=kL,kN=0,lateral={0,1,0},left={0,1,0},tangent={1,0,0},up={0,0,1},
+    center={station,0,0},preferred={station,2.0,0},roadLow=-4,roadHigh=4,low=-4,high=4}
+end
+pinchCorner.profile=surface.profile
+pinchCorner.forceBudget=surface.forceBudget
+pinchCorner.reference=pinchCorner.sampleAtStation(0)
+function pinchCorner.projectPreferred() return pinchCorner.reference end
+local tightEgo={pos={x=0,y=2.0,z=0},width=2.23,length=4.5,speed=30,
+  dirVec={x=1,y=0,z=0},rightVec={x=0,y=1,z=0},vel={x=30,y=0,z=0}}
+local tightLead={id=77,forward=8,longitudinal=10.25,lateral=0,bodyLength=4.5,width=6,
+  closing=0,threat=1,vel={x=30,y=0,z=0}}
+local cornerOn={gt3SoloBattlePathEnabled=true,gt3SoloBattleCornerEnabled=true}
+local tightResult
+for _=1,4 do tightResult=b.update(pinchCorner,tightEgo,{tightLead},cornerOn,.05,9,observations) end
+assert(b.backoff and b.backoff.id==77,
+  'drop back to the gap a corner line needs instead of following nose to tail')
+assert(tightResult.speedCap and tightResult.speedCap<29.5,
+  'the backoff has to slow the car to open the gap')
+b.reset()
+function pinchCorner.sampleAtStation(station)
+  return {s=station,kL=0,kN=0,lateral={0,1,0},left={0,1,0},tangent={1,0,0},up={0,0,1},
+    center={station,0,0},preferred={station,2.0,0},roadLow=-4,roadHigh=4,low=-4,high=4}
+end
+for _=1,4 do b.update(pinchCorner,tightEgo,{tightLead},cornerOn,.05,9,observations) end
+assert(not b.backoff,'no backoff on a straight where the gap is just following')
+package.loaded['gt3/raceSoloPlanner']=solidPlanner
+b.reset()
 """)
 
 print("PASS following, stop and release, isolated opponent caps and both surveyed pass paths")
