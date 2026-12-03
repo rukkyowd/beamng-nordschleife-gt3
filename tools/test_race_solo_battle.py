@@ -1248,6 +1248,28 @@ function pinchCorner.sampleAtStation(station)
 end
 for _=1,4 do b.update(pinchCorner,tightEgo,{tightLead},cornerOn,.05,9,observations) end
 assert(not b.backoff,'no backoff on a straight where the gap is just following')
+-- A local yellow forbids overtaking, but a car stopped on the racing line has
+-- to be passed: refusing queues the field behind it, every stopped car then
+-- holds the yellow alive, and the session never goes green again.
+function pinchCorner.sampleAtStation(station)
+  local kL=0
+  if station>=70 and station<110 then kL=station==90 and .012 or .006 end
+  return {s=station,kL=kL,kN=0,lateral={0,1,0},left={0,1,0},tangent={1,0,0},up={0,0,1},
+    center={station,0,0},preferred={station,0,0},roadLow=-4.5,roadHigh=4.5,low=-4.5,high=4.5}
+end
+b.reset()
+local yellowOptions={gt3SoloBattlePathEnabled=true,gt3RacecraftLocalYellow=true}
+local wreck={id=88,forward=28,longitudinal=30.25,lateral=0,bodyLength=4.5,width=2,
+  closing=30,threat=1,vel={x=0,y=0,z=0},speed=0}
+local wreckResult
+for _=1,3 do wreckResult=b.update(pinchCorner,tightEgo,{wreck},yellowOptions,.05,9,observations) end
+assert(wreckResult.path,'pass a stopped car under a local yellow')
+b.reset()
+local mover={id=89,forward=28,longitudinal=30.25,lateral=0,bodyLength=4.5,width=2,
+  closing=5,threat=1,vel={x=25,y=0,z=0},speed=25}
+local moverResult
+for _=1,3 do moverResult=b.update(pinchCorner,tightEgo,{mover},yellowOptions,.05,9,observations) end
+assert(not moverResult.path,'a moving rival is still not overtaken under a local yellow')
 package.loaded['gt3/raceSoloPlanner']=solidPlanner
 b.reset()
 """)

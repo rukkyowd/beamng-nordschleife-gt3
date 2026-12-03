@@ -723,7 +723,13 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
   local departure
   local setupCorner
   if not pass then
-    if flagged or not ahead or ego.speed<8 or ahead.forward>planRange then return nil end
+    -- A local yellow forbids overtaking, but a stopped car in the racing line is
+    -- an obstacle, not a competitor. Refusing to go round it queues the field
+    -- behind the wreck, and every car that stops then holds the yellow alive, so
+    -- the session never goes green again.
+    local blockedLane=ahead and following and following.vehicleId==ahead.car.id
+      and following.leadSpeedMps<6
+    if (flagged and not blockedLane) or not ahead or ego.speed<8 or ahead.forward>planRange then return nil end
     if parameters.gt3SoloBattleJointEnabled and ahead.car.snapshotTime then
       local track=M.opponentTracks[ahead.car.id]
       if ahead.car.hasVelocity==false or not (track and track.velocityConfirmed) then return nil end

@@ -182,6 +182,11 @@ local YELLOW_CLEAR_KPH = 15
 local YELLOW_STOP_HOLD_S = 3
 local YELLOW_CLEAR_HOLD_S = 5
 local YELLOW_MIN_RACE_TIME_S = 15
+-- A car that cannot move again (in a barrier, on its roof) never reaches the
+-- clear threshold, so the field would crawl at 24 km/h for the rest of the
+-- session. Race control ends its own yellow after this long and the cars pass
+-- the obstacle on their own.
+local YELLOW_MAX_S = 45
 
 local function resetYellow()
   bridgePrev.yellow = {
@@ -194,6 +199,7 @@ local function resetYellow()
     text = nil,
     episode = 0,
     lastRaceTime = nil,
+    startedAt = nil,
   }
 end
 resetYellow()
@@ -227,6 +233,20 @@ local function yellowSector(lapFrac)
   local n = math.floor(lapFrac * 3) + 1
   if n < 1 then n = 1 elseif n > 3 then n = 3 end
   return n
+end
+
+-- Ending a yellow always goes through here, so the watch list, the sector and
+-- the green event cannot drift apart.
+local function endYellow(events, text, playerLap)
+  local y = bridgePrev.yellow
+  local episode = y.episode
+  y.active = false
+  y.sector = nil
+  y.text = nil
+  y.watch = {}
+  y.clearSince = nil
+  y.startedAt = nil
+  pushEvent(events, string.format('green:yellow:%d', episode), text, 'green', playerLap)
 end
 
 -- Drive the local-yellow state machine from the publisher so the mission stays
@@ -267,6 +287,7 @@ local function updateYellow(state, standings, stateName, speedById, playerLap, e
     y.episode = y.episode + 1
     y.active = true
     y.clearSince = nil
+    y.startedAt = raceTime
     y.watch = {}
     for id in pairs(stopped) do y.watch[id] = true end
     y.sector = yellowSector(car and car.lapFrac)
@@ -281,31 +302,33 @@ local function updateYellow(state, standings, stateName, speedById, playerLap, e
       -- Never call a local yellow once the race is over or back on the grid.
       resetYellow()
     else
-      -- A car that stopped after the yellow came out also holds it.
+      -- A car that stopped after the yellow came out also holds it, but a car
+      -- that has taken the flag or left the race cannot: it may be parked at
+      -- walking pace in the pits for the rest of the session.
+      local finished = {}
+      for _, c in ipairs(standings) do if c.finished == true then finished[c.id] = true end end
       for id in pairs(stopped) do y.watch[id] = true end
       local stillSlow = false
       for id in pairs(y.watch) do
         local speed = speedById[id]
-        if not speed then
-          y.watch[id] = nil          -- gone from the race
+        if not speed or finished[id] then
+          y.watch[id] = nil          -- gone from the race, or already finished
         elseif speed > YELLOW_CLEAR_KPH then
           y.watch[id] = nil          -- moving again
         else
           stillSlow = true
         end
       end
-      if stillSlow then
+      if stillSlow and raceTime - (y.startedAt or raceTime) < YELLOW_MAX_S then
         y.clearSince = nil
+      elseif stillSlow then
+        -- Somebody is not coming back. Holding the whole field at 24 km/h for
+        -- the rest of the race is worse than passing one stopped car.
+        endYellow(events, 'GREEN FLAG \226\128\148 YELLOW TIME LIMIT', playerLap)
       else
         y.clearSince = y.clearSince or raceTime
         if raceTime - y.clearSince >= YELLOW_CLEAR_HOLD_S then
-          y.active = false
-          y.sector = nil
-          y.text = nil
-          y.watch = {}
-          y.clearSince = nil
-          pushEvent(events, string.format('green:yellow:%d', y.episode),
-            'GREEN FLAG \226\128\148 TRACK CLEAR', 'green', playerLap)
+          endYellow(events, 'GREEN FLAG \226\128\148 TRACK CLEAR', playerLap)
         end
       end
     end

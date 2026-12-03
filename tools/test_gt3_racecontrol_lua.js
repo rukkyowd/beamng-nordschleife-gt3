@@ -51,10 +51,11 @@ var YELLOW_CLEAR_KPH = 15;
 var YELLOW_STOP_HOLD_S = 3;
 var YELLOW_CLEAR_HOLD_S = 5;
 var YELLOW_MIN_RACE_TIME_S = 15;
+var YELLOW_MAX_S = 45;
 
 // Mirrors updateYellow() in gt3RaceControl.lua: only the decisions, no Lua.
 function makeYellow() {
-  return { active: false, stoppedSince: {}, watch: {}, clearSince: null, events: [] };
+  return { active: false, stoppedSince: {}, watch: {}, clearSince: null, startedAt: null, events: [] };
 }
 
 function stepYellow(y, cars, stateName, t) {
@@ -81,6 +82,7 @@ function stepYellow(y, cars, stateName, t) {
   if (triggered) {
     y.active = true;
     y.clearSince = null;
+    y.startedAt = t;
     y.watch = {};
     Object.keys(stopped).forEach(function (id) { y.watch[id] = true; });
     y.events.push('yellow');
@@ -95,17 +97,25 @@ function stepYellow(y, cars, stateName, t) {
     return y;
   }
 
+  var finished = {};
+  cars.forEach(function (c) { if (c.finished) finished[c.id] = true; });
   Object.keys(stopped).forEach(function (id) { y.watch[id] = true; });
 
   var stillSlow = false;
   Object.keys(y.watch).forEach(function (id) {
     var car = cars.filter(function (c) { return String(c.id) === String(id); })[0];
-    if (!car || car.speed > YELLOW_CLEAR_KPH) delete y.watch[id];
+    if (!car || car.speed > YELLOW_CLEAR_KPH || finished[car.id]) delete y.watch[id];
     else stillSlow = true;
   });
 
-  if (stillSlow) {
+  if (stillSlow && t - (y.startedAt == null ? t : y.startedAt) < YELLOW_MAX_S) {
     y.clearSince = null;
+  } else if (stillSlow) {
+    y.active = false;
+    y.watch = {};
+    y.clearSince = null;
+    y.startedAt = null;
+    y.events.push('green');
   } else {
     if (y.clearSince == null) y.clearSince = t;
     if (t - y.clearSince >= YELLOW_CLEAR_HOLD_S) {
@@ -260,6 +270,49 @@ test('yellow mirror: a finish drops the local yellow instead of calling green', 
   stepYellow(y, [{ id: 7, speed: 0 }], 'finished', 24);
   assertEqualFalse(y.active, 'finish drops the yellow');
   if (y.events.join(',') !== 'yellow') throw new Error('no green event after the finish, got ' + y.events);
+});
+
+test('yellow mirror: a wreck that never moves again clears on the 45 s cap', function () {
+  var y = makeYellow();
+  var cars = [{ id: 7, speed: 0 }];
+  stepYellow(y, cars, 'racing', 20);
+  stepYellow(y, cars, 'racing', 23);
+  assertEqualTrue(y.active, 'yellow after 3 s stopped');
+
+  stepYellow(y, cars, 'racing', 67.9);
+  assertEqualTrue(y.active, 'a car stuck at 0 km/h holds the flag below the cap');
+
+  stepYellow(y, cars, 'racing', 68);
+  assertEqualFalse(y.active, 'the cap ends a yellow nobody can clear');
+  if (y.events.join(',') !== 'yellow,green') throw new Error('expected yellow then green, got ' + y.events);
+
+  // The saved car keeps racing: no stale watch entry holds a new yellow.
+  stepYellow(y, [{ id: 7, speed: 40 }], 'racing', 70);
+  assertEqualTrue(y.watch === undefined || Object.keys(y.watch).length === 0, 'watch list emptied');
+});
+
+test('yellow mirror: a finished car cannot hold the local yellow', function () {
+  var y = makeYellow();
+  stepYellow(y, [{ id: 7, speed: 0 }], 'racing', 20);
+  stepYellow(y, [{ id: 7, speed: 0 }], 'racing', 23);
+  assertEqualTrue(y.active, 'yellow active');
+
+  // The wreck is recovered; a finisher is parked in the pits at walking pace.
+  var field = [{ id: 7, speed: 40 }, { id: 9, speed: 6, finished: true }];
+  stepYellow(y, field, 'racing', 30);
+  stepYellow(y, field, 'racing', 34.9);
+  assertEqualTrue(y.active, 'still clearing during the 5 s hold');
+  stepYellow(y, field, 'racing', 35);
+  assertEqualFalse(y.active, 'a car that took the flag does not hold the yellow');
+});
+
+test('yellow source: wreck cap, finished exclusion and one green path', function () {
+  assertMatch(/YELLOW_MAX_S = 45\b/, '45 s cap on a local yellow');
+  assertMatch(/y\.startedAt = raceTime/, 'the cap counts from the yellow coming out');
+  assertMatch(/if not speed or finished\[id\] then/, 'finished cars cannot hold the flag');
+  assertMatch(/local function endYellow\(events, text, playerLap\)/, 'one exit path sets the flag state');
+  assertMatch(/endYellow\(events, 'GREEN FLAG/, 'both clears go through endYellow');
+  assertMatch(/YELLOW TIME LIMIT/, 'the time-limit clear is distinguishable');
 });
 
 function assertEqualTrue(v, msg) { if (v !== true) throw new Error(msg + ': expected true'); }
