@@ -149,3 +149,26 @@ The garage footer dot (see §2) separates payload problems from layout problems.
 Payloads themselves can only go missing if a `settings/*.json` record is
 unreadable: those reads and the fuel write go through `readJson`/`pcall`, so a
 missing or corrupt record is just a default.
+
+## 8. Setup interrupted — "Grid participant is outside the starting grid"
+
+**Symptom.** The garage reads *Setup interrupted* and its footer names a car and
+a distance: `Grid participant is outside the starting grid: 80067 (1366 m from
+the start line)`.
+
+**Cause.** `core_multiSpawn` parks a fresh racer group on a staging line near
+Doettinger Hoehe, then the game's start-position pass moves each car onto the
+mission's grid. The map only carries five racer start objects, so any grid
+larger than five leaves the extra racers on that staging line a lap away, and
+the warm-up guard refuses to launch them from there.
+
+**Fix.** `script.lua` seats the racers the level did not place on their
+`Racer Start N` slot (`C:seatGridSlots`) before the guard runs, using the same
+`map.safeTeleport` as the restart path and only moving a car that is more than
+five metres off its slot. `tools/test_gt3_grid_size.py` fails when a racer has
+no named slot with a position and rotation, and `tools/test_native_governor.py`
+covers the seating itself.
+
+**Where to look.** `beamng.log`: `Seated N racers the level left at the spawn
+staging line.` confirms the repair; a guard failure after that means the slot
+file and the roster disagree.

@@ -1220,6 +1220,40 @@ end
 
 
 
+-- The map ships five racer start objects, so the game's start-position pass
+-- seats only the first five racers and leaves the rest at multiSpawn's staging
+-- line near Doettinger Hoehe, more than a kilometre behind the grid. Seat the
+-- racers the level did not place before the launch guard looks at them, with
+-- the same teleport the restart path uses.
+function C:seatGridSlots(ids)
+  local path = '/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json'
+  local data = jsonReadFile and jsonReadFile(path)
+  if not data or not data.startPositions then
+    data = jsonReadFile and jsonReadFile('mods/unpacked/scintillagt3races'..path)
+  end
+  if not data or not data.startPositions then return 0 end
+  local slots = {}
+  for _, position in ipairs(data.startPositions) do
+    if position.name and position.pos and position.rot then slots[position.name] = position end
+  end
+  local seated = 0
+  for index, id in ipairs(ids) do
+    local slot = slots['Racer Start '..index]
+    local car = slot and be:getObjectByID(id)
+    if car and car.getPosition then
+      local p, r = slot.pos, slot.rot
+      if car:getPosition():squaredDistance(vec3(p[1], p[2], p[3])) > 25 then
+        map.safeTeleport(id, p[1], p[2], p[3], r[1], r[2], r[3], r[4], true, nil, false, true, true)
+        seated = seated + 1
+      end
+    end
+  end
+  if seated > 0 then
+    log('I', 'GT3-Governor', string.format('Seated %d racers the level left at the spawn staging line.', seated))
+  end
+  return seated
+end
+
 function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
   self:updateVehicleIds(transData)
@@ -1257,6 +1291,8 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
     ids = {}
     for _, slot in ipairs(formationSlots) do ids[#ids+1] = slot.id end
   end
+  if sessionMode == 'warmup' then self:seatGridSlots(ids) end
+
   for _,id in ipairs(sessionMode == 'formation' and {} or ids) do
 
     local veh=assert(be:getObjectByID(id),'Grid participant missing: '..tostring(id))
@@ -1267,7 +1303,9 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
       local allowance=math.max(150,#self.aiVehIds*12+50)
 
-      assert(position and position:squaredDistance(start.pos)<=allowance*allowance,'Grid participant is outside the starting grid: '..tostring(id))
+      assert(position and position:squaredDistance(start.pos)<=allowance*allowance,
+        'Grid participant is outside the starting grid: '..tostring(id)..
+        ' ('..(position and math.floor(math.sqrt(position:squaredDistance(start.pos))) or -1)..' m from the start line)')
 
     end
 

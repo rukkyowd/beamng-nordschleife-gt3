@@ -37,6 +37,16 @@ grid = [slot for slot in positions if slot.get('group') == 'start']
 assert len(grid) >= racer_count + 1, \
     'a %d-car grid needs %d slots, the race file has %d' % (
         racer_count + 1, racer_count + 1, len(grid))
+# The map only carries five racer start objects, so the game seats the first
+# five and the mission seats the rest (script.lua seatGridSlots). Without a
+# named slot and transform for every racer the extras stay at the spawn staging
+# line, a kilometre behind the grid.
+for n in range(1, racer_count + 1):
+    slot = next((s for s in positions if s.get('name') == 'Racer Start %d' % n), None)
+    assert slot, 'racer %d has no Racer Start %d slot to be seated on' % (n, n)
+    assert len(slot.get('pos') or []) == 3 and len(slot.get('rot') or []) == 4, \
+        'Racer Start %d has no position/rotation' % n
+
 index = info['playerStartIndex']
 assert 1 <= index <= len(positions), 'playerStartIndex %r is outside startPositions' % index
 assert positions[index - 1]['name'] == 'Player Start', \

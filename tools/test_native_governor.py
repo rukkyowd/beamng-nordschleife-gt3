@@ -27,8 +27,12 @@ function V:cross(b) return vec3(self.y*b.z-self.z*b.y,self.z*b.x-self.x*b.z,self
 commands = {}; pos=vec3(0,0,0)
 vehicle = {queueLuaCommand=function(_,cmd) commands[#commands+1]=cmd end,
  getPosition=function() return pos end, getVelocity=function() return vec3(40,0,0) end}
-be = {getObjectByID=function(_,id) assert(id==101); return vehicle end}
-controller = {setFreeze=function() end, getControllerSafe=function() end}
+-- 101 is the racer and 7 the comfort car; AI mode enrols both, as it does
+-- in a race where the player's car is handed to the same engine.
+be = {getObjectByID=function(_,id) assert(id==101 or id==7); return vehicle end}
+-- getController returns nil for a config without the optional GT3 controllers;
+-- the queued launch commands guard on it exactly that way.
+controller = {setFreeze=function() end, getControllerSafe=function() end, getController=function() return nil end}
 electrics={values={}}
 ai = {gt3NativeRaceVersion=650034,setParameters=function(p) params=params or {}; for k,v in pairs(p) do params[k]=v end end, setAggression=function(v) aggression=v end,
  signalGo=function() end, setRacing=function() end,
@@ -47,9 +51,9 @@ source=(mission/'script.lua').read_text()
 native=(root/'lua/vehicle/gt3/nativeAi.lua').read_text()
 lua.globals().nativeRevision=int(re.search(r'M\.gt3NativeRaceVersion = (\d+)',native).group(1))
 lua.execute('requireForMission=require')
-# This traversal also checks human-reset exclusion. Exercise that supported
-# mode explicitly even when the current exhibition defaults to all-AI.
-factory = lua.execute(source.replace('local ALL_AI_MODE=true','local ALL_AI_MODE=false'))
+# The production default mode is AI; the human-reset exclusion states its own
+# mode where it is asserted instead of relying on a retired global.
+factory = lua.execute(source)
 lua.globals().governor = factory()
 # Expose the production sector table so assertions follow SECTOR_TUNINGS
 # instead of a snapshot that goes stale whenever pace is retuned.
@@ -68,7 +72,9 @@ assert(governor.fullTelemetryIds==nil, 'explicit telemetry stop must not restart
 governor.raceActive=false
 governor.mission={mgr={states={states={race={active=true,transitionStack={aiVehIds={101,102,103}}}}},variables={get=function(_,name) assert(name=='playerId');return 7 end}}}
 governor:updateVehicleIds()
-assert(#governor.aiVehIds==3,'complete authoritative roster must replace early partial grid')
+-- The stack roster replaces the partial grid, and the comfort car is enrolled
+-- with it because this governor is in AI mode (the launch hands it to the AI).
+assert(#governor.aiVehIds==4,'complete authoritative roster must replace early partial grid')
 governor.mission=nil; governor.aiVehIds={101}
 -- Telemetry physics/filesystem behavior is exercised in test_fulltelemetry.py.
 governor.updateFullTelemetry=function() end
@@ -151,7 +157,11 @@ assert(governor.lastNode[101]==0, 'lap wrap')
 governor.lastNode[101]=743
 governor:onVehicleReset(101); runCommands()
 assert(safety==getTuning(743).safety and speedMode=='off')
+-- The comfort car is only protected while the driver owns it, so state the
+-- mode rather than relying on the retired ALL_AI_MODE global.
+governor:setPlayerDriver('human')
 governor:onVehicleReset(7); assert(#commands==0, 'human reset protected')
+governor:setPlayerDriver('ai')
 -- Optional Peregrinus API absence must keep stock native AI working.
 ai.setSafetyDistance=nil; ai.setLateralOffsetRange=nil; ai.setLateralOffsetScale=nil
 governor:onVehicleReset(101); runCommands()
@@ -160,9 +170,21 @@ governor:onStop(); runCommands(); assert(not governor.raceActive and not params.
 governor.aiVehIds={101};governor:loadNodes();pos=vec3(800,-1250,350)
 governor:startRaceLaunch();runCommands()
 assert(not governor.raceActive and governor.launchError:find('outside the starting grid'))
+-- The level seats only the racers it has start objects for; the mission seats
+-- the rest, and must not disturb a car that already sits on its slot.
+map={safeTeleport=function(id,x,y,z,rx,ry,rz,rw) teleported={id=id,pos={x,y,z},rot={rx,ry,rz,rw}} end}
+pos=vec3(800,-1250,350)
+assert(governor:seatGridSlots({101})==1,'a racer left at the spawn staging line must be seated')
+local firstSlot=raceData.startPositions[1]
+assert(teleported and teleported.id==101,'seatGridSlots moved the wrong car')
+assert(teleported.pos[1]==firstSlot.pos[1] and teleported.pos[2]==firstSlot.pos[2],'seatGridSlots used the wrong slot')
+assert(teleported.rot[4]==firstSlot.rot[4],'seatGridSlots dropped the slot rotation')
+teleported=nil
+pos=vec3(firstSlot.pos[1],firstSlot.pos[2],firstSlot.pos[3])
+assert(governor:seatGridSlots({101})==0,'a car already on its slot must not be teleported')
 ''')
 lua.execute('require=requireForMission')
-all_ai_factory=lua.execute(source.replace('local ALL_AI_MODE=false','local ALL_AI_MODE=true'))
+all_ai_factory=lua.execute(source.replace('local ALL_AI_EXHIBITION=false','local ALL_AI_EXHIBITION=true'))
 lua.globals().allAiGovernor=all_ai_factory()
 lua.execute('''
 allAiGovernor.playerVehicleId=7
