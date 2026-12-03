@@ -1,0 +1,98 @@
+{
+  "apps": [
+    {
+      "appName": "gt3Timing",
+      "placement": {
+        "top": "20px",
+        "right": "20px",
+        "width": "384px",
+        "height": "144px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "gt3Cluster",
+      "placement": {
+        "bottom": "20px",
+        "right": "20px",
+        "width": "384px",
+        "height": "106px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "gt3Relative",
+      "placement": {
+        "bottom": "126px",
+        "right": "20px",
+        "width": "384px",
+        "height": "168px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "gt3Draft",
+      "placement": {
+        "bottom": "294px",
+        "right": "20px",
+        "width": "384px",
+        "height": "44px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "gt3Ticker",
+      "placement": {
+        "bottom": "20px",
+        "left": "0px",
+        "right": "0px",
+        "margin": "auto",
+        "width": "400px",
+        "height": "32px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "damageApp",
+      "appVersion": 3,
+      "placement": {
+        "top": "310px",
+        "left": "270px",
+        "width": "168.75px",
+        "height": "280px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "gt3CrewChief",
+      "placement": {
+        "top": "310px",
+        "left": "20px",
+        "width": "240px",
+        "height": "60px"
+      },
+      "settings": {}
+    },
+    {
+      "appName": "gt3RaceEvents",
+      "placement": {
+        "top": "0px",
+        "left": "0px",
+        "width": "100%",
+        "height": "100%"
+      },
+      "settings": {}
+    }
+  ],
+  "description": "Scintilla GT3 Races driver HUD: the 1280x720 reflow of the race suite trimmed to timing, cluster, relative, draft, ticker, damage, crew chief and the race-events overlay that hosts the garage.",
+  "removedApps": {
+    "gameplayApps": 1,
+    "messages": 1,
+    "secondaryApps": 1,
+    "tasklist": 1,
+    "utilityApps": 1
+  },
+  "title": "Scintilla GT3 Race (Driver)",
+  "type": "aiRaceMissionDriver",
+  "version": 1.0
+}

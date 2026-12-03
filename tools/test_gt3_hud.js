@@ -240,6 +240,36 @@ blueLapped.send({session: {state: 'racing', cars: 2, sessionTime: 60},
   standings: [{id: 2, pos: 1, lap: 3}, {id: 1, pos: 2, lap: 2, isPlayer: true}]});
 assert.ok(blueLapped.scope.hud.wipes.some(w => w.color === 'blue'), 'lapped P2 still gets the blue flag');
 
+// The publisher sends the fastest-lap trace only when the reference lap
+// changes and at least every 5 s, so the timing panel must keep using the last
+// trace it received on the payloads in between.
+const traceTiming = mount('GT3Timing');
+const withTrace = JSON.parse(JSON.stringify(data));
+withTrace.standings[0].lapElapsed = 100;
+withTrace.standings[0].lapFrac = 0.5;
+withTrace.standings[0].referenceTrace = [{f: 0, t: 0}, {f: 0.5, t: 71}, {f: 1, t: 142}];
+withTrace.standings[0].referenceLapNo = 1;
+withTrace.standings[0].referenceLapTime = 142;
+traceTiming.send(withTrace);
+assert.ok(traceTiming.scope.hud.liveDelta, 'live delta is computed from the reference trace');
+const noTrace = JSON.parse(JSON.stringify(withTrace));
+delete noTrace.standings[0].referenceTrace;
+noTrace.standings[0].lapElapsed = 101;
+traceTiming.send(noTrace);
+assert.ok(traceTiming.scope.hud.liveDelta, 'the last reference trace survives a payload that omits it');
+const newTrace = JSON.parse(JSON.stringify(withTrace));
+newTrace.standings[0].lapElapsed = 105;
+newTrace.standings[0].referenceTrace = [{f: 0, t: 0}, {f: 0.5, t: 70}, {f: 1, t: 140}];
+newTrace.standings[0].referenceLapNo = 2;
+newTrace.standings[0].referenceLapTime = 140;
+traceTiming.send(newTrace);
+assert.equal(traceTiming.scope.hud.liveDelta, '+35.00', 'a new reference lap replaces the cached trace');
+const clearedTrace = JSON.parse(JSON.stringify(withTrace));
+clearedTrace.standings[0].referenceLapNo = undefined;
+clearedTrace.standings[0].referenceLapTime = undefined;
+traceTiming.send(clearedTrace);
+assert.equal(traceTiming.scope.hud.liveDelta, '', 'a reset reference lap drops the cached trace');
+
 cluster.stream({electrics: {wheelspeed: 60, rpmTacho: 7000, gearIndex: 4, fuelVolume: 5,
   fuelCapacity: 100, gt3ABSLevel: 1, gt3TCLevel: 3, gt3EngineMap: 1, gt3PitLimiter: 1},
   engineInfo: [0, 8400]});

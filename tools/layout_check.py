@@ -28,6 +28,7 @@ LAYOUTS = (
     ('aiRace.uilayout.json', 1920, 1080),
     ('aiRaceMission.uilayout.json', 1920, 1080),
     ('aiRaceMissionCompact.uilayout.json', 1280, 720),
+    ('aiRaceMissionDriver.uilayout.json', 1280, 720),
 )
 
 OVERLAY = 'gt3RaceEvents'
@@ -149,11 +150,40 @@ def check(path, width, height):
     return problems, pairs
 
 
+def registration(path, seen):
+    """BeamNG registers a layout by its ``type``, not by its file name.
+
+    ``ui_appLayouts.setUsedLayout('aiRaceMissionDriver')`` only logs
+    "layout not found" when the file declares another type, which leaves the
+    HUD with no apps at all. That shipped once: the driver layout was copied
+    from the compact one and kept ``"type": "aiRaceMissionCompact"``, so the
+    garage card never appeared on a driver-profile run.
+    """
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except Exception as exc:
+        return ['%s: unreadable (%s)' % (path.name, exc)]
+    expected = path.name[:-len('.uilayout.json')]
+    problems = []
+    kind = data.get('type')
+    if kind != expected:
+        problems.append('%s: type is %r; BeamNG looks it up as %r'
+                        % (path.name, kind, expected))
+    if kind in seen:
+        problems.append('%s: type %r is also declared by %s'
+                        % (path.name, kind, seen[kind]))
+    else:
+        seen[kind] = path.name
+    return problems
+
+
 def main():
     failed = False
+    seen = {}
     for filename, width, height in LAYOUTS:
         path = LAYOUT_DIR / filename
         problems, pairs = check(path, width, height)
+        problems.extend(registration(path, seen))
         print('== %s (%dx%d)' % (filename, width, height))
         if pairs:
             print('   overlapping pairs (painted in listed order, later = on top):')

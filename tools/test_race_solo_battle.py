@@ -671,6 +671,37 @@ local bothBlocked=b.update(surface,ego,{firstOpening,closesOpening},options,.04,
 assert(bothBlocked.passPhase=='abort' and bothBlocked.path.target==0 and not bothBlocked.replannedPassFromVehicleId,
   'return safely when neither path can fit')
 assert(checkedAlternatives>=2)
+b.reset()
+oldPassPath.target=2.35
+b.pass={id=25,phase='pass',path=oldPassPath}
+local staysOut=b.update(surface,ego,{firstOpening,closesOpening},options,.04,10,{condition=1})
+assert(staysOut.replannedPassFromVehicleId==25 and staysOut.passPhase=='pass'
+  and staysOut.path.target>=oldPassPath.target+.25 and staysOut.path.commitment==25,
+  'keep attacking on the same side when a checked wider line is open and the crossover is blocked')
+b.reset()
+ego.speed,ego.vel.x,ego.pos.y=55,55,2.35
+firstOpening.lateral,firstOpening.vel.x=2.35,48
+pathModule.check=function(_,path)
+  if path==oldPassPath then return nil,'traffic_clearance',nil,25 end
+  if path.target>2.35 and path.transition<ego.speed*1.8 then return .5 end
+  return nil,'traffic_clearance',nil,25
+end
+b.pass={id=25,phase='pass',path=oldPassPath}
+local quickerCorrection=b.update(surface,ego,{firstOpening},options,.04,10,{condition=1})
+assert(quickerCorrection.passPhase=='pass' and quickerCorrection.replannedPassFromVehicleId==25,
+  'check a quicker correction when a long pull-out cannot reach the remaining same-side room')
+b.reset()
+ego.speed,ego.vel.x,firstOpening.vel.x=28,28,22
+ego.pos.y,ego.id=0,40
+firstOpening.lateral=0
+local concurrent=ahead({id=30,forward=-2.45,longitudinal=-.2,lateral=-3.15,closing=0,vel={x=28,y=0,z=0}})
+pathModule.check=function() return 1 end
+local sharedOpening=b.update(surface,ego,{firstOpening,concurrent},options,.04,10,{condition=1})
+assert(sharedOpening.path and sharedOpening.path.target<0
+  and sharedOpening.pathCandidates[2].rejection=='contested_opening'
+  and sharedOpening.pathCandidates[2].blockingVehicleId==30,
+  'a level attacker has priority on its side while the other car can use the opposite opening')
+ego.id=nil
 pathModule.check=realCheck
 
 local driverProfiles=require('gt3/raceSoloPlanner').driverProfiles
@@ -823,18 +854,18 @@ b.reset()
 ego.speed,ego.vel.x,ego.pos.y=40,40,-2.65
 surface.profile.driveCalibration={}
 local clearedRival=ahead({id=35,forward=-17,longitudinal=-14.75,lateral=-2.65,vel={x=35,y=0,z=0}})
-local settledPass={station=0,trackLength=1000,transition=20,initial=0,target=-2.65,slope=0,commitment=35,joint=true}
+local settledPass={station=0,trackLength=1000,transition=20,initial=0,target=-2.65,slope=0,commitment=35}
 b.pass={id=35,phase='pass',path=settledPass}
 pathModule.check=function() return 1 end
 local mergeEntrySpeed=36
 package.loaded['gt3/raceSoloPlanner']={passEntrySpeed=function(_,_,_,_,candidate)
   return candidate==settledPass and 48 or mergeEntrySpeed
 end}
-local keepPassingLane=b.update(surface,ego,{clearedRival},jointOptions,.27,10,{condition=1})
+local keepPassingLane=b.update(surface,ego,{clearedRival},options,.27,10,{condition=1})
 assert(keepPassingLane.path==settledPass and keepPassingLane.passPhase=='pass',
   'defer a discretionary return that would require braking on an otherwise clear straight')
 mergeEntrySpeed=40
-local pacedMerge=b.update(surface,ego,{clearedRival},jointOptions,.27,10,{condition=1})
+local pacedMerge=b.update(surface,ego,{clearedRival},options,.27,10,{condition=1})
 assert(pacedMerge.passPhase=='merge' and pacedMerge.path.target==0,
   'merge when the return can hold the existing pace')
 surface.profile.driveCalibration=nil
@@ -1211,6 +1242,12 @@ for _=1,6 do defending=b.update(turn,followEgo,{trainLead,trainChaser},options,.
 assert(defending.mode=='defend' and defending.side==1 and defending.offsetM>.3,
   'hold the inside line while following a car that cannot be passed')
 b.reset()
+followEgo.speed,followEgo.vel.x,trainLead.vel.x,trainChaser.vel.x=55,55,55,58
+local fastDefense=b.update(turn,followEgo,{trainLead,trainChaser},options,.05,9,observations)
+assert(fastDefense.mode~='defend' or fastDefense.path,
+  'require a checked cover before moving off line at race speed')
+b.reset()
+followEgo.speed,followEgo.vel.x,trainLead.vel.x,trainChaser.vel.x=30,30,30,33
 -- Nose to tail is not an attack position: from eight metres back the inside
 -- lane is off the road and the late apex cuts across the rival, so nothing is
 -- legal. Give the room back instead of following through the corner.
@@ -1271,7 +1308,60 @@ local moverResult
 for _=1,3 do moverResult=b.update(pinchCorner,tightEgo,{mover},yellowOptions,.05,9,observations) end
 assert(not moverResult.path,'a moving rival is still not overtaken under a local yellow')
 package.loaded['gt3/raceSoloPlanner']=solidPlanner
+-- A car that has already stopped behind a wreck cannot build the eight metres
+-- per second a normal pull-out assumes. The blocked-lane exception sat behind
+-- that speed gate, so the ego stayed at 0 km/h with a zero speed cap while the
+-- stopped car held the yellow alive: a deadlock the mission watchdog could not
+-- break, because every reset re-latched the same stop hold.
+local crawlSurface={profile={lengthM=1000}}
+function crawlSurface.sampleAtStation(station)
+  return {s=station,kL=0,kN=0,lateral={0,1,0},left={0,1,0},tangent={1,0,0},up={0,0,1},
+    center={station,0,0},preferred={station,0,0},roadLow=-6,roadHigh=6,low=-6,high=6}
+end
+function crawlSurface.project(pos)
+  return {s=pos.x,preferred={pos.x,0,0},lateral={0,1,0},left={0,1,0},tangent={1,0,0},
+    low=-6,high=6,roadLow=-6,roadHigh=6}
+end
+crawlSurface.reference=crawlSurface.sampleAtStation(0)
+function crawlSurface.projectPreferred() return crawlSurface.reference end
+-- Measured from the stuck car: ego offset -1.23 m, spun rival +1.95 m and
+-- 3.5 m up the road, so the lane is blocked and the stop hold is latched.
+local stuckEgo={id=50,pos={x=0,y=-1.23,z=0},width=2,length=4.5,speed=0,
+  dirVec={x=1,y=0,z=0},rightVec={x=0,y=1,z=0},vel={x=0,y=0,z=0}}
+local spunRival={id=51,forward=5.8,longitudinal=8.05,lateral=0,bodyLength=4.5,width=2,
+  closing=0,threat=1,vel={x=0,y=0,z=0},pos={x=5.8,y=1.95,z=0},dirVec={x=.707,y=.707,z=0}}
+local function crawlFrom(parameters)
+  b.reset()
+  local result
+  for _=1,3 do result=b.update(crawlSurface,stuckEgo,{spunRival},parameters,.05,9,observations) end
+  return result
+end
+local crawlUnderYellow=crawlFrom(yellowOptions)
+assert(crawlUnderYellow.path and crawlUnderYellow.passPhase=='pass',
+  'plan a lane round a stopped car from a standstill behind it')
+assert(crawlUnderYellow.speedCap and crawlUnderYellow.speedCap>0 and not crawlUnderYellow.stopHold,
+  'a committed lane round the wreck releases the zero stop hold')
+assert(math.abs(crawlUnderYellow.path.target)>=1.4,
+  'the standstill pull-out aims clear of the wreck instead of nudging past it')
+local crawlPaths=require('gt3/raceSoloBattlePath')
+local earlyMove=math.abs(crawlPaths.offsetAt(crawlUnderYellow.path,4)
+  -crawlPaths.offsetAt(crawlUnderYellow.path,0))
+assert(earlyMove>=.15,
+  'the crawl leaves the blocked line in its first metres, not after the wreck: '..earlyMove)
+local crawlClear=crawlFrom(options)
+assert(crawlClear.path and crawlClear.speedCap and crawlClear.speedCap>0 and not crawlClear.stopHold,
+  'the same standstill escape works without a local yellow')
+b.reset()
+-- The exception must stay narrow: a rival still rolling under a local yellow
+-- is not overtaken, and neither is one that is merely slow rather than unable
+-- to move.
+local rollingRival={id=52,forward=28,longitudinal=30.25,lateral=0,bodyLength=4.5,width=2,
+  closing=0,threat=1,vel={x=20,y=0,z=0},pos={x=30.25,y=1.95,z=0}}
+local rolling
+for _=1,3 do rolling=b.update(crawlSurface,stuckEgo,{rollingRival},yellowOptions,.05,9,observations) end
+assert(not rolling.path,'a rolling rival is still not passed under a local yellow')
+b.reset()
 b.reset()
 """)
 
-print("PASS following, stop and release, isolated opponent caps and both surveyed pass paths")
+print("PASS following, stop and release, standstill crawl round a stopped car, isolated opponent caps and both surveyed pass paths")

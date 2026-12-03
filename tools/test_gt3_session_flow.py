@@ -31,7 +31,13 @@ function deepcopy(source)
   for k,v in pairs(source) do copy[k]=v end
   return copy
 end
-function jsonReadFile(path) return path=='race' and race or survey end
+function jsonReadFile(path)
+  if path=='race' then return race end
+  -- BeamNG raises on a file that does not exist yet. The garage records start
+  -- out missing, so reading them must not break the broadcast.
+  if path:find('^settings/') then error('could not open '..path) end
+  return survey
+end
 function serialize() return '{}' end
 function log(level,tag,message) assert(level~='E',message) end
 local sent
@@ -54,7 +60,7 @@ end
 be={getObjectByID=function(_,id) return cars[id] end}
 local placed={}
 map={safeTeleport=function(id,x,y,z,rx,ry,rz,rw,statics,visibility,traffic,centered,repair)
-  assert(repair and not placed[id])
+  assert(repair)
   placed[id]=vec3(x,y,z)
 end}
 local vars={['$abs_slipratiotarget']=3}
@@ -124,8 +130,8 @@ getmetatable(vec3(0,0,0)).cross=function(a,b)
   return vec3(a.y*b.z-a.z*b.y,a.z*b.x-a.x*b.z,a.x*b.y-a.y*b.x)
 end
 local cam={}
-commands={setFreeCamera=function() cam.free=true end,setGameCamera=function() cam.game=true end}
-core_camera={setByName=function() end,setPosRot=function(_,x,y,z) cam.pos=vec3(x,y,z) end}
+commands={setFreeCamera=function() cam.free=true; cam.active='free' end,setGameCamera=function() cam.game=true end}
+core_camera={setByName=function(_,name) cam.active=name end,getActiveCamName=function() return cam.active end,setPosRot=function(_,x,y,z) cam.pos=vec3(x,y,z) end}
 castRay=function() return nil end
 cars[1].getPosition=function() return vec3(0,0,0) end
 cars[1].getDirectionVector=function() return vec3(0,1,0) end
@@ -144,7 +150,10 @@ assert(raceCalls==0 and not raceNode.pinOut.active.value)
 assert(not session:changeSetup('bias',30))
 assert(session:changeSetup('bias',65) and session:changeSetup('wing',11) and session:changeSetup('frontPressure',27))
 assert(session:requestStart(4) and not session:requestStart(1))
-session:update(.01)
+assert(sent.startCover,'Cover must arrive before grid placement')
+session:update(.15)
+assert(tuningCalls==0 and not next(placed))
+session:update(.15)
 assert(tuningCalls==1 and session.waiting and not next(placed))
 session:update(1)
 assert(not next(placed))
@@ -164,14 +173,27 @@ session:update(.4)
 assert(script.formation and session.phase=='STAGING_ROLLING')
 sessionModule.gearConfirmed(session.token,1,1)
 assert(not session.gearReady[1])
+local originalToken=session.token
+session:update(5.1)
+assert(session.rearmed and not session.error and session.prepared)
+session:update(.4)
+for id=1,5 do sessionModule.gearConfirmed(session.token,id,3) end
+session:update(5.1)
+assert(not session.error and session.halted and #session.blockers==1 and session.blockers[1].slot,
+  'A failed rollout reports named blockers and stops the loop instead of failing the session')
+sessionModule.retryRollout(originalToken)
+assert(session.token==originalToken and session.gridSlot==4 and session.setup.bias==65 and not session.error)
+session:update(.4)
 for id=1,6 do gears[id]=true; sessionModule.gearConfirmed(session.token,id,3) end
 session:update(.01)
-assert(session.phase=='ROLLING_COUNTDOWN' and not script.raceActive)
+assert(session.phase=='ROLLING_COUNTDOWN' and not script.raceActive and not sent.startCover,
+  'The cover is gone once the cars are on their slots')
 for id=1,6 do assert(math.abs(cars[id].speed*3.6-110)<.001) end
 session:update(.8)
 assert(#radio==0)
 for id=1,6 do sessionModule.wheelsConfirmed(session.token,id) end
 session:update(.8)
+assert(not sent.startCover and session.rollingVisible,'Reveal only after the cars are moving in formation')
 assert(#radio==0)
 session:update(.8)
 assert(#radio==0 and session.distanceToLine>350,'Starting lights must wait until the pack approaches the line')
@@ -183,6 +205,15 @@ assert(#radio==1 and radio[1]==5 and session.distanceToLine>=333 and session.dis
 for i=1,5 do session:update(1) end
 assert(sent.phase=='RACING' and sent.green and sent.lights==0)
 assert(table.concat(radio,',')=='5,4,3,2,1,0')
+local savedFuel
+function jsonWriteFile(_,values) savedFuel=values end
+sessionModule.receiveFuel(session.token,1,55)
+sessionModule.receiveFuel(session.token,2,47)
+assert(session:getFuelRate()==nil,'A single lap must not produce a range estimate')
+sessionModule.receiveFuel(session.token,3,38)
+assert(#savedFuel==2 and session:getFuelRate()==8.5)
+sessionModule.receiveFuel(session.token,4,45)
+assert(session:getFuelRate()==8.5,'A refuel is not a consumption sample')
 assert(script.raceActive and cars[1].commands[#cars[1].commands]:find('setMode("disabled")',1,true))
 raceNode:work()
 assert(raceCalls==1 and raceNode.pinIn.autoStartAI.value and not raceNode.pinIn.rolling.value)

@@ -60,7 +60,10 @@ function deepcopy(source)
   for k,v in pairs(source) do copy[k]=v end
   return copy
 end
+local savedIntent
+function jsonWriteFile(path,value) if path:find("gt3-session-intent",1,true) then savedIntent=deepcopy(value) end end
 function jsonReadFile(path)
+  if path:find("gt3-session-intent",1,true) then return savedIntent end
   if path=='race' then return race end
   if type(path)=='string' and path:find('surface_model.json',1,true) then return survey end
   return nil
@@ -71,6 +74,7 @@ function log(level,tag,message)
 end
 local function resetErrors() errors = {} end
 local function errorText() return table.concat(errors,' || ') end
+function serialize() return "{}" end
 local sent
 guihooks={trigger=function(_,payload) sent=payload end}
 local cars={}
@@ -83,6 +87,7 @@ for id=1,6 do
   cars[id].getVelocity=function() return vec3(0,0,0) end
   cars[id].getPosition=function() return vec3(0,0,0) end
   cars[id].getDirectionVector=function() return vec3(0,1,0) end
+  cars[id].getDirectionVectorUp=function() return vec3(0,0,1) end
 end
 be={getObjectByID=function(_,id) return cars[id] end}
 spawn={safeTeleport=function() end}
@@ -119,8 +124,11 @@ extensions.load=function(name)
 end
 extensions.reload=function() end
 
-local function newScript()
+local function newScript(allAi)
   local script = missionFactory({mission=mission})
+  -- The shipped mission runs all-AI mode; passing false exercises the same
+  -- state machine with the human-grid build flag instead.
+  if allAi == false then function script:isAllAi() return false end end
   script.vehicleRosterMap={}
   script.playerVehicleId=1
   script.aiVehIds={2,3,4,5,6}
@@ -154,7 +162,7 @@ local function attach(script)
 end
 
 -- (a) first load: Start Screen opens the garage, Race enters it.
-local s1 = attach(newScript())
+local s1 = attach(newScript(false))
 s1:onFlowgraphStateStarted('Start Screen', nil, nil)
 assert(s1.sessionFlow, 'Start Screen must open a garage session')
 assert(s1.sessionFlow.phase=='GARAGE_WARMUP', 'garage phase expected, got '..tostring(s1.sessionFlow.phase))
@@ -165,6 +173,15 @@ local token1 = s1.sessionFlow.token
 s1:onFlowgraphStateStarted('Race', nil, nil)
 assert(s1.sessionFlow.token==token1, 'Race must enter the garage it opened')
 assert(s1.sessionFlow.ready and s1.warmup, 'Race must start the warm-up')
+
+-- (a2) all-AI mode ships on: the field is configured from the surveyed grid at
+-- staging, so the pit warm-up launch must not run for the parked player car.
+local s6 = attach(newScript())
+s6:onFlowgraphStateStarted('Start Screen', nil, nil)
+s6:onFlowgraphStateStarted('Race', nil, nil)
+assert(s6.sessionFlow.ready and s6.warmup, 'all-AI mode must warm up the opponents')
+assert(s6.sessionFlow.error==nil, tostring(s6.sessionFlow.error))
+assert(#errors==0, errorText())
 assert(s1.sessionFlow.error==nil, tostring(s1.sessionFlow.error))
 assert(#errors==0, errorText())
 
@@ -229,6 +246,25 @@ assert(not sess5.ready, 'a missing route must not leave the garage ready')
 assert(type(sess5.error)=='string' and sess5.error:find('route is not loaded',1,true),
   'a missing route must latch a readable error, got '..tostring(sess5.error))
 
+-- A finished race reopens the same graph with its stored garage intent.
+local finished=attach(newScript(false))
+finished:onFlowgraphStateStarted('Start Screen')
+finished:onFlowgraphStateStarted('Race')
+local old=finished.sessionFlow
+assert(old.ready)
+assert(old:changeSetup('fuel',49))
+old:selectGrid(4)
+old:finish()
+local finishState={id=51,name='Finish Screen',active=true,transitionStack={aiVehIds={2,3,4,5,6}}}
+local raceState={id=49,name='Race',graph=graphs[3]}
+mission.mgr.states={states={finishState,raceState},
+  stopState=function(_,id) assert(id==51);finishState.active=false end,
+  startState=function(_,id,stack) assert(id==49);finished:onFlowgraphStateStarted('Race',raceState,stack) end}
+map={safeTeleport=function() end}
+assert(finished:returnToGarage())
+assert(finished.sessionFlow.token~=old.token)
+finished.sessionFlow:update(.6)
+assert(finished.sessionFlow.ready and finished.sessionFlow.setup.fuel==49 and finished.sessionFlow.gridSlot==4)
 print('PASS flowgraph matrix: first load, restart chain, live countdown, route reload and guarded failure')
 ''')
 print('PASS garage lifecycle holds for every covered flowgraph sequence')

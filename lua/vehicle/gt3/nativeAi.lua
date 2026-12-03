@@ -108,6 +108,7 @@ local aggression = 1
 
 -- [[ AI DATA: POSITION, CONTROL, STATE ]] --
 local ego = {
+  id = objectId,
   pos = obj:getFrontPosition(),
   dirVec = obj:getDirectionVector(),
   prevDirVec = obj:getDirectionVector(),

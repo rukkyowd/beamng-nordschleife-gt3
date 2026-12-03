@@ -99,7 +99,8 @@ def summarize_grid(run, ids, geometry=None, race_samples=None):
             if replanned_from is not None and path.get('station') != previous_replan:
                 previous_replan = path.get('station')
                 replans.append({'simTime': row['simTime'], 'stationM': previous_replan, 'fromVehicle': replanned_from,
-                                'opponent': phase[1], 'offsetM': path.get('target'), 'speedKph': row['speedKph']})
+                                'opponent': phase[1], 'offsetM': path.get('target'), 'passSide': path.get('passSide'),
+                                'speedKph': row['speedKph']})
             if phase[0] == 'pass' and phase[1] is not None:
                 other_caps = [constraint['speedMps'] for constraint in battle.get('constraints', ())
                               if constraint.get('vehicleId') != phase[1] and constraint.get('speedMps') is not None]
@@ -111,7 +112,7 @@ def summarize_grid(run, ids, geometry=None, race_samples=None):
             if phase != previous_phase:
                 phases.append({'phase': phase[0], 'opponent': phase[1], 'simTime': row['simTime'],
                                'stationM': state.get('station'), 'speedKph': row.get('speedKph'),
-                               'offsetM': path.get('target'),
+                               'offsetM': path.get('target'), 'passSide': path.get('passSide'),
                                'reason': battle.get('pathBlock') or battle.get('pathRejection')})
                 previous_phase = phase
             if battle.get('pathCandidateStation') != candidate_station:
@@ -347,6 +348,7 @@ def summarize_battle_fixture(run, ids, fixture):
         return summary
     if fixture.startswith('pass-'):
         phases = []
+        replans = []
         rejections = Counter()
         corner_rejections = Counter()
         last_corner_check = None
@@ -372,6 +374,11 @@ def summarize_battle_fixture(run, ids, fixture):
                                          if item.get('rejection'))
             phase = battle.get('passPhase')
             path = battle.get('path') or {}
+            replanned_from = battle.get('replannedPassFromVehicleId')
+            if phase == 'pass' and replanned_from and (not replans or replans[-1]['stationM'] != path['station']):
+                replans.append({'stationM': path['station'], 'fromVehicle': replanned_from,
+                                'opponent': path.get('commitment'), 'offsetM': path['target'],
+                                'passSide': path.get('passSide')})
             if phase == 'pass' and (row.get('brake') or 0) > .05:
                 if battle.get('brakeDemandMps2', 0) > 0:
                     hard_traffic_brake += row['dtSim']
@@ -397,9 +404,11 @@ def summarize_battle_fixture(run, ids, fixture):
                                'followingCapMps': battle.get('speedCap'),
                                'reason': battle.get('pathBlock') or battle.get('pathRejection'),
                                'tactic': path.get('kind'), 'entryStation': path.get('entryStation'),
+                               'opponent': path.get('commitment'), 'passSide': path.get('passSide'),
                                'comparisonStation': path.get('comparisonStation'),
                                'prediction': path.get('prediction')})
         summary['passPhases'] = phases
+        summary['passReplans'] = replans
         summary['establishedOrder'] = established_order
         summary['pathRejectionSamples'] = dict(rejections)
         summary['cornerCandidateRejections'] = dict(corner_rejections)
@@ -545,6 +554,8 @@ def main():
                    help='Choose an unrestricted start on the surveyed approach or corner (default: 17855)')
     p.add_argument('--tiergarten-overlap', action='store_true',
                    help='Replay a settled side-by-side pass upstream of the Tiergarten narrowing')
+    p.add_argument('--same-side-replan', action='store_true',
+                   help='Move the pass-pace leader toward the opening as the chaser pulls out')
     p.add_argument('--galgenkopf-closing-speed', type=float,
                    help='Seed up to 2.5 m/s of closing speed for an unrestricted rolling approach')
     p.add_argument('--galgenkopf-driver-profiles', nargs=2, choices=DRIVER_PROFILES, metavar=('CHASER', 'LEADER'),
@@ -737,6 +748,8 @@ def main():
         p.error('--galgenkopf-exit requires --battle-fixture pass-pace')
     if a.tiergarten_overlap and (a.battle_fixture != 'pass-pace' or not a.battle_joint or a.galgenkopf_exit):
         p.error('--tiergarten-overlap requires --battle-fixture pass-pace --battle-joint')
+    if a.same_side_replan and (a.battle_fixture != 'pass-pace' or a.galgenkopf_exit or a.tiergarten_overlap):
+        p.error('--same-side-replan requires the ordinary pass-pace fixture')
     if a.galgenkopf_exit == 'unrestricted' and a.corner_choice:
         p.error('Unrestricted Galgenkopf runs choose their own corner tactics')
     if a.galgenkopf_driver_profiles and a.galgenkopf_exit != 'unrestricted':
@@ -896,6 +909,7 @@ def main():
     local launch=s.startRaceLaunch
     s.startRaceLaunch=function(self,transition)
       self.productionStandaloneDefaults=%s
+      self.fullTelemetryRequested=true
       launch(self,transition)
     end
     return true""" % ('true' if a.roster_driver_profiles else 'false'))
@@ -1236,7 +1250,7 @@ def main():
         elif a.tiergarten_overlap:
             section_args = '18400,45'
         elif a.battle_fixture in ('pass-pace', 'pass-handoff'):
-            section_args = '18200,30'
+            section_args = '18200,30,nil,-.85' if a.same_side_replan else '18200,30'
         elif settled_fixture:
             section_args = '18400,85' if a.pass_on_approach else '18400,30'
         elif wake_fixture:
@@ -1527,6 +1541,8 @@ def main():
         else:
             start_speed = 18 if pass_fixture else (0 if a.battle_fixture in ('stopped', 'spin-recovery', 'retired-leader') else 12)
         lead_offset = a.corner_lead_offset if a.battle_fixture == 'pass-corner' else a.wake_lead_offset or 0
+        if a.same_side_replan:
+            lead_offset = -.85
         lua('''local m=assert(gameplay_missions_missions.getMissionById(gameplay_missions_missionManager.getForegroundMissionId()))
         local s=assert(m.script)
         local update=s.onUpdate
@@ -1588,6 +1604,19 @@ def main():
                           ','.join(map(str, ids[1:])), lead_offset, start_speed,
                           'true' if retired_fixture else 'false',
                           'true' if pass_fixture or wake_fixture or retired_fixture else 'false', start_speed))
+    if a.same_side_replan:
+        lua('''local m=assert(gameplay_missions_missions.getMissionById(gameplay_missions_missionManager.getForegroundMissionId()))
+        local s=assert(m.script)
+        local update=s.onUpdate
+        local shifted
+        s.onUpdate=function(self,dtReal,dtSim,dtRaw)
+          update(self,dtReal,dtSim,dtRaw)
+          if self.raceActive and not shifted and self.raceClock>=10.8 then
+            assert(be:getObjectByID(%d)):queueLuaCommand('ai.setParameters({gt3ValidationLeadOffsetM=-.18})')
+            shifted=true
+          end
+        end
+        return true''' % ids[1])
     if a.battle_fixture == 'pass-handoff':
         lua('''local m=assert(gameplay_missions_missions.getMissionById(gameplay_missions_missionManager.getForegroundMissionId()))
         local s=assert(m.script)
@@ -1844,7 +1873,9 @@ s.gt3FlatOutAggressionTrial=true
                     if isinstance(damage,(int,float)) and baseline[i] is None:baseline[i]=damage
                     if isinstance(damage,(int,float)) and baseline[i] is not None and damage > baseline[i] + a.damage_limit:
                         failure = 'damage_increase'
-                if time.monotonic() - last_progress[i] > 25:
+                # The recorder flushes in batches, which can take much
+                # longer in wall time while a six-car grid runs slowly.
+                if time.monotonic() - last_progress[i] > (90 if a.grid_cars else 25):
                     failure = 'stale_telemetry'
             if failure:
                 result['outcome'] = failure;break
@@ -2170,6 +2201,14 @@ s.gt3FlatOutAggressionTrial=true
                             if a.battle_fixture == 'pass-pace' and not a.galgenkopf_exit:
                                 maneuver_failed |= ((summary.get('minimumPassingSpeedKph') or 0)<200
                                                     or (summary.get('minimumLeadOverlapSpeedKph') or 0)<195)
+                            if a.same_side_replan:
+                                initial = next((row for row in phase_rows if row['phase'] == 'pass'), {})
+                                side = initial.get('passSide')
+                                maneuver_failed |= not side or not any(
+                                    row['fromVehicle'] == row['opponent'] == initial.get('opponent')
+                                    and row['passSide'] == side
+                                    and side * (row['offsetM'] - initial['targetOffsetM']) >= .25
+                                    for row in summary['passReplans'])
                         else:
                             maneuver_failed = (summary.get('minimumBumperGapM') or 0) <= .5 or any(
                                 cycle['holdSeconds'] < .5 or cycle['restartAt'] is None

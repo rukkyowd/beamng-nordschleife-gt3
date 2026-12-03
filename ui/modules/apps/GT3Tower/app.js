@@ -83,16 +83,23 @@ angular.module('beamng.apps').directive('gt3Tower', ['$interval', '$timeout', fu
 
       // guihooks broadcasts ONE payload object to every app on the bus, so a
       // listener that annotates a standing would corrupt the other panels.
-      // Always work on shallow copies of the rows, never on the payload itself.
+      // Always work on copies of the rows, never on the payload itself. The
+      // copy projects only the fields this tower reads: a generic clone of
+      // every row costs milliseconds per broadcast on a slow machine.
+      function copyRow(c) {
+        return {
+          id: c.id, pos: c.pos, no: c.no, name: c.name, isPlayer: c.isPlayer,
+          gap: c.gap, lap: c.lap, lapFrac: c.lapFrac, node: c.node, bestLap: c.bestLap,
+          inPit: c.inPit, blueFlag: c.blueFlag
+        };
+      }
       function normField(list) {
         var arr = Array.isArray(list) ? list : Object.keys(list || {}).map(function (k) { return list[k]; });
         var out = [];
         for (var i = 0; i < arr.length; i++) {
           var c = arr[i];
           if (!c || c.id == null) continue;
-          var copy = {};
-          for (var k in c) { if (Object.prototype.hasOwnProperty.call(c, k)) copy[k] = c[k]; }
-          out.push(copy);
+          out.push(copyRow(c));
         }
         out.sort(function (a, b) { return (isNum(a.pos) ? a.pos : 1e9) - (isNum(b.pos) ? b.pos : 1e9); });
         return out;
@@ -146,8 +153,12 @@ angular.module('beamng.apps').directive('gt3Tower', ['$interval', '$timeout', fu
         hud.designH = BASE_H + hud.bodyH;
         hud.me = meIdx >= 0 ? field[meIdx] : null;
         var fl = null, best = null;
-        field.forEach(function (c) { if (isNum(c.bestLap) && c.bestLap > 0 && (!best || c.bestLap < best)) best = c.bestLap; });
-        field.forEach(function (c) { if (isNum(c.bestLap) && best && Math.abs(c.bestLap - best) < 0.0005) fl = {id: c.id}; });
+        for (var bi = 0; bi < field.length; bi++) {
+          var b = field[bi];
+          if (!isNum(b.bestLap) || b.bestLap <= 0) continue;
+          if (!best || b.bestLap < best) { best = b.bestLap; fl = {id: b.id}; }
+          else if (Math.abs(b.bestLap - best) < 0.0005) fl = {id: b.id};
+        }
         hud.fl = fl;
         return field;
       }
@@ -160,10 +171,19 @@ angular.module('beamng.apps').directive('gt3Tower', ['$interval', '$timeout', fu
             lastMessage = Date.now();
             hud.feed = true;
             var s = data.session || {};
-            if (s.track) hud.trackName = String(s.track).toUpperCase();
-            if (s.series) hud.series = String(s.series).toUpperCase();
-            if (s.name) hud.raceName = String(s.name).toUpperCase();
-            if (Array.isArray(s.sectorFracs) && s.sectorFracs.length > 2) hud.sectorFracs = s.sectorFracs.slice(1);
+            // Session identity is constant; only re-case it when it changes.
+            if (s.track && s.track !== hud.trackRaw) { hud.trackRaw = s.track; hud.trackName = String(s.track).toUpperCase(); }
+            if (s.series && s.series !== hud.seriesRaw) { hud.seriesRaw = s.series; hud.series = String(s.series).toUpperCase(); }
+            if (s.name && s.name !== hud.nameRaw) { hud.nameRaw = s.name; hud.raceName = String(s.name).toUpperCase(); }
+            if (Array.isArray(s.sectorFracs) && s.sectorFracs.length > 2) {
+              // Only replace the strip when the split fractions actually move:
+              // a new array every payload re-renders the ticks for nothing.
+              var fracs = s.sectorFracs;
+              if (hud.sectorFracs.length !== fracs.length - 1 ||
+                  hud.sectorFracs[0] !== fracs[1] || hud.sectorFracs[1] !== fracs[2]) {
+                hud.sectorFracs = fracs.slice(1);
+              }
+            }
             hud.laps = isNum(s.laps) ? s.laps : null;
             var lap = isNum(s.lap) ? s.lap : null;
             if (lap !== hud.lap) {

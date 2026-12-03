@@ -68,7 +68,7 @@ M.setEnabled = function(enabled) if enabled then refreshMission() end end
 -- session / standings / flags / playerId / player.draft / events / vehicles.
 
 local NODE_COUNT = 1039   -- pathnodes in race.race.json
-local PUBLISH_HZ = 10
+local PUBLISH_HZ = 5
 local publishAccum = 0
 -- Idle feed: re-broadcast at 10 Hz only while the field, the flags or the
 -- session actually change; a parked grid costs 2 Hz instead.
@@ -403,6 +403,21 @@ local function buildEvents(state, standings, stateName, speedById)
   return events
 end
 
+-- The fastest-lap trace is ~900 samples, so serializing it into every 5 Hz
+-- payload costs more than the whole rest of the row. Send it when the reference
+-- lap changes, plus a 5 s keepalive so a reloaded UI recovers it; GT3Timing
+-- caches it by (referenceLapNo, referenceLapTime) and keeps using its copy.
+local traceSentKey, traceSentAt = nil, -math.huge
+local function referenceTraceFor(v)
+  if not v.isPlayer or not v.referenceTrace then traceSentKey = nil; return nil end
+  local key = tostring(v.referenceLapNo) .. ':' .. tostring(v.referenceLapTime)
+  if key ~= traceSentKey or pilotClock - traceSentAt >= 5 then
+    traceSentKey, traceSentAt = key, pilotClock
+    return v.referenceTrace
+  end
+  return nil
+end
+
 -- ============================================================================
 -- v4 payload
 -- ----------------------------------------------------------------------------
@@ -445,8 +460,9 @@ local function buildV4(state)
       lapElapsed = v.lapElapsed,
       totalTime = v.totalTime,
       finished = v.finished == true,
-      -- Fastest-lap trace for the live delta, only attached to the player row.
-      referenceTrace = v.isPlayer and v.referenceTrace or nil,
+      -- Fastest-lap trace for the live delta, only attached to the player row
+      -- and only when the reference lap changed (see referenceTraceFor).
+      referenceTrace = referenceTraceFor(v),
       referenceLapTime = v.isPlayer and v.referenceLapTime or nil,
       referenceLapNo = v.isPlayer and v.referenceLapNo or nil,
       aiControlled = v.aiControlled == true,
@@ -610,6 +626,10 @@ local function isOurLayout(key)
 end
 
 local function desiredLayoutKey()
+  local id=gameplay_missions_missionManager.getForegroundMissionId()
+  local mission=id and gameplay_missions_missions.getMissionById(id)
+  local session=mission and mission.script and mission.script.sessionFlow
+  if session and session.driverProfile then return 'aiRaceMissionDriver' end
   return layoutState.compact and COMPACT_LAYOUT_KEY or LAYOUT_KEY
 end
 
@@ -617,12 +637,18 @@ end
 -- aiRaceMission* variant belongs to the user, so leave it alone.
 local function layoutSettled(key)
   if not isOurLayout(key) then return false end
-  if key == LAYOUT_KEY or key == COMPACT_LAYOUT_KEY then return key == desiredLayoutKey() end
+  if key == LAYOUT_KEY or key == COMPACT_LAYOUT_KEY or key == 'aiRaceMissionDriver' then return key == desiredLayoutKey() end
   return true
 end
 
 -- Called by the full-screen UI overlay with the actual viewport height. Short
 -- screens (720p / 900p) get the compact reflow instead of overlapping stacks.
+function M.setDriverProfile(enabled)
+  if extensions.gt3SessionFlow and extensions.gt3SessionFlow.setDriverProfile then
+    extensions.gt3SessionFlow.setDriverProfile(enabled)
+  end
+end
+
 function M.setCompactLayout(compact)
   compact = compact == true
   if layoutState.compact == compact then return end
@@ -644,7 +670,10 @@ local function enforceLayout()
   if not extensions.ui_appLayouts or not extensions.ui_appLayouts.setUsedLayout then return end
   local key = desiredLayoutKey()
   local ok = pcall(extensions.ui_appLayouts.setUsedLayout, key)
-  log('I', 'GT3-Live', 'broadcast layout apply (' .. key .. '): ' .. tostring(ok))
+  -- setUsedLayout only warns for an unknown layout name, so report what took:
+  -- a layout whose "type" does not match its name leaves the HUD without apps.
+  log('I', 'GT3-Live', 'broadcast layout apply (' .. key .. '): ' .. tostring(ok) ..
+    ' now ' .. tostring(currentLayoutKey()))
 end
 
 -- Fetch the foreground GT3 mission's race state, re-arming the layout fight.
@@ -703,6 +732,30 @@ local function emitPayload(state)
   return payload
 end
 
+function M.captureRun(script)
+  local session=script.sessionFlow
+  if not session then return end
+  local data=buildV4(script:getRaceState())
+  for _, row in ipairs(data.standings or {}) do
+    if row.isPlayer or row.id==data.playerId then
+      local deltas={}
+      for index, value in pairs(row.sectorBest or {}) do
+        local fastest=value
+        for _, car in ipairs(data.standings) do
+          local other=car.sectorBest and car.sectorBest[index]
+          if other and other>0 then fastest=math.min(fastest,other) end
+        end
+        deltas[index]=value-fastest
+      end
+      extensions.gt3SessionFlow.recordRun({
+        gridSlot=session.gridSlot,finishPos=row.pos,bestLap=row.bestLap,lastLap=row.lastLap,
+        sectors=deltas,laps=row.lap,fuelUsed=session.fuelUsed,setup=deepcopy(session.setup or {})
+      })
+      return
+    end
+  end
+end
+
 function M.publish()
   local state, mission = missionState()
   if not state then return nil end
@@ -720,7 +773,7 @@ function M.setFeedPaused(paused)
   return feedPaused
 end
 
--- Continuous feed: 10 Hz while something moves, 2 Hz while nothing does. The
+-- Continuous feed: 5 Hz while something moves, 2 Hz while nothing does. The
 -- apps' stale watchdog is 1.5 s, so the idle floor keeps every panel live.
 local function publishFeed()
   local state, mission = missionState()
@@ -735,7 +788,7 @@ local function publishFeed()
   return payload
 end
 
--- Continuous feed for the UI apps (~10 Hz) while a GT3 mission is foreground.
+-- Continuous feed for the UI apps (~5 Hz) while a GT3 mission is foreground.
 function M.onUpdate(dt)
   pilotClock=pilotClock+math.max(0,dt or 0)
   publishAccum = publishAccum + dt

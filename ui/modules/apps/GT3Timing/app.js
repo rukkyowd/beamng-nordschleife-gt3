@@ -98,22 +98,54 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
       /* ---------------------------------------------------------------- standings */
       var prev = {pos: null};
       var deltaTimer = null;
+      var lastSectorSig = null;
 
       // guihooks broadcasts ONE payload object to every app on the bus, so a
       // listener that annotates a standing would corrupt the other panels.
-      // Always work on shallow copies of the rows, never on the payload itself.
+      // Always work on copies of the rows, never on the payload itself. The
+      // copy is an explicit projection of the fields this panel reads: a
+      // generic for-in clone of every row costs several milliseconds per
+      // broadcast on a slow machine, while a fixed shape stays flat.
+      function copyRow(c) {
+        return {
+          id: c.id, pos: c.pos, no: c.no, name: c.name, isPlayer: c.isPlayer,
+          gap: c.gap, interval: c.interval, lap: c.lap, lapFrac: c.lapFrac,
+          lastLap: c.lastLap, bestLap: c.bestLap, bestLapNo: c.bestLapNo,
+          sectors: c.sectors, sectorBest: c.sectorBest, sectorCrossing: c.sectorCrossing,
+          lapElapsed: c.lapElapsed, referenceTrace: c.referenceTrace,
+          referenceLapNo: c.referenceLapNo, referenceLapTime: c.referenceLapTime
+        };
+      }
       function normField(list) {
         var arr = Array.isArray(list) ? list : Object.keys(list || {}).map(function (k) { return list[k]; });
         var out = [];
         for (var i = 0; i < arr.length; i++) {
           var c = arr[i];
           if (!c || c.id == null) continue;
-          var copy = {};
-          for (var k in c) { if (Object.prototype.hasOwnProperty.call(c, k)) copy[k] = c[k]; }
-          out.push(copy);
+          out.push(copyRow(c));
         }
         out.sort(function (a, b) { return (isNum(a.pos) ? a.pos : 1e9) - (isNum(b.pos) ? b.pos : 1e9); });
         return out;
+      }
+
+      /* ------------------------------------------------------- reference trace
+         The publisher attaches the fastest-lap trace only when that reference
+         lap changes and at least every 5 s, so hold the last one it sent and
+         keep computing the live delta from it in between. Dropped when the
+         monitored car changes or the session clock restarts. */
+      var refTrace = null, refTraceKey = null, refTraceCar = null;
+      function referenceTrace(row) {
+        if (!row) return null;
+        if (row.id !== refTraceCar) { refTraceCar = row.id; refTrace = null; refTraceKey = null; }
+        // No reference lap published (new session, or the lap was reset): drop
+        // the cached trace rather than measuring against the previous run.
+        var key = (row.referenceLapNo || 0) + ':' + (row.referenceLapTime || 0);
+        if (key === '0:0') { refTrace = null; refTraceKey = null; return null; }
+        if (Array.isArray(row.referenceTrace) && row.referenceTrace.length > 1 && key !== refTraceKey) {
+          refTrace = row.referenceTrace;
+          refTraceKey = key;
+        }
+        return refTraceKey === key ? refTrace : null;
       }
 
       /* ------------------------------------------------------------ sector history
@@ -121,11 +153,12 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
          crossings the publisher already sends (`sectorCrossing`). Kept in
          memory: the three most recent improvements per sector, dropped when
          the player changes or the session clock restarts. */
-      var hist = {player: null, clock: null, entries: [[], [], []], seen: {}, seenOrder: []};
+      var hist = {player: null, clock: null, entries: [[], [], []], seen: {}, seenOrder: [], version: 0};
       function resetHistory() {
         hist.entries = [[], [], []];
         hist.seen = {};
         hist.seenOrder = [];
+        hist.version++;
       }
       function trackSectorHistory(me, sessionTime) {
         if (!me || me.id == null) return;
@@ -150,6 +183,7 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
         var list = hist.entries[idx];
         list.push({gain: gain, t: cross.time});
         while (list.length > 3) list.shift();
+        hist.version++;
       }
       function sectorHistory(i) {
         var list = hist.entries[i] || [];
@@ -172,8 +206,8 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
         };
       }
 
-      function applyStandings(data, playerId) {
-        var field = normField(data.standings);
+      function applyStandings(data, playerId, field) {
+        field = field || normField(data.standings);
         hud.total = isNum(data.session && data.session.cars) ? data.session.cars : field.length;
         var meIdx = -1;
         field.forEach(function (c, i) {
@@ -199,7 +233,7 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
           hud.bestLap = fmtLap(hud.me.bestLap);
           hud.lapElapsed = isNum(hud.me.lapElapsed) ? fmtLap(hud.me.lapElapsed) : DASH;
           var refT = isNum(hud.me.lapElapsed) && hud.me.lapElapsed >= 3
-            ? traceTimeAt(hud.me.referenceTrace, hud.me.lapFrac) : null;
+            ? traceTimeAt(referenceTrace(hud.me), hud.me.lapFrac) : null;
           if (refT != null && Math.abs(hud.me.lapElapsed - refT) < 60) {
             var ld = hud.me.lapElapsed - refT;
             hud.liveDelta = fmtSigned(ld, 2);
@@ -212,24 +246,37 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
           var best = Array.isArray(hud.me.sectorBest) ? hud.me.sectorBest : [];
           hud.hasSectors = [0, 1, 2].some(function (i) { return isNum(secs[i]) && secs[i] > 0; });
           trackSectorHistory(hud.me, data.session && data.session.sessionTime);
-          var histories = [sectorHistory(0), sectorHistory(1), sectorHistory(2)];
-          hud.sectors = [0, 1, 2].map(function (i) {
-            var otherBest = field.reduce(function (minimum, row) {
-              var benchmark = row !== hud.me && row.sectorBest && row.sectorBest[i];
-              return isNum(benchmark) && benchmark > 0 ? Math.min(minimum, benchmark) : minimum;
-            }, Infinity);
-            var diff = (isNum(secs[i]) && isNum(best[i])) ? secs[i] - best[i] : null;
-            return {
-              t: fmtSector(secs[i]),
-              purple: isFinite(otherBest) && isNum(secs[i]) && secs[i] < otherBest,
-              best: diff != null && Math.abs(diff) < 0.0005,
-              slow: diff != null && diff > 0.35,
-              delta: diff == null ? '' : fmtSigned(diff, 2),
-              deltaCls: diff == null ? '' : (diff < -0.0005 ? 'ahead' : (diff > 0.0005 ? 'behind' : 'even')),
-              hist: histories[i].bars,
-              histTitle: histories[i].title
-            };
-          });
+          // Best of the rest per sector in one pass instead of three scans.
+          var otherBest = [Infinity, Infinity, Infinity];
+          for (var ri = 0; ri < field.length; ri++) {
+            var row = field[ri];
+            if (row === hud.me || !row.sectorBest) continue;
+            for (var si = 0; si < 3; si++) {
+              var benchmark = row.sectorBest[si];
+              if (isNum(benchmark) && benchmark > 0 && benchmark < otherBest[si]) otherBest[si] = benchmark;
+            }
+          }
+          // The sector strip only changes when a split, a personal best, the
+          // field best or the history does. Rebuild it then, not every 100 ms.
+          var sectorSig = secs.join(',') + '|' + best.join(',') + '|' +
+            otherBest.join(',') + '|' + hist.version;
+          if (sectorSig !== lastSectorSig) {
+            lastSectorSig = sectorSig;
+            var histories = [sectorHistory(0), sectorHistory(1), sectorHistory(2)];
+            hud.sectors = [0, 1, 2].map(function (i) {
+              var diff = (isNum(secs[i]) && isNum(best[i])) ? secs[i] - best[i] : null;
+              return {
+                t: fmtSector(secs[i]),
+                purple: isFinite(otherBest[i]) && isNum(secs[i]) && secs[i] < otherBest[i],
+                best: diff != null && Math.abs(diff) < 0.0005,
+                slow: diff != null && diff > 0.35,
+                delta: diff == null ? '' : fmtSigned(diff, 2),
+                deltaCls: diff == null ? '' : (diff < -0.0005 ? 'ahead' : (diff > 0.0005 ? 'behind' : 'even')),
+                hist: histories[i].bars,
+                histTitle: histories[i].title
+              };
+            });
+          }
 
           var pos = meIdx + 1;
           if (prev.pos != null && pos !== prev.pos) {
@@ -269,7 +316,7 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
             lastMessage = Date.now();
             hud.feed = true;
             var s = data.session || {};
-            if (s.name) hud.raceName = String(s.name).toUpperCase();
+            if (s.name && s.name !== hud.nameRaw) { hud.nameRaw = s.name; hud.raceName = String(s.name).toUpperCase(); }
             hud.clock = fmtClock(s.sessionTime);
             hud.remaining = isNum(s.remaining) ? fmtClock(s.remaining) : null;
             hud.lap = isNum(s.lap) ? s.lap : null;
@@ -284,7 +331,7 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
               : (FLAG_TEXT[hud.flag] || String(hud.flag).toUpperCase());
             var playerId = data.playerId != null ? data.playerId : (data.player && data.player.id);
             var field = normField(data.standings);
-            applyStandings(data, playerId);
+            applyStandings(data, playerId, field);
             applyFastestLap(data, field);
           } catch (e) {
             if (window.console) console.warn('[GT3Timing] payload error', e);

@@ -122,16 +122,19 @@ angular.module('beamng.apps').directive('gt3Relative', ['$interval', '$timeout',
         trackFuel(data);
         // guihooks broadcasts ONE payload object to every app on the bus, so a
         // listener that annotates a standing would corrupt the other panels.
-        // Copy the rows before writing anything onto them.
+        // Copy the rows before writing anything onto them, projecting only the
+        // fields this strip reads: a generic clone of every row costs
+        // milliseconds per broadcast on a slow machine.
         var list = Array.isArray(data.standings) ? data.standings
           : Object.keys(data.standings || {}).map(function (k) { return data.standings[k]; });
         var field = [];
         for (var i = 0; i < list.length; i++) {
           var src = list[i];
           if (!src || src.id == null) continue;
-          var copy = {};
-          for (var k in src) { if (Object.prototype.hasOwnProperty.call(src, k)) copy[k] = src[k]; }
-          field.push(copy);
+          field.push({
+            id: src.id, pos: src.pos, no: src.no, name: src.name, isPlayer: src.isPlayer,
+            gap: src.gap, lap: src.lap, inPit: src.inPit, blueFlag: src.blueFlag
+          });
         }
         field.sort(function (a, b) { return (isNum(a.pos) ? a.pos : 1e9) - (isNum(b.pos) ? b.pos : 1e9); });
 

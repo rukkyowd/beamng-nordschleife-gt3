@@ -232,7 +232,9 @@ local function sample(dt)
   row.wheels=nil
   local encoded=record(row,keys):gsub('}\n$',function() return ',"wheels":['..table.concat(wheelEncoded,',')..']}\n' end)
   state.buffer[#state.buffer+1]=encoded; state.samples=state.samples+1
-  if #state.buffer>=25 then flush() end
+  -- Flush in ~10 s batches at 25 Hz: the rows are identical, the syscalls
+  -- are not.
+  if #state.buffer>=200 then flush() end
 end
 function M.onPhysicsStep(dt)
   if not state or not state.file or not dt or dt<=0 then return end
@@ -249,6 +251,11 @@ function M.updateGFX(dt)
   if not state then return end
   state.gfxFrame=(state.gfxFrame or 0)+1; state.lastGfx=state.time
   if not state.file then return end
+  -- The load frame feeds the recorder, never the driver. Build it at the
+  -- recorder's own rate instead of once per rendered frame.
+  state.gfxAccum=(state.gfxAccum or 0)+(dt or 1/60)
+  if state.gfxAccum<(state.period or 0.04) then return end
+  state.gfxAccum=0
   -- Wheels owns its draining force getter and runs before extensions in main.
   -- Keep a coherent GFX observation separate from the physics-callback APIs:
   -- calcCenterOfGravity(world) can otherwise drift metres relative to the

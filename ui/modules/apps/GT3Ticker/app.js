@@ -209,14 +209,24 @@ angular.module('beamng.apps').directive('gt3Ticker', ['$interval', '$timeout', f
             if (evs.length) {
               for (var i = 0; i < evs.length; i++) {
                 var ev = evs[i];
-                if (ev && (ev.text || ev.type)) {
-                  var evFlag = flagOfEvent(ev);
-                  if (evFlag) {
-                    flagEventSeen = true;
-                    if (!explicitFlag) hud.flag = evFlag;
-                  }
-                  enqueue(toMessage(ev));
+                if (!ev || (!ev.text && !ev.type)) continue;
+                // A published event repeats on every broadcast until it falls
+                // out of the window. Classify its flag (that is session state)
+                // but do not rebuild a message the ticker already holds: the
+                // per-event string work was most of this panel's payload cost.
+                var evFlag = flagOfEvent(ev);
+                if (evFlag) {
+                  flagEventSeen = true;
+                  if (!explicitFlag) hud.flag = evFlag;
                 }
+                var evKey = eventKeyOf(ev);
+                if (evKey === prev.eventKey) continue;
+                var queued = false;
+                for (var qi = 0; qi < pending.length; qi++) {
+                  if (pending[qi].key === evKey) { queued = true; break; }
+                }
+                if (queued) continue;
+                enqueue(toMessage(ev));
               }
             }
 

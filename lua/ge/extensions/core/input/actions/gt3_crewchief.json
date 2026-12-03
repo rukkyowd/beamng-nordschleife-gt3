@@ -86,5 +86,12 @@
     "cat": "vehicle",
     "ctx": "elua",
     "onDown": "local v = be:getPlayerVehicle(0); if v then v:queueLuaCommand('local a = controller.getControllerSafe(\"gt3DriverAids\"); if a and a.biasRear then a.biasRear() end') end"
+  },
+  "gt3_toggle_driver_hud": {
+    "title": "GT3: Toggle Driver HUD",
+    "desc": "Switch between driver and broadcast HUD layouts",
+    "cat": "gameplay",
+    "ctx": "elua",
+    "onDown": "if extensions.gt3SessionFlow then extensions.gt3SessionFlow.toggleDriverProfile() end"
   }
 }

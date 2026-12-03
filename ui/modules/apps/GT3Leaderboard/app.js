@@ -38,10 +38,19 @@ angular.module('beamng.apps').directive('gt3Leaderboard', ['$interval', '$timeou
       /* ---------------------------------------------------------------- format */
       function isNum(v) { return typeof v === 'number' && isFinite(v); }
       function pad(n, w) { n = String(n); while (n.length < w) n = '0' + n; return n; }
+      // Lap times repeat across broadcasts while a driver is on the same lap,
+      // so cache the formatted text instead of re-running toFixed six times a
+      // second for every car.
+      var lapText = {}, lapTextCount = 0;
       function fmtLap(sec) {
         if (!isNum(sec) || sec <= 0) return DASH;
+        var cached = lapText[sec];
+        if (cached !== undefined) return cached;
         var m = Math.floor(sec / 60), s = sec - m * 60;
-        return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3);
+        var text = m + ':' + (s < 10 ? '0' : '') + s.toFixed(3);
+        if (lapTextCount > 512) { lapText = {}; lapTextCount = 0; }
+        lapText[sec] = text; lapTextCount++;
+        return text;
       }
       function fmtGap(sec) {
         if (!isNum(sec)) return DASH;
@@ -80,16 +89,24 @@ angular.module('beamng.apps').directive('gt3Leaderboard', ['$interval', '$timeou
 
       // guihooks broadcasts ONE payload object to every app on the bus, so a
       // listener that annotates a standing would corrupt the other panels.
-      // Always work on shallow copies of the rows, never on the payload itself.
+      // Always work on copies of the rows, never on the payload itself. The
+      // copy projects only the fields this board reads: a generic clone of
+      // every row costs milliseconds per broadcast on a slow machine.
+      function copyRow(c) {
+        return {
+          id: c.id, pos: c.pos, no: c.no, name: c.name, isPlayer: c.isPlayer,
+          gap: c.gap, interval: c.interval, lap: c.lap,
+          lastLap: c.lastLap, bestLap: c.bestLap, bestLapNo: c.bestLapNo,
+          inPit: c.inPit, blueFlag: c.blueFlag
+        };
+      }
       function normField(list) {
         var arr = Array.isArray(list) ? list : Object.keys(list || {}).map(function (k) { return list[k]; });
         var out = [];
         for (var i = 0; i < arr.length; i++) {
           var c = arr[i];
           if (!c || c.id == null) continue;
-          var copy = {};
-          for (var k in c) { if (Object.prototype.hasOwnProperty.call(c, k)) copy[k] = c[k]; }
-          out.push(copy);
+          out.push(copyRow(c));
         }
         out.sort(function (a, b) { return (isNum(a.pos) ? a.pos : 1e9) - (isNum(b.pos) ? b.pos : 1e9); });
         return out;
@@ -122,6 +139,12 @@ angular.module('beamng.apps').directive('gt3Leaderboard', ['$interval', '$timeou
         var n = field.length;
         var leaderLap = n ? (isNum(field[0].lap) ? field[0].lap : 0) : 0;
 
+        // best lap of the field -> purple, like the CMRT board. Collected in
+        // the same pass that formats the rows.
+        var fieldBest = null;
+        field.forEach(function (c) {
+          if (isNum(c.bestLap) && c.bestLap > 0 && (!fieldBest || c.bestLap < fieldBest)) fieldBest = c.bestLap;
+        });
         field.forEach(function (c, i) {
           c.index = i;
           c.isMe = (c.isPlayer === true) || (playerId != null && c.id === playerId);
@@ -130,14 +153,6 @@ angular.module('beamng.apps').directive('gt3Leaderboard', ['$interval', '$timeou
           c.gapText = i === 0 ? DASH : (c.lapDeficit ? c.lapDeficit + 'L' : fmtGap(c.gap));
           c.lastText = fmtLap(c.lastLap);
           c.bestText = fmtLap(c.bestLap);
-        });
-
-        // best lap of the field -> purple, like the CMRT board
-        var fieldBest = null;
-        field.forEach(function (c) {
-          if (isNum(c.bestLap) && c.bestLap > 0 && (!fieldBest || c.bestLap < fieldBest)) fieldBest = c.bestLap;
-        });
-        field.forEach(function (c) {
           c.bestIsField = fieldBest != null && isNum(c.bestLap) && Math.abs(c.bestLap - fieldBest) < 0.0005;
         });
 
@@ -197,9 +212,11 @@ angular.module('beamng.apps').directive('gt3Leaderboard', ['$interval', '$timeou
             lastMessage = Date.now();
             hud.feed = true;
             var s = data.session || {};
-            if (s.track) hud.track = String(s.track).toUpperCase();
-            if (s.series) hud.series = String(s.series).toUpperCase();
-            if (s.name) hud.raceName = String(s.name).toUpperCase();
+            // These are constant for the session; upper-casing them on every
+            // broadcast only allocates garbage.
+            if (s.track && s.track !== hud.trackRaw) { hud.trackRaw = s.track; hud.track = String(s.track).toUpperCase(); }
+            if (s.series && s.series !== hud.seriesRaw) { hud.seriesRaw = s.series; hud.series = String(s.series).toUpperCase(); }
+            if (s.name && s.name !== hud.nameRaw) { hud.nameRaw = s.name; hud.raceName = String(s.name).toUpperCase(); }
             hud.lap = isNum(s.lap) ? s.lap : null;
             hud.laps = isNum(s.laps) ? s.laps : null;
             hud.clock = fmtClock(s.sessionTime);

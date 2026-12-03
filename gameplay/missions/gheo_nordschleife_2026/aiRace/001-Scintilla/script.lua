@@ -90,6 +90,12 @@ local STANDALONE_BATTLE_CORNER_ENABLED=true
 
 local STANDALONE_MEASURE_COST=true
 
+-- Diagnostics and capture paths. The race reads none of this, and the target
+-- machine is a laptop that already drops frames, so both stay off unless a
+-- validation tool explicitly asks for them.
+local DIAGNOSTICS_ENABLED=false
+local FULL_TELEMETRY_AUTO=false
+
 local SOLO_PACE_CALIBRATION_PATH='/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/solo_pace_calibration.json'
 
 local SOLO_PACE_CALIBRATION=(jsonReadFile and jsonReadFile(SOLO_PACE_CALIBRATION_PATH)) or {}
@@ -164,15 +170,20 @@ local function getStandaloneSettings(mission, surfaceContext, rosterEntry)
 
 end
 
--- AI-vs-AI exhibition: when true, the native AI engine drives the player's
-
--- scintilla too. When false, the human player drives their own car against
-
--- the AI opponents.
-
--- The all-AI harness remains available for calibration runs.
+-- Driver ownership. The garage offers "You drive" / "AI drives"; the choice
+-- arrives through the session flow and is stamped here at launch. The AI holds
+-- the player's car from the grid through the rolling start either way, and the
+-- session flow flips the stamp to 'human' at the green flag when the driver
+-- chose to drive. The all-AI exhibition force stays for calibration runs, which
+-- have no garage session.
+local ALL_AI_EXHIBITION=false
+function C:setPlayerDriver(mode)
+  self.playerDriver = (mode == 'human') and 'human' or 'ai'
+  log('I','GT3-Governor','player driver: '..self.playerDriver)
+end
 function C:isAllAi()
-  return self.sessionFlow == nil
+  if ALL_AI_EXHIBITION then return true end
+  return self.playerDriver ~= 'human'
 end
 
 
@@ -684,9 +695,10 @@ end
 
 
 function C:startFullTelemetry()
-
   if self.fullTelemetryIds then return end
-
+  -- Validation tools call this directly; their capture then keeps running even
+  -- though production launches no longer auto-start the recorder.
+  self.fullTelemetryRequested=true
   self.fullTelemetrySuppressed=false
 
   self:loadNodes()
@@ -778,12 +790,15 @@ end
 function C:updateFullTelemetry(dtSim)
 
   if not self.raceActive or self.fullTelemetrySuppressed then return end
-
-  if not self.fullTelemetryIds then self:startFullTelemetry() end
-
+  if not self.fullTelemetryIds then
+    -- Opt-in only: a normal race writes no capture and pays nothing for it.
+    if not (FULL_TELEMETRY_AUTO or self.fullTelemetryRequested) then return end
+    self:startFullTelemetry()
+  end
   self.fullTelemetryClock=(self.fullTelemetryClock or 0)+(dtSim or 0)
-
-  if (self.fullTelemetryContextAt or -1)+0.04>self.fullTelemetryClock then return end
+  -- The governor context follows the sector tuning, not the frame. 5 Hz keeps
+  -- contextAgeSim meaningful and cuts the per-car command traffic fivefold.
+  if (self.fullTelemetryContextAt or -1)+0.2>self.fullTelemetryClock then return end
 
   self.fullTelemetryContextAt=self.fullTelemetryClock
 
@@ -1208,6 +1223,9 @@ end
 function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
   self:updateVehicleIds(transData)
+  -- Any launch hands the player's car to the AI: warm-up parks it, formation
+  -- drives it. The green flag is the only place ownership can return.
+  self:setPlayerDriver('ai')
 
   if not self.aiVehIds or #self.aiVehIds == 0 then
 
@@ -1229,7 +1247,17 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
   -- through the nearby barrier as if the grid had completed setup.
 
-  for _,id in ipairs(sessionMode == 'formation' and {} or self.aiVehIds) do
+  local ids = self.aiVehIds
+  if sessionMode == 'warmup' then
+    ids = {}
+    for _, id in ipairs(self.aiVehIds) do
+      if id ~= self.playerVehicleId then ids[#ids+1] = id end
+    end
+  elseif formationSlots then
+    ids = {}
+    for _, slot in ipairs(formationSlots) do ids[#ids+1] = slot.id end
+  end
+  for _,id in ipairs(sessionMode == 'formation' and {} or ids) do
 
     local veh=assert(be:getObjectByID(id),'Grid participant missing: '..tostring(id))
 
@@ -1263,11 +1291,6 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
 
 
-  local ids = self.aiVehIds
-  if formationSlots then
-    ids = {}
-    for _, slot in ipairs(formationSlots) do ids[#ids+1] = slot.id end
-  end
   for _, id in ipairs(ids) do
 
     local veh = be:getObjectByID(id)
@@ -1346,7 +1369,7 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
       -- 2. Unleash Peregrinus-enhanced racing AI engine
 
-      if id ~= self.playerVehicleId or not sessionMode then
+      if self:isAllAi() or id ~= self.playerVehicleId or not sessionMode then
         veh:queueLuaCommand([[local tc=controller.getController('gt3TractionControl'); if tc then tc.setLevel(1) end]])
       end
 
@@ -1622,6 +1645,35 @@ function C:openGarage()
   self.sessionFlow:patchGraph()
 end
 
+function C:returnToGarage()
+  local previous=self.sessionFlow
+  local states=self.mission and self.mission.mgr and self.mission.mgr.states
+  if not previous or not previous.warmupGrid or not states or not states.startState then return false end
+  local finish, race
+  for _, state in pairs(states.states or {}) do
+    if state.active and (state.name=='Finish Screen' or state.name=='Fail Screen') then finish=state end
+    if state.name=='Race' then race=state end
+  end
+  if not finish or not race or not race.graph or not race.graph.nodes[237] then return false end
+  local stack=finish.transitionStack or race.transitionStack
+  for _, slot in ipairs(previous.warmupGrid) do
+    if not be:getObjectByID(slot.id) then return false end
+  end
+  states:stopState(finish.id)
+  self:openGarage()
+  if not self.sessionFlow then return false end
+  for _, slot in ipairs(previous.warmupGrid) do
+    local p,q=slot.pos,slot.rot
+    map.safeTeleport(slot.id,p.x,p.y,p.z,q.x,q.y,q.z,q.w,true,nil,false,true,true)
+  end
+  self.sessionFlow.warmupDelay=.5
+  race.graph.nodes[237].started=false
+  race.transitionStack=deepcopy(stack or {})
+  states:startState(race.id,race.transitionStack)
+  if extensions.ui_router then extensions.ui_router.navigate('play') end
+  return true
+end
+
 function C:onFlowgraphStateStarted(stateName, state, transData)
   log('I', 'GT3-Governor', 'Flowgraph state started: ' .. tostring(stateName))
   transData = transData or (state and state.transitionStack)
@@ -1642,6 +1694,12 @@ function C:onFlowgraphStateStarted(stateName, state, transData)
         if not ok then log('E', 'GT3-Governor', 'Garage warm-up failed: ' .. tostring(err)) end
       end
     elseif stateName == 'Finish Screen' or stateName == 'Fail Screen' then
+      if extensions.gt3RaceControl and extensions.gt3RaceControl.captureRun then
+        pcall(extensions.gt3RaceControl.captureRun,self)
+      end
+      session.finishedState=self:getRaceState()
+      session.finishedState.state='finished'
+      session.finishedState.raceActive=false
       session:finish()
       self:stageGrid(transData)
     elseif previous and garageStates[stateName] then
@@ -1835,7 +1893,7 @@ end
 function C:onUpdate(dtReal, dtSim, dtRaw)
 
   if self.sessionFlow then
-    self.sessionFlow:update(dtSim or 0)
+    self.sessionFlow:update(dtSim or 0,dtReal)
     if self.sessionFlow.phase ~= 'RACING' then return end
   end
 
@@ -1855,9 +1913,13 @@ function C:onUpdate(dtReal, dtSim, dtRaw)
 
 
 
-  self:updateVehicleIds()
-
-
+  -- The roster only changes when the grid spawns or the mission restarts;
+  -- rebuilding every car's identity table each frame was pure allocation.
+  self.rosterTimer = (self.rosterTimer or 0) + (dtSim or 0)
+  if self.rosterTimer >= 0.5 then
+    self.rosterTimer = 0
+    self:updateVehicleIds()
+  end
 
   -- Flowgraph state fallback detection
 
@@ -2007,6 +2069,7 @@ function C:onUpdate(dtReal, dtSim, dtRaw)
 
         ]], self.activeAggression[id] or guardTuning.agg, self.activeTurnForce[id] or guardTuning.tf))
 
+        if DIAGNOSTICS_ENABLED then
         veh:queueLuaCommand([[
 
           if ai and ai.getGt3Diagnostics then
@@ -2038,6 +2101,7 @@ function C:onUpdate(dtReal, dtSim, dtRaw)
           end
 
         ]])
+        end
 
       end
 
@@ -2493,15 +2557,15 @@ function C:onUpdate(dtReal, dtSim, dtRaw)
 
           if curvApplied then
 
-            log('I', 'GT3-Governor', string.format('[Node %03d] AI %d -> %s | Spd: %5.1f km/h | Agg: %.2f | TF: %.2f | Fric: %.2f | Kv: %.2f <- curv-tightened (K: %.4f)',
+            if DIAGNOSTICS_ENABLED then log('I', 'GT3-Governor', string.format('[Node %03d] AI %d -> %s | Spd: %5.1f km/h | Agg: %.2f | TF: %.2f | Fric: %.2f | Kv: %.2f <- curv-tightened (K: %.4f)',
 
-              bestNode.id, id, tuning.name, speedKmh, agg, tf, fric, kv, kappaAhead))
+              bestNode.id, id, tuning.name, speedKmh, agg, tf, fric, kv, kappaAhead)) end
 
           else
 
-            log('I', 'GT3-Governor', string.format('[Node %03d] AI %d -> %s | Spd: %5.1f km/h | Agg: %.2f | TF: %.2f | Fric: %.2f | Kv: %.2f',
+            if DIAGNOSTICS_ENABLED then log('I', 'GT3-Governor', string.format('[Node %03d] AI %d -> %s | Spd: %5.1f km/h | Agg: %.2f | TF: %.2f | Fric: %.2f | Kv: %.2f',
 
-              bestNode.id, id, tuning.name, speedKmh, agg, tf, fric, kv))
+              bestNode.id, id, tuning.name, speedKmh, agg, tf, fric, kv)) end
 
           end
 
@@ -2573,6 +2637,9 @@ end
 -- gaps, driver names and car numbers for every competing vehicle.
 
 function C:getRaceState()
+  if self.sessionFlow and self.sessionFlow.phase=='FINISHED' and self.sessionFlow.finishedState then
+    return self.sessionFlow.finishedState
+  end
 
   if self.sessionFlow and self.sessionFlow.phase ~= 'RACING' and self.sessionFlow.phase ~= 'FINISHED' then
     return {vehicles={},raceActive=false,state='grid',sessionPhase=self.sessionFlow.phase,
@@ -2799,7 +2866,7 @@ function C:getRaceState()
 
   if self.raceActive then
 
-    state = leaderFinished and 'finished' or 'racing'
+    state = not self.sessionFlow and leaderFinished and 'finished' or 'racing'
 
   elseif (self.raceClock or 0) > 1 then
 
@@ -2911,6 +2978,7 @@ function C:recordTiming(id, progress, lap)
   local t = self.timing[id]
 
   if not t then
+    if id == self.playerVehicleId and self.sessionFlow then self.sessionFlow:sampleFuel(lap) end
 
     -- First sight of the car: start its clock now; the grid lap is untimed.
 
@@ -2948,6 +3016,9 @@ function C:recordTiming(id, progress, lap)
 
         if t.sector == SECTOR_COUNT then recordSector(t, now) end
 
+        if id == self.playerVehicleId and self.sessionFlow and t.sector == SECTOR_COUNT then
+          self.sessionFlow:sampleFuel(lap)
+        end
         t.lastLap = lapTime
 
         t.lastLapNo = t.lap

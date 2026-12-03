@@ -78,6 +78,16 @@ The garage camera group offers three views, driven by
 | `trackside` | global free camera | 11 m behind, 3 m to the side, 6 m up; frames the player's car while the field is parked and follows the fastest moving car once it runs. `core_camera.setPosRot` only moves the free camera, so the mode switches with `commands.setFreeCamera()` and retries if it did not engage. |
 | `drone` | `chaseDrone` | The external **`fpv_cam_drone`** mod's FPV camera mode. The mod must be installed and enabled; without it the button logs `camera drone unavailable` and keeps the current view. The mod owns the in-camera controls (`C` cycles vehicle cameras, `Alt+F` toggles manual FPV / auto chase). |
 
+### Who drives
+
+The garage card carries a **Who drives** group (You / AI) beside the starting
+position. It is a session choice, not a build flag, and it is remembered in
+`settings/gt3-session-intent.json`. With **AI drives** the player's car stays
+under the governor after the green flag and takes the arcade gearbox; with **You
+drive** the green flag hands it over. The AI holds the car in the formation
+either way. `extensions.gt3SessionFlow.setDriverMode(token, mode)` refuses a
+change outside `GARAGE_WARMUP` and while a start is being applied.
+
 ### Diagnostics
 
 While a GT3 session is live the garage footer shows a build stamp
@@ -89,6 +99,14 @@ diagnostics drawer with the last payload JSON, last engine call, measured frame
 size, element id, any captured error and a *Copy* button; Escape closes it.
 
 ## Payload contract (v4)
+
+The garage also publishes `GT3SessionFlow` (4 Hz): `phase`, `setup`, `gridSlot`,
+`driverChoice` (`'human'` / `'ai'`), `intent{gridSlot, camera, driverMode,
+ driverProfile}`, `lastRun`, `blockers`, `field[].state` (`moving` / `slow` /
+`stopped`) and the existing readiness fields. `blockers`, `lastRun` and
+`field[].state` are added by plan tasks T6, T8 and T10 and are optional until
+then.
+
 
 Produced by `lua/ge/extensions/gt3RaceControl.lua` and broadcast with
 `guihooks.trigger('GT3RaceState', payload)` at 10 Hz.
@@ -289,3 +307,10 @@ Get-ChildItem ui/modules/apps -Recurse -Filter app.js | ForEach-Object { node --
 7. Cross the line for the last lap: final-lap wipe and ticker message.
 8. Run fuel below 15 %: the fuel readout turns amber, then red below 7 %; the
    cluster percentage bar follows.
+
+
+### Continuous-session controls
+
+The garage remembers your setup, grid slot, camera, driver choice, and HUD profile. Choose Driver HUD for the compact instrument layout or Broadcast HUD for the full field view. The **GT3: Toggle Driver HUD** binding also switches profiles. Warm-up lists moving, slow, and stopped cars and does not gate Start Race.
+
+During rollout the session feed exposes the current driver, camera restore, and numbered grid blockers. The finish card returns to the garage after 12 seconds or on dismissal. Last run shows the grid-to-finish result, best lap, measured fuel use, and sector gaps to the field best.

@@ -119,3 +119,33 @@ Runs Lua structure checks, every Python check, every Node check, `node --check`
 on each `ui/modules/apps/*/app.js`, plus `tools/layout_check.py` and
 `tools/test_gt3_flow_sequences.py`, printing one PASS/FAIL line per check and a
 summary. Exit code 1 means something regressed.
+
+
+### Rolling-start blockers
+
+**Retry rollout** repositions the field in the current mission with the same setup, driver and grid slot. The first failure gets one automatic retry. The gantry names the blocked slot and the problem when that attempt also fails. Use **Restart session** for a garage that cannot initialize the route or vehicles.
+
+## 7. Garage never appears after loading the mission
+
+**Symptom.** You load into the garage (car parked, pit camera) but the HUD is
+empty: no GT3 Garage card, no build stamp, no race apps at all.
+
+**Cause.** `gt3RaceControl` applies the HUD layout by name through
+`ui_appLayouts.setUsedLayout`. BeamNG registers a layout by the `"type"` field
+*inside* the file, not by the file name. `aiRaceMissionDriver.uilayout.json` was
+copied from the compact layout and kept `"type": "aiRaceMissionCompact"`, so no
+layout named `aiRaceMissionDriver` existed: every apply logged
+`appLayouts.setUsedLayout: layout not found: aiRaceMissionDriver` and the HUD
+was left without apps. Driver profile is on by default, so this hit every fresh
+mission load.
+
+**Fix.** The driver layout now declares its own type, and the apply line logs
+the layout that actually took. `tools/layout_check.py` fails when a layout's
+`type` does not match its file name or when two layouts declare the same type.
+
+**Where to look.** `beamng.log`: `broadcast layout apply (…): true now …` must
+name the layout you expect; `layout not found` means the `type` field is wrong.
+The garage footer dot (see §2) separates payload problems from layout problems.
+Payloads themselves can only go missing if a `settings/*.json` record is
+unreadable: those reads and the fuel write go through `readJson`/`pcall`, so a
+missing or corrupt record is just a default.

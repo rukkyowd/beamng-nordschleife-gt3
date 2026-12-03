@@ -172,15 +172,25 @@ angular.module('beamng.apps').directive('gt3RaceControl', ['$interval', '$timeou
       // guihooks broadcasts ONE payload object to every app on the bus, so a
       // listener that annotates a standing would corrupt the other panels.
       // Always work on shallow copies of the rows, never on the payload itself.
+      // Rows are copied so the tower/map/timing can annotate them without the
+      // shared broadcast being modified. Project only the fields this app
+      // reads: a generic clone of every row costs milliseconds per broadcast.
+      function copyRow(c) {
+        return {
+          id: c.id, pos: c.pos, no: c.no, name: c.name, isPlayer: c.isPlayer,
+          gap: c.gap, interval: c.interval, lap: c.lap, lapFrac: c.lapFrac, node: c.node,
+          lastLap: c.lastLap, bestLap: c.bestLap, bestLapNo: c.bestLapNo,
+          speed: c.speed, totalTime: c.totalTime, finished: c.finished,
+          inPit: c.inPit, blueFlag: c.blueFlag
+        };
+      }
       function normField(list) {
         var arr = Array.isArray(list) ? list : Object.keys(list || {}).map(function (k) { return list[k]; });
         var out = [];
         for (var i = 0; i < arr.length; i++) {
           var c = arr[i];
           if (!c || c.id == null) continue;
-          var copy = {};
-          for (var k in c) { if (Object.prototype.hasOwnProperty.call(c, k)) copy[k] = c[k]; }
-          out.push(copy);
+          out.push(copyRow(c));
         }
         out.sort(function (a, b) { return (isNum(a.pos) ? a.pos : 1e9) - (isNum(b.pos) ? b.pos : 1e9); });
         return out;

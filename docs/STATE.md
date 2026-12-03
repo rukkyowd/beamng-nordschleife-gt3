@@ -980,3 +980,64 @@ the live standings, timing, and driver state to the HUD.
   its own `updateVehicleIds` slice stub (`self:isAllAi` is not in the sliced
   chunk); this predates the change above. Nothing here was confirmed by an
   in-game run.
+
+
+## 2026-12-03 continuous session - T1-T3 (intent record, driver choice, ownership)
+
+- **Intent record.** `lua/ge/extensions/gt3SessionFlow.lua` keeps
+  `settings/gt3-session-intent.json`: the effective setup, grid slot, camera,
+  driver choice, driver-layout flag and the last run. It is read in `enter()`
+  before the car's config is read, and only fields that differ from that config
+  become garage changes (`M.intentChanges`), so a remembered setup costs no
+  config reload. Every field is clamped to `setupLimits` on read; an invalid
+  value is dropped, not applied. Writes happen on setup / slot / camera /
+  driver change, on setup reset, and when a start is staged.
+- **Driver choice.** The garage card carries a `Who drives` group (You / AI).
+  `extensions.gt3SessionFlow.setDriverMode(token, mode)` accepts it only in
+  `GARAGE_WARMUP` while no start is being applied, and the choice is persisted.
+  The default is `human`.
+- **Ownership stamp.** `script.lua` no longer has `ALL_AI_MODE`. It has
+  `ALL_AI_EXHIBITION` (calibration / exhibition only, false) and a session
+  stamp `self.playerDriver`, set to `'ai'` by every `launchRaceChecked` and
+  flipped to `'human'` by `greenFlag` only when the garage choice is `human`.
+  `C:isAllAi()` reads the stamp, so live-ownership sites follow the handoff
+  while launch-time sites keep the value they were launched with.
+
+  | Site | Meaning |
+  | --- | --- |
+  | telemetry `role` | launch-time |
+  | `govClearance` | live ownership |
+  | player enrolled in the AI roster | launch-time |
+  | launch `ids` loop | launch-time |
+  | launch TC level | launch-time |
+  | `onVehicleReset` | live ownership |
+  | `updateRacecraft` early return | live ownership |
+  | `aiControlled` in `GT3RaceState` | live ownership |
+
+- **Not yet done (plan T4-T12).** The handoff is still the pre-existing
+  `ai.setMode("disabled")` + unlock, not one atomic command; the gearbox stays
+  at the formation's `realistic`; there is no reveal, blocker naming, retry
+  rollout, driver layout, results capture or in-place return.
+- **Verification.** `tools/test_gt3_session_intent.py` and
+  `tools/test_gt3_driver_mode.py` cover the record and the stamp; Lua syntax,
+  flow sequences, HUD and layout checks are re-run. Nothing here has been
+  confirmed by an in-game run.
+
+
+### Continuous session
+
+`settings/gt3-session-intent.json` stores garage intent and the last run. The fuel history remains separate. Rollout retry clears gear, wheel and pose confirmations while keeping the current session token. A successful finish-to-garage transition creates a new token.
+
+The session flow check exercises a gear timeout, one silent re-stage, a numbered blocker, and a retry with the same setup and slot. Layout checks include the driver's 720p profile.
+
+### Garage to rolling start
+
+The full-screen cover now only hides the setup reload and the grid placement; once the cars are on their slots it drops and the roll-up is watched live. Setup fields that need a config reload (wing, pressures) are applied in the garage one second after the last slider release, so Start has nothing to wait for; the start path only reloads keys that are still unapplied, and `resetSetup` puts the car's captured base config back. Rollout failures no longer set `error`: they publish named `blockers`, stop the loop with `halted`, and route to **Retry rollout** in place. `GT3SessionFlow` carries a `staging` block (`prepared`, `geared`, `total`, `minKmh`, `maxKmh`, `halted`) and the gantry reports `N of M in gear` or the settling speed band instead of a generic "staging" line. `Start Race` stays enabled through it.
+
+A missing garage on load was a layout registration bug, not a payload bug: `aiRaceMissionDriver.uilayout.json` carried `"type": "aiRaceMissionCompact"`, and BeamNG looks a layout up by its `type`, so every `setUsedLayout('aiRaceMissionDriver')` logged `layout not found` and left the HUD with no apps. The layout now declares its own type, `enforceLayout` logs the layout that actually took, and `tools/layout_check.py` fails when a layout's type does not match its file name or is declared twice.
+
+The garage records (`settings/gt3-session-intent.json`, `settings/gt3-scintilla-fuel.json`) are read through the file-local `readJson`: `jsonReadFile` returns nil for a missing file but can raise on content it cannot parse, and `getFuelRate` runs at the top of every broadcast, so an unreadable record would take the whole garage UI down with it. The fuel write is pcall'd for the same reason. `tools/test_gt3_session_flow.py` makes `settings/*` reads raise.
+
+### Standstill escape round a stopped car
+
+`raceSoloBattle` no longer refuses to plan a lane while the ego is under 8 m/s when the lane ahead is blocked by a car that cannot move. The blocked-lane exception now runs from a standstill, sizes the pull-out for the gap instead of race speed, and once that lane is committed replaces the zero stop hold with a 4 m/s crawl (`trafficPaceSource='crawl_around'`). A car the ego is merely following keeps the ordinary stop hold. Covered by `tools/test_race_solo_battle.py`, which fails with either the speed gate or the crawl release removed.

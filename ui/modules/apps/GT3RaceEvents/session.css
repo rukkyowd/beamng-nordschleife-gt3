@@ -1,11 +1,11 @@
-/* Hidden panels keep their layout boxes, so their app slots would still
-   swallow clicks meant for the garage and start views. Only the events app
-   stays interactive while it owns the screen. */
-:is(.gt3-garage-preview,.gt3-formation-preview) [id^="bng-app-slot_"] {
-  pointer-events: none;
-}
-:is(.gt3-garage-preview,.gt3-formation-preview) [id^="bng-app-slot_gt3RaceEvents"] {
-  pointer-events: auto;
+/* The Vue host can intercept clicks even when its Angular slot is hidden. */
+:is(.gt3-garage-preview,.gt3-formation-preview)
+.ui-app-host:has([id^="bng-app-slot_"]):not(:has([id^="bng-app-slot_gt3RaceEvents"])),
+:is(.gt3-garage-preview,.gt3-formation-preview)
+[id^="bng-app-slot_"]:not([id^="bng-app-slot_gt3RaceEvents"]),
+:is(.gt3-garage-preview,.gt3-formation-preview)
+[id^="bng-app-slot_"]:not([id^="bng-app-slot_gt3RaceEvents"]) * {
+  pointer-events: none !important;
 }
 
 /* Keep timing and race-only instruments out of the garage and start sequence. */
@@ -481,3 +481,56 @@
   .gt3events .garage-meta { margin-top: 8px; }
   .gt3events .garage-diag pre { max-height: 84px; }
 }
+
+.gt3events .garage-setting + .garage-setting { margin-top: 10px; }
+.gt3events .garage-setting.changed output { color: #ffab83; }
+.gt3events .garage-comparison { display:flex; justify-content:space-between; align-items:center; gap:4px; color:#c5cdd7; }
+.gt3events .garage-comparison .garage-text-button { min-height:19px; color:#ffb38c; }
+.gt3events .garage-fuel-range { color:#aebac5; font-size:11px; margin:10px 0 0; }
+.gt3events .garage-preview-toggle { justify-self:end; }
+.gt3events .garage-camera { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.gt3events .garage-field-feed .garage-car {
+  display:grid; width:100%; text-align:left; min-height:30px; margin-top:3px; padding:4px 7px;
+  grid-template-columns:33px minmax(0,1fr) auto;
+}
+.gt3events .garage-car[aria-pressed=true] { border-color:#ff793e; }
+
+.gt3events .rolling-reveal {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  visibility: hidden;
+  opacity: 0;
+  background: #0b0e13;
+  pointer-events: none;
+  transition: opacity .42s ease-out, visibility 0s linear .42s;
+}
+.gt3events .rolling-reveal.covered {
+  visibility: visible;
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity .16s ease-in;
+}
+.gt3events .rolling-reveal-content {
+  padding: 21px 32px;
+  border-top: 3px solid #ff7130;
+  text-align: center;
+  color: #f4f6f8;
+}
+.gt3events .rolling-reveal-content strong,
+.gt3events .rolling-reveal-content span { display: block; }
+.gt3events .rolling-reveal-content strong { font-size: clamp(26px,4vw,46px); }
+.gt3events .rolling-reveal-content span { margin-top: 8px; color: #c2ccd6; font-size: 13px; }
+@media (prefers-reduced-motion: reduce) {
+  .gt3events .rolling-reveal, .gt3events .rolling-reveal.covered { transition: none; }
+}
+
+.gt3events .rolling-camera-dip {
+  position:fixed; inset:0; z-index:8850; pointer-events:none;
+  background:#090c11; animation:gt3CameraDip .32s ease-out both;
+}
+@keyframes gt3CameraDip { from { opacity:.52 } to { opacity:0 } }
+.gt3events .garage-last-run { padding:8px 0; font-size:11px; color:#cbd4df; }
+@media (prefers-reduced-motion: reduce) { .gt3events .rolling-camera-dip { display:none; } }

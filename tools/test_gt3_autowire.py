@@ -12,21 +12,14 @@ roster = json.loads((SCRIPT.parent / 'racers.vehGroup.json').read_text(encoding=
 lua.globals().roster = lua.table_from(roster, recursive=True)
 lua.execute("function jsonReadFile(path) if path:match('racers%.vehGroup%.json$') then return roster end end; function log() end")
 source = SCRIPT.read_text(encoding='utf-8')
-lua.globals().new_all_ai = lua.execute(source)
-# isAllAi() is `self.sessionFlow == nil`, so a human-grid car is the same
-# mission with a session attached rather than a second build flag.
-lua.execute('''
-local base = new_all_ai
-function new_human_grid()
-  local controller = base()
-  controller.sessionFlow = {phase = 'GRID'}
-  return controller
-end
-''')
-
+# Exercise the exhibition override and the normal human garage separately.
+assert 'local ALL_AI_EXHIBITION=false' in source
+lua.globals().new_all_ai = lua.execute(source.replace('local ALL_AI_EXHIBITION=false', 'local ALL_AI_EXHIBITION=true'))
+lua.globals().new_human_grid = lua.execute(source)
 lua.execute('''
 local function exercise(new, allAi)
   local controller = new()
+  controller:setPlayerDriver(allAi and "ai" or "human")
   local player = 7
   local spawned = {101, 102}
   local state = {active=true,transitionStack={aiVehIds=spawned}}

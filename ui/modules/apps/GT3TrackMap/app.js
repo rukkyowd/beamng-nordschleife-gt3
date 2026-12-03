@@ -101,23 +101,25 @@ angular.module('beamng.apps').directive('gt3TrackMap', ['$interval', '$timeout',
             lastMessage = Date.now();
             hud.feed = true;
             var s = data.session || {};
-            if (s.track) hud.trackName = String(s.track).toUpperCase();
+            if (s.track && s.track !== hud.trackRaw) { hud.trackRaw = s.track; hud.trackName = String(s.track).toUpperCase(); }
             var playerId = data.playerId != null ? data.playerId : (data.player && data.player.id);
-            // One payload object is shared by every HUD app on the bus: copy the
-            // rows before annotating them so the other panels stay clean.
+            // The map only reads rows (it never annotates them), so it sorts a
+            // reference list instead of cloning every property of every car on
+            // every broadcast.
             var rawField = Array.isArray(data.standings) ? data.standings
               : Object.keys(data.standings || {}).map(function (k) { return data.standings[k]; });
             var field = [];
             for (var fi = 0; fi < rawField.length; fi++) {
               var row = rawField[fi];
               if (!row || row.id == null) continue;
-              var copy = {};
-              for (var fk in row) { if (Object.prototype.hasOwnProperty.call(row, fk)) copy[fk] = row[fk]; }
-              field.push(copy);
+              field.push(row);
             }
             field.sort(function (a, b) { return (isNum(a.pos) ? a.pos : 1e9) - (isNum(b.pos) ? b.pos : 1e9); });
             var meIdx = -1;
-            field.forEach(function (c, i) { c.isMe = (c.isPlayer === true) || (playerId != null && c.id === playerId); if (c.isMe && meIdx < 0) meIdx = i; });
+            for (var mi = 0; mi < field.length; mi++) {
+              var isMe = field[mi].isPlayer === true || (playerId != null && field[mi].id === playerId);
+              if (isMe && meIdx < 0) meIdx = mi;
+            }
             hud.field = field;
             hud.me = meIdx >= 0 ? field[meIdx] : null;
             hud.ahead = meIdx > 0 ? field[meIdx - 1] : null;
@@ -132,7 +134,11 @@ angular.module('beamng.apps').directive('gt3TrackMap', ['$interval', '$timeout',
                 : (hud.gapLeader >= 60
                   ? '+' + Math.floor(hud.gapLeader / 60) + ':' + (hud.gapLeader % 60 < 10 ? '0' : '') + (hud.gapLeader % 60).toFixed(1)
                   : '+' + (hud.gapLeader >= 1 ? hud.gapLeader.toFixed(1) : hud.gapLeader.toFixed(3))));
-            if (Array.isArray(s.sectorFracs) && s.sectorFracs.length > 2) hud.sectorFracs = s.sectorFracs.slice(1);
+            if (Array.isArray(s.sectorFracs) && s.sectorFracs.length > 2 &&
+                (hud.sectorFracs.length !== s.sectorFracs.length - 1 ||
+                 hud.sectorFracs[0] !== s.sectorFracs[1] || hud.sectorFracs[1] !== s.sectorFracs[2])) {
+              hud.sectorFracs = s.sectorFracs.slice(1);
+            }
             var fl = data.flags || {};
             if (fl.local === true && isNum(fl.sector)) {
               var n = Math.max(1, Math.min(isNum(s.sectorCount) ? s.sectorCount : 3, fl.sector));
