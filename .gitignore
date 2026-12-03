@@ -27,3 +27,6 @@ $RECYCLE.BIN/
 # Generated voice pack bundle: rebuilt from the tracked WAVs by
 # tools/build_voicepack_js.js. Kept on disk for the game, never committed.
 ui/modules/apps/GT3CrewChief/audio/*/voicepack.js
+
+# Packaged mod for other PCs: rebuilt by tools/build_release.py
+dist/

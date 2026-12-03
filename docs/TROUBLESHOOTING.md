@@ -172,3 +172,59 @@ covers the seating itself.
 **Where to look.** `beamng.log`: `Seated N racers the level left at the spawn
 staging line.` confirms the repair; a guard failure after that means the slot
 file and the roster disagree.
+
+## 9. No Scintilla GT3 entry in another PC's AI Race list
+
+**Symptom.** The mission runs on the machine it was built on, but a second PC
+shows no Scintilla GT3 race under the level's AI Race list.
+
+**Cause.** Three separate mods have to be installed, and the mission only lists
+for a level the game knows about:
+
+1. the level `levels/Gheo_Nordschleife_2026` (Nürburgring Nordschleife 2026);
+2. the Scintilla GT3 parts (`scintilla_gt3.zip`) that the `sro_gt3_*.pc` grid
+   configs reference;
+3. this mod.
+
+Two install shapes also lose the mission even when the files are on disk: a zip
+whose root is the repository folder (`scintillagt3races/…`) mounts nothing,
+because the game needs `mod_info/`, `gameplay/`, `levels/`, `lua/`, `settings/`,
+`ui/` and `vehicles/` at the archive root; and a second, older copy of the mod in
+`mods/unpacked` shadows the new zip for every file it still contains.
+
+**Fix.** Build the installable zip with `python tools/build_release.py` (see
+[README → Install](../README.md#install)), import it plus the level and the GT3
+parts with Mod Manager, and delete any older copy of this mod from `mods/unpacked`
+and `mods/repo`.
+
+**Where to look.** `beamng.log` prints one `mountEntry -- …` line per mounted mod
+(zip paths carry a mod id, unregistered `mods/unpacked` folders show an empty
+one), then `Found N file-based missions.`. A mission whose level is not installed
+is dropped with `Mission '<level>/<type>/<folder>' has level '<level>', which is
+not a known level`. A mod that mounted but never ran its extensions logs no
+`GT3-*` lines at startup at all.
+
+## 10. Game crashes while the level loads — out of memory
+
+**Symptom.** Clicking the race drops to desktop while the loading bar is up.
+
+**Cause.** Not Lua. The log ends with Windows running out of commit charge:
+
+```
+mimalloc: warning: cannot commit OS memory (error: 1455 (0x5AF), …)
+E|memory| FATAL MEMORY ERROR: Not enough memory available to satisfy the request
+E|Crashreport| *** A crash has happened in C++ code on main thread …
+```
+
+`error 1455` is `ERROR_COMMITMENT_LIMIT`: RAM plus pagefile is used up loading the
+~1.7 GB Nordschleife level. A 16 GB machine with an 8 GB GPU sits right at that
+ceiling, and any other application open at the time pushes it over.
+
+**Fix.** Set a system-managed pagefile on an SSD (24 GB is ample), close the
+browser and other heavy applications before loading the level, and lower Texture
+Quality before starting the race. Nothing in this mod allocates appreciable memory
+before the grid spawns — the level is what fills the commit charge.
+
+**Where to look.** The `mimalloc` warnings start about a second before the fatal
+line; if the log instead ends in a Lua error naming a file, it is a code fault and
+belongs in §8 or §9.
