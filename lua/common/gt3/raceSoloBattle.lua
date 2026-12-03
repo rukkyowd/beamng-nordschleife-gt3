@@ -1019,9 +1019,7 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
           if distance and staticOvertake then
             -- Judge the lane across the overlap only. Beyond that the car is
             -- past the obstacle and merges back on its own checked path, so a
-            -- pinch far down the road cannot veto the move. Race-speed passes
-            -- against a moving car still size the lane from the settle
-            -- distance and the exit forecast.
+            -- pinch far down the road cannot veto the move.
             distance=min(distance,max(path.transition+18,max(0,ahead.forward)+ego.length+12))
           end
           return distance
@@ -1037,7 +1035,8 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
           -- A longer lane change can satisfy the actuator at race speed.
           path.transition=path.transition*1.5
           horizon=checkDistance()
-          clearance,reason,_,obstacle=battlePath.check(surface,path,ego,traffic,braking,nil,horizon,false,pathCondition,departure,aeroScale)
+          clearance,reason,_,obstacle=battlePath.check(surface,path,ego,traffic,braking,nil,horizon,
+            staticOvertake or false,pathCondition,departure,aeroScale)
         end
         if clearance and path.gripLimited and ego.speed>=18 and surface.profile.driveCalibration then
           local planner=require('gt3/raceSoloPlanner')
@@ -1060,6 +1059,34 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
               clearance,reason,obstacle=nil,'entry_speed_loss',retryObstacle
               entryRetryRejection=retryReason
             end
+          end
+        end
+        if not clearance and reason=='road_clearance' and path and not path.anchors
+          and not linkedExit and not corner then
+          -- A constant-offset lane has to stay inside the road for the whole
+          -- settled distance. Where the preferred line swings across a road
+          -- this narrow it cannot, and every catch was written off as no pass.
+          -- Hold the lane across the overlap, come back once past, and judge
+          -- that shape: the car only needs the outside line where it actually
+          -- drives it.
+          -- Distance to be clear of the rival is covered at the closing speed,
+          -- not at our own speed: convert it to the track distance we travel.
+          local clearTravel=(max(0,ahead.forward)+ego.length+MERGE_CLEARANCE)
+            *ego.speed/max(1,ahead.closing or 1)
+          local holdEnd=max(path.transition,clearTravel)
+          local returnDistance=max(30,ego.speed*1.2)
+          local anchors={{distance=path.transition,offset=target},
+            {distance=holdEnd+returnDistance,offset=0}}
+          if holdEnd>path.transition+1 then
+            anchors={ {distance=path.transition,offset=target},{distance=holdEnd,offset=target},
+              {distance=holdEnd+returnDistance,offset=0} }
+          end
+          local anchored=battlePath.build(surface,reference,egoOffset,target,slope,ego.speed,ahead.car.id)
+          if anchored and battlePath.setAnchors(anchored,anchors) then
+            anchored.gripLimited=path.gripLimited
+            local aClear,aReason,aLimit=battlePath.check(surface,anchored,ego,traffic,braking,nil,
+              anchored.transition+10,true,pathCondition,departure,aeroScale)
+            if aClear then clearance,reason,obstacle,path=aClear,nil,nil,anchored end
           end
         end
         if clearance then break end

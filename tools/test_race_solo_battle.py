@@ -1166,6 +1166,27 @@ local pinched=run(60,130)
 assert(pinched.mode=='attack','a pinch beyond the overlap cannot veto the move')
 surface.pinch=nil
 b.reset()
+-- A preferred line that swings across an eight-metre road makes a constant
+-- offset lane illegal somewhere inside the settled distance. Hold the lane
+-- across the overlap and come back once past instead of writing the move off.
+local drift={profile={lengthM=3000}}
+function drift.sampleAtStation(station)
+  local d=2*math.cos(station*math.pi/60)
+  return {s=station,kL=0,kN=0,lateral={0,1,0},left={0,1,0},tangent={1,0,0},up={0,0,1},
+    center={station,0,0},preferred={station,d,0},roadLow=-4,roadHigh=4}
+end
+drift.reference=drift.sampleAtStation(40)
+function drift.projectPreferred() return drift.reference end
+b.reset()
+local fastEgo={pos={x=40,y=drift.reference.preferred[2],z=0},width=2.23,length=4.5,speed=45,
+  dirVec={x=1,y=0,z=0},rightVec={x=0,y=1,z=0},vel={x=45,y=0,z=0}}
+local fastLead={id=22,forward=40,longitudinal=42.25,lateral=0,bodyLength=4.5,width=2,
+  closing=27,threat=1,vel={x=18,y=0,z=0}}
+local driftPass
+for _=1,3 do driftPass=b.update(drift,fastEgo,{fastLead},options,.05,9,observations) end
+assert(driftPass.mode=='attack' and driftPass.path and driftPass.path.anchors,
+  'hold the pass lane across the overlap and return when the road swings')
+b.reset()
 """)
 
 print("PASS following, stop and release, isolated opponent caps and both surveyed pass paths")
