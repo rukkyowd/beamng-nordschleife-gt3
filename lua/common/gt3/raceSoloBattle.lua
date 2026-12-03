@@ -994,9 +994,19 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
       else
         path=battlePath.build(surface,reference,egoOffset,target,slope,ego.speed,ahead.car.id)
         local settleDistance=18
+        -- A stopped or crawling rival is an obstacle to get past, not race-speed
+        -- traffic to settle alongside. Size that pull-out for this speed and
+        -- finish it inside the gap; the race-speed settling length below is
+        -- longer than the gap and leaves the lane only after the car itself.
+        local staticOvertake=ego.speed>=8 and ego.speed-(ahead.closing or 0)<6
+        if path and staticOvertake then
+          path.transition=min(clamp(max(30,ego.speed*1.4),30,90),
+            max(16,ahead.forward-ego.length))
+          settleDistance=8
+        end
         if path and pathCondition then
           path.gripLimited=true
-          if ego.speed>=45 then
+          if ego.speed>=45 and not staticOvertake then
             -- The lane change must leave time to settle before accelerating
             -- alongside at race speed, even on a geometrically straight road.
             path.transition=max(path.transition,min(135,ego.speed*1.8))
@@ -1004,12 +1014,25 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
           end
         end
         local function checkDistance()
-          return path and max(path.transition+settleDistance,ego.speed*1.15,
+          local distance=path and max(path.transition+settleDistance,ego.speed*1.15,
             departure and departure.requiredDistanceM or 0,overlapPreview or 0,linkedExit or 0)
+          if distance and staticOvertake then
+            -- Judge the lane across the overlap only. Beyond that the car is
+            -- past the obstacle and merges back on its own checked path, so a
+            -- pinch far down the road cannot veto the move. Race-speed passes
+            -- against a moving car still size the lane from the settle
+            -- distance and the exit forecast.
+            distance=min(distance,max(path.transition+18,max(0,ahead.forward)+ego.length+12))
+          end
+          return distance
         end
         local _
         local horizon=checkDistance()
-        clearance,reason,_,obstacle=battlePath.check(surface,path,ego,traffic,braking,nil,horizon,false,pathCondition,departure,aeroScale)
+        -- Around a stopped car, slowing to fit the lane change is the move a
+        -- driver makes; require race-speed cleanliness only against traffic
+        -- that is actually moving.
+        clearance,reason,_,obstacle=battlePath.check(surface,path,ego,traffic,braking,nil,horizon,
+          staticOvertake or false,pathCondition,departure,aeroScale)
         if path and path.gripLimited and reason=='transition_grip' then
           -- A longer lane change can satisfy the actuator at race speed.
           path.transition=path.transition*1.5

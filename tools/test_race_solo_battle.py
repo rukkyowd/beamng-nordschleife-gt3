@@ -1118,4 +1118,54 @@ assert(provider.project(crossing,{station=1005}).index==1)
 assert(provider.project({x=0,y=.4,z=4},{station=1005}).index==5)
 """)
 
+lua.execute(r"""
+-- A car that has stopped or spun in the racing line is an obstacle to get
+-- past, not a pace target to match. The pull-out must be sized for the speed
+-- actually carried and judged across the overlap, not across a race-speed
+-- settling distance that reaches the next corner.
+local b=TEST_BATTLE
+local surface={profile={lengthM=2000,minimumNormalLoadG=.5,
+  steeringCalibration={wheelbaseM=2.6596,frontReferenceToRearAxleM=3.77,
+    points={{input=-1,wheelAngleRad=.5587},{input=-.5,wheelAngleRad=.2733},
+      {input=0,wheelAngleRad=0},{input=.5,wheelAngleRad=-.2696},{input=1,wheelAngleRad=-.5551}}}}}
+local mass=1230
+function surface.forceBudget(v2,row) return 0,mass*9.80665,mass*v2*row.kL,1.2 end
+surface.reference={s=0,center={0,0,0},preferred={0,0,0},left={0,1,0},lateral={0,1,0},
+  roadLow=-5,roadHigh=5,kL=0,kN=0,tangent={1,0,0},up={0,0,1}}
+function surface.projectPreferred() return surface.reference end
+surface.pinch=nil
+function surface.sampleAtStation(station)
+  local lo,hi=-5,5
+  if surface.pinch and station>=surface.pinch then lo,hi=-3.35,3.35 end
+  return {s=station,kL=0,kN=0,lateral={0,1,0},left={0,1,0},tangent={1,0,0},up={0,0,1},
+    center={station,0,0},preferred={station,0,0},roadLow=lo,roadHigh=hi}
+end
+local ego={pos={x=0,y=0,z=0},width=2.23,length=4.5,speed=25,
+  dirVec={x=1,y=0,z=0},rightVec={x=0,y=1,z=0},vel={x=25,y=0,z=0}}
+local observations={clearAirPaceMps=55,usableDriveMps2=4,passPreviewDistanceM=200,condition=1,aeroScale=1}
+local options={gt3SoloBattlePathEnabled=true}
+local function stoppedAt(gap)
+  return {id=21,forward=gap,longitudinal=gap+2.25,lateral=0,bodyLength=4.5,width=2,
+    closing=25,threat=1,vel={x=0,y=0,z=0}}
+end
+local function run(gap,pinchAt)
+  b.reset()
+  surface.pinch=pinchAt
+  local lead=stoppedAt(gap)
+  local result
+  for _=1,3 do result=b.update(surface,ego,{lead},options,.05,9,observations) end
+  return result
+end
+local wide=run(60)
+assert(wide.mode=='attack' and wide.path and wide.path.target<0,
+  'pass a stopped car with a lane change sized for the carried speed')
+assert(wide.speedCap==nil or wide.speedCap>10,
+  'a stopped car never pins the pass to a standing start')
+assert(not wide.stopHold,'a checked pass lane does not hold the car behind a stopped rival')
+local pinched=run(60,130)
+assert(pinched.mode=='attack','a pinch beyond the overlap cannot veto the move')
+surface.pinch=nil
+b.reset()
+""")
+
 print("PASS following, stop and release, isolated opponent caps and both surveyed pass paths")
