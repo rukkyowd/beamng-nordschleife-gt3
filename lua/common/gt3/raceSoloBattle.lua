@@ -632,7 +632,7 @@ local function linkedCornerExit(surface,reference)
   return turning and 240 or nil
 end
 
-local function cornerPath(surface,reference,ego,initial,slope,target,ahead,corner,kind)
+local function cornerPath(surface,reference,ego,initial,slope,target,ahead,corner,kind,braking)
   local path=battlePath.build(surface,reference,initial,target,slope,ego.speed,ahead.car.id)
   if not path then return nil,'surface' end
   if kind=='late_apex' then
@@ -644,9 +644,17 @@ local function cornerPath(surface,reference,ego,initial,slope,target,ahead,corne
     })
   elseif target*corner.direction<=0 then
     return nil,'outside_lane'
-  elseif ahead.closing<2 or ahead.forward/ahead.closing>corner.entry/max(8,ego.speed) then
+  elseif ahead.closing<2 then
     return nil,'overlap_after_turn_in'
   else
+    -- Arrival time to turn-in is not entry/current-speed: the car is on the
+    -- brakes and reaches the entry slower, so the rival has longer to clear.
+    local entrySpeed=math.sqrt(max(64,ego.speed*ego.speed
+      -2*(braking or 9.80665)*.7*max(0,corner.entry)))
+    local arrival=2*corner.entry/max(8,ego.speed+entrySpeed)
+    if ahead.forward/max(.1,ahead.closing)<arrival+.25 then
+      return nil,'overlap_after_turn_in'
+    end
     path.transition=min(max(18,path.transition*.76),max(16,corner.entry-3))
   end
   if path then
@@ -1121,7 +1129,7 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
       local target=opponentOffset+side*(max(ahead.width,ego.width)+.65)
       if abs(target)<=battlePath.MAX_OFFSET then
         for _,kind in ipairs({'late_apex','inside_brake'}) do
-          local path,rejection=cornerPath(surface,reference,ego,egoOffset,slope,target,ahead,corner,kind)
+          local path,rejection=cornerPath(surface,reference,ego,egoOffset,slope,target,ahead,corner,kind,braking)
           local clearance,reason
           if path then
             local horizon=linkedExit and max(linkedExit,corner.comparisonDistance,path.transition+18) or nil

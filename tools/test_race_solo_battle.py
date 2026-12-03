@@ -965,8 +965,12 @@ end
 local bodyPath=paths.build(footprint,footprint.sampleAtStation(50),0,0,0,ego.speed,4)
 assert(paths.check(footprint,bodyPath,ego,{},10),'room for the ordinary path on a straight')
 bodyPath.kind='late_apex'
+assert(paths.check(footprint,bodyPath,ego,{},10),
+  'a corner tactic may use the last of the road that a settled lane leaves spare')
+roadWidth=1.25
 local _,tightCorner=paths.check(footprint,bodyPath,ego,{},10)
-assert(tightCorner=='road_clearance','retain a small tracking margin through a corner tactic')
+assert(tightCorner=='road_clearance','a corner tactic still keeps the body inside the road')
+roadWidth=1.43
 bodyPath.kind=nil
 roadWidth,yawSide=1.75,.20
 local _,rearOutside=paths.check(footprint,bodyPath,ego,{},10)

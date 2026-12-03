@@ -2,6 +2,7 @@ local M={}
 M.MAX_OFFSET=3.0
 local MAX_RECOVERY_OFFSET=3.85
 M.MIN_ROAD_MARGIN=.30
+M.CORNER_ROAD_MARGIN=.20
 local abs,min,max,sqrt=math.abs,math.min,math.max,math.sqrt
 
 local function clamp(x,lo,hi) return max(lo,min(hi,x)) end
@@ -214,7 +215,10 @@ function M.check(surface,path,ego,traffic,braking,progress,horizon,allowSlow,con
   local maxOffset=max(path.recovery and MAX_RECOVERY_OFFSET or M.MAX_OFFSET,abs(path.initial))
   local roadReserve=M.MIN_ROAD_MARGIN
   if path.kind=='late_apex' or path.kind=='inside_brake' or path.kind=='switchback' then
-    roadReserve=roadReserve+.05
+    -- A corner attack line runs closer to the edge than a settled lane does.
+    -- The body still has to stay inside the road; the extra half metre of
+    -- reserve on top of the settled margin is what failed every dive.
+    roadReserve=min(roadReserve,M.CORNER_ROAD_MARGIN)
   end
   local segments=math.ceil(length/3)
   local previousCurvature

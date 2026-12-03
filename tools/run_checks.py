@@ -35,7 +35,11 @@ def collect():
                        ['node', 'tools/check_lua_syntax.js'] + [rel(p) for p in lua_files]))
 
     # Glob every Python suite so the gate cannot fall behind suites added later.
-    python_checks = sorted(p.name for p in (ROOT / 'tools').glob('test_gt3_*.py'))
+    # The race_solo planner and battle suites drive the same Lua modules the AI
+    # races with; they used to be outside the gate, so the battle layer could
+    # regress while the gate stayed green.
+    python_checks = sorted({p.name for pattern in ('test_gt3_*.py', 'test_race_solo_*.py')
+                            for p in (ROOT / 'tools').glob(pattern)})
     python_checks.append('layout_check.py')
     for name in python_checks:
         path = ROOT / 'tools' / name
