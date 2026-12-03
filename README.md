@@ -74,6 +74,11 @@ python tools/build_release.py          # -> dist/scintillagt3races.zip
 python tools/build_release.py --check  # verify an existing archive
 ```
 
+The built package is attached to the GitHub releases
+(<https://github.com/rukkyowd/beamng-nordschleife-gt3/releases>): at ~532 MB it
+cannot live in the repository, because GitHub rejects any file over 100 MB and a
+push dies before the transfer starts.
+
 It writes only what the game reads (841 files, ~532 MB), with `mod_info/`,
 `gameplay/`, `levels/`, `lua/`, `settings/`, `ui/` and `vehicles/` at the archive
 root, and it refuses to package when a required file is missing — including
