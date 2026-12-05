@@ -52,6 +52,9 @@ def collect():
     for app in sorted((ROOT / 'ui/modules/apps').glob('*/app.js')):
         checks.append(('node --check %s' % rel(app), ['node', '--check', rel(app)]))
 
+    # A stale ?v= stamp hides changed CSS in game: the UI keeps the old copy.
+    checks.append(('ui asset stamps', [sys.executable, 'tools/check_ui_stamps.py']))
+
     return checks
 
 

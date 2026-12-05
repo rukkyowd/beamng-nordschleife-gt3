@@ -1,6 +1,6 @@
 <div class="gt3events">
 <link rel="stylesheet" href="/ui/modules/apps/GT3Shared/gt3-theme.css">
-<link rel="stylesheet" href="/ui/modules/apps/GT3RaceEvents/session.css?v=continuous-session">
+<link rel="stylesheet" href="/ui/modules/apps/GT3RaceEvents/session.css?v=bcbe885244">
 
 <div class="garage-view" ng-if="session.phase === 'GARAGE_WARMUP'">
   <section class="garage-card" ng-if="!previewOnly" aria-labelledby="gt3-garage-title" ng-attr-aria-busy="{{session.waiting}}">
@@ -65,8 +65,11 @@
       </div>
       <p class="garage-fuel-range">{{fuelRange()}}<span ng-if="fuelRequired()"> &middot; {{fuelRequired()}} L for race distance</span></p>
       <section class="garage-last-run" ng-if="session.lastRun" aria-label="Last run">
-        <h3>Last run</h3>
-        <p>P{{session.lastRun.gridSlot}} to P{{session.lastRun.finishPos}} &middot; Best {{runLap(session.lastRun.bestLap)}}
+        <div class="garage-section-title">
+          <h3>Last run</h3>
+          <button class="garage-text-button" type="button" ng-click="openResults()">View Results</button>
+        </div>
+        <p>{{runResult(session.lastRun)}} &middot; Best {{runLap(session.lastRun.bestLap)}}
           <span ng-if="session.lastRun.fuelUsed != null"> &middot; {{session.lastRun.fuelUsed | number:1}} L used</span></p>
         <p ng-if="session.lastRun.sectors">Gap to field best:
           <span ng-repeat="(sector, delta) in session.lastRun.sectors"> S{{sector * 1 + (session.lastRun.sectors.length ? 1 : 0)}} +{{delta | number:3}} s </span></p>
@@ -96,7 +99,7 @@
       <div class="garage-actions" ng-if="session.ready">
         <button type="button" ng-click="openGarageTuning()" ng-disabled="session.waiting">Native tuning</button>
         <button class="garage-start" type="button" ng-click="startRollingRace()"
-          ng-disabled="session.waiting">{{session.waiting ? 'Applying setup&hellip;' : 'Start Race'}}</button>
+          ng-disabled="session.waiting">{{session.waiting ? 'Applying setup&hellip;' : 'Begin rolling start'}}</button>
       </div>
       <button type="button" ng-if="session.error && !session.ready" ng-click="retryGarage()">Restart session</button>
       <ul class="garage-checks" ng-if="readyChecks && !readyAll" role="status" aria-label="Start race readiness">
@@ -113,6 +116,7 @@
       </div>
       <section class="garage-diag" ng-if="diagOpen" role="dialog" aria-label="GT3 diagnostics">
         <header><h4>Diagnostics</h4>
+          <button type="button" ng-click="dumpGarageLog()">Dump log</button>
           <button type="button" ng-click="toggleDiag()">Close</button></header>
         <dl>
           <dt>Lua link</dt><dd>{{link.state}} &middot; {{link.ageMs == null ? 'no payload yet' : link.ageMs + ' ms ago'}}</dd>
@@ -129,27 +133,80 @@
       </section>
     </footer>
   </section>
-  <aside class="garage-preview" ng-if="session.ready" aria-label="Warm-up preview">
-    <button class="garage-preview-toggle" type="button" ng-click="togglePreview()" ng-attr-aria-pressed="{{previewOnly}}"
-      ng-disabled="session.waiting">{{previewOnly ? 'Exit preview' : 'Fullscreen preview'}}</button>
-    <div class="garage-camera" ng-if="!previewOnly" role="group" aria-label="Camera">
-      <button type="button" ng-attr-aria-pressed="{{garageCamera === 'pit'}}"
-        ng-click="setGarageCamera('pit')" ng-disabled="session.waiting">Pit box</button>
-      <button type="button" ng-attr-aria-pressed="{{garageCamera === 'trackside'}}"
-        ng-click="setGarageCamera('trackside')" ng-disabled="session.waiting">Trackside</button>
-      <button type="button" ng-attr-aria-pressed="{{garageCamera === 'gantry'}}" ng-click="setGarageCamera('gantry')"
-        ng-disabled="session.waiting">Gantry</button>
-      <button type="button" ng-attr-aria-pressed="{{garageCamera === 'chase'}}" ng-click="setGarageCamera('chase')"
-        ng-disabled="session.waiting">AI chase</button>
-      <button type="button" ng-attr-aria-pressed="{{garageCamera === 'drone'}}"
-        ng-click="setGarageCamera('drone')" ng-disabled="session.waiting"
-        title="FPV Cam drone (requires the fpv_cam_drone mod)">Drone</button>
+  <dialog class="gt3-results" aria-labelledby="gt3-results-title">
+    <header class="garage-header">
+      <div class="garage-circuit">N&Uuml;RBURGRING NORDSCHLEIFE</div>
+      <div class="gt3-results-heading">
+        <h2 id="gt3-results-title">Race Results</h2>
+        <button class="garage-text-button" type="button" ng-click="closeResults()" autofocus>Back to Garage</button>
+      </div>
+    </header>
+    <div class="gt3-results-body">
+      <section aria-labelledby="gt3-classification-title">
+        <h3 id="gt3-classification-title">Classification</h3>
+        <p ng-if="!session.lastRun.classification.length">Full-field results are unavailable for this run.</p>
+        <table ng-if="session.lastRun.classification.length" aria-labelledby="gt3-classification-title">
+          <thead>
+            <tr><th scope="col">Pos</th><th scope="col">Driver</th><th scope="col">Gap</th><th scope="col">Best lap</th><th scope="col">Status</th></tr>
+          </thead>
+          <tbody>
+            <tr ng-repeat="row in session.lastRun.classification track by $index" ng-class="{'gt3-results-player': row.isPlayer}">
+              <td>{{row.pos || '—'}}</td>
+              <th scope="row"><span ng-if="row.no != null">#{{row.no}} </span>{{row.name}}<small ng-if="row.isPlayer"> You</small></th>
+              <td>{{resultsGap(row)}}</td>
+              <td ng-class="{'gt3-results-fastest': row.fastest}">{{runLap(row.bestLap)}}<small ng-if="row.fastest"> Fastest</small></td>
+              <td>{{row.status}}</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+      <aside aria-labelledby="gt3-your-run-title">
+        <h3 id="gt3-your-run-title">Your run</h3>
+        <p class="gt3-results-position">{{runResult(session.lastRun)}}</p>
+        <dl>
+          <dt>Best lap</dt><dd>{{runLap(session.lastRun.bestLap)}}</dd>
+          <dt ng-if="session.lastRun.fuelUsed != null">Fuel used</dt>
+          <dd ng-if="session.lastRun.fuelUsed != null">{{session.lastRun.fuelUsed | number:1}} L</dd>
+        </dl>
+        <h4 ng-if="session.lastRun.sectors && (session.lastRun.sectors.length || session.lastRun.sectors[1])">Gap to field best</h4>
+        <dl>
+          <div ng-repeat="(sector, delta) in session.lastRun.sectors">
+            <dt>Sector {{sector * 1 + (session.lastRun.sectors.length ? 1 : 0)}}</dt>
+            <dd>+{{delta | number:3}} s</dd>
+          </div>
+        </dl>
+      </aside>
+    </div>
+  </dialog>
+  <aside class="garage-preview" ng-if="session && session.phase === 'GARAGE_WARMUP'" aria-label="Garage camera">
+    <button class="garage-preview-toggle" type="button" ng-if="session.ready" ng-click="togglePreview()"
+      ng-attr-aria-pressed="{{previewOnly}}" ng-disabled="session.waiting">{{previewOnly ? 'Exit preview' : 'Fullscreen preview'}}</button>
+    <div class="garage-camera" ng-class="{compact:previewOnly, dim:railDim}" role="group" aria-label="Camera"
+      ng-mouseenter="wakeRail()" ng-focus="wakeRail()">
+      <button type="button" ng-repeat="camera in garageCameras track by camera.mode"
+        ng-attr-aria-pressed="{{garageCamera === camera.mode}}"
+        ng-attr-aria-label="{{camera.label}}" ng-attr-title="{{cameraHint(camera)}}"
+        ng-click="setGarageCamera(camera.mode)" ng-disabled="!cameraReady(camera.mode)">{{previewOnly ? camera.short : camera.label}}</button>
+    </div>
+    <div class="garage-targets" ng-if="garageCamera === 'trackside' || garageCamera === 'chase'"
+      role="group" aria-label="Camera target">
+      <button type="button" ng-click="followMe()" ng-attr-aria-pressed="{{targetIsPlayer()}}"
+        ng-disabled="!session.ready || session.waiting" title="Frame your own car">Me</button>
+      <button type="button" ng-click="followLeaderCar()" ng-disabled="!session.ready || session.waiting"
+        title="Frame the car furthest along the lap">Leader</button>
+      <button type="button" ng-click="followNextCar()" ng-disabled="!session.ready || session.waiting"
+        title="Frame the next car in the field">Next</button>
+    </div>
+    <div class="garage-angles" ng-if="garageCamera === 'frame'" role="group" aria-label="Framing angle">
+      <button type="button" ng-repeat="angle in garageAngles track by angle.id"
+        ng-attr-aria-pressed="{{garageAngle === angle.id}}" ng-click="setGarageAngle(angle.id)"
+        ng-attr-title="{{angle.label}}" ng-attr-aria-label="{{angle.label}}">{{angle.short}}</button>
     </div>
     <div class="garage-field-feed" ng-if="!previewOnly && warmupCars.length">
-      <h3>On track</h3>
+      <h3>AI warm-up <small>{{warmupMoving}} / {{warmupCars.length}} rolling</small></h3>
       <button class="garage-car" type="button" ng-repeat="car in warmupCars track by car.id"
         ng-click="followWarmupCar(car)" ng-disabled="session.waiting"
-        ng-attr-aria-pressed="{{garageCamera === 'chase' && session.followCar === car.id}}"
+        ng-attr-aria-pressed="{{session.followCar === car.id}}"
         ng-attr-aria-label="{{'Follow ' + (car.name || 'car ' + car.number)}}">
         <b>{{car.number ? '#' + car.number : 'AI'}}</b>
         <span>{{car.name || 'Scintilla GT3'}}</span>
@@ -173,6 +230,10 @@
   <header><span>{{session.green ? 'GREEN FLAG' : 'ROLLING START'}}</span><strong ng-if="!session.green">{{session.pace}} <small>km/h</small></strong></header>
   <div class="gantry-lamps" aria-hidden="true">
     <i ng-repeat="lamp in gantryLamps track by lamp" ng-class="{lit:lamp <= session.lights}"></i>
+  </div>
+  <div class="gantry-countdown" ng-if="gantrySeconds != null && !session.green">
+    <strong aria-label="Seconds to green">{{gantrySeconds}}</strong>
+    <div class="gantry-progress" aria-hidden="true"><i ng-style="{width: gantryProgress + '%'}"></i></div>
   </div>
   <div class="gantry-status" role="status">
     <strong>{{gantryStatus}}</strong>
@@ -308,7 +369,7 @@
       <div class="fc-check"></div>
       <div class="fc-body">
         <div class="fc-pos" ng-if="hud.finish.pos != null">{{hud.finish.pos}}<small ng-if="hud.finish.total">/{{hud.finish.total}}</small></div>
-        <div class="fc-meta"><div class="fc-title">FINISH</div><div class="fc-sub">{{hud.finish.sub}}</div><div class="fc-driver">{{hud.finish.driver}}</div></div>
+        <div class="fc-meta"><div class="fc-title">{{hud.finish.title}}</div><div class="fc-sub">{{hud.finish.sub}}</div><div class="fc-driver">{{hud.finish.driver}}</div></div>
       </div>
       <div class="fc-row"><div>BEST LAP<b>{{hud.finish.best}}</b></div><div>LAST LAP<b>{{hud.finish.last}}</b></div><div>RACE TIME<b>{{hud.finish.totalTime}}</b></div><div>LAPS<b>{{hud.finish.laps}}</b></div><div class="fc-hint">CLICK TO DISMISS</div></div>
     </div>

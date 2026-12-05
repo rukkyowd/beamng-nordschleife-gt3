@@ -9,7 +9,7 @@
  * Single build stamp. The template query and the stylesheet query in app.html
  * carry it too, so an old CEF copy of this app cannot hide behind the same URL.
  */
-var GT3_EVENTS_STAMP = '2026-12-03';
+var GT3_EVENTS_STAMP = '2026-12-05-results';
 
 angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout', function ($interval, $timeout) {
   return {
@@ -240,7 +240,7 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
           id: c.id, pos: c.pos, no: c.no, name: c.name, isPlayer: c.isPlayer,
           lap: c.lap, gap: c.gap, interval: c.interval,
           lastLap: c.lastLap, bestLap: c.bestLap, bestLapNo: c.bestLapNo,
-          totalTime: c.totalTime, finished: c.finished,
+          totalTime: c.totalTime, finished: c.finished, dq: c.dq, dnf: c.dnf,
           inPit: c.inPit, blueFlag: c.blueFlag
         };
       }
@@ -363,11 +363,13 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
           for (var fi = 0; fi < field.length; fi++) if (field[fi].isMe) { me = field[fi]; break; }
           if (!me) me = hud.me;
           showFinish({
-            pos: me ? (me.index != null ? me.index + 1 : me.pos) : null, total: hud.sessionCars || hud.total || null,
+            title: me && me.dq ? "DISQUALIFIED" : (me && me.dnf ? "DID NOT FINISH" : "FINISH"),
+            pos: me && !me.dnf ? (me.index != null ? me.index + 1 : me.pos) : null,
+            total: hud.sessionCars || hud.total || null,
             driver: me ? carTag(me).toUpperCase() : '',
             best: me && isNum(me.bestLap) ? fmtLap(me.bestLap) : (hud.fl ? fmtLap(hud.fl.time) : fmtLap(null)),
             last: me && isNum(me.lastLap) ? fmtLap(me.lastLap) : fmtLap(null),
-            totalTime: fmtLap(finishTimeOf(data, s, me)),
+            totalTime: fmtLap(me && me.dnf ? null : finishTimeOf(data, s, me)),
             laps: laps != null ? laps : (lap != null ? lap : DASH),
             sub: hud.trackName + ' \u00B7 ' + hud.raceName + ' \u00B7 ' + hud.series
           });
@@ -726,7 +728,71 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
         var quantity = scope.garage.setup && scope.garage.setup.fuel;
         return rate > 0 && quantity > 0 ? (Math.floor(quantity / rate * 10) / 10).toFixed(1) + ' laps estimated' : 'Range available after 2 measured laps';
       };
-      scope.setGarageCamera = function (mode) { sendSession('setCamera', [String(mode)]); };
+      /* The camera rail. Six authored views; the pit box and the showcase
+         angles work before the car is ready, the rest wait for it. The target
+         chips only appear where a target is the point of the shot. */
+      scope.garageCameras = [
+        {mode: 'pit', label: 'Pit box', short: 'Pit'},
+        {mode: 'trackside', label: 'Trackside', short: 'Track'},
+        {mode: 'chase', label: 'AI chase', short: 'Chase'},
+        {mode: 'gantry', label: 'Gantry', short: 'Gantry'},
+        {mode: 'frame', label: 'Detail', short: 'Detail'},
+        {mode: 'drone', label: 'Drone', short: 'Drone'}
+      ];
+      scope.garageAngles = [
+        {id: 1, short: 'FQ', label: 'Front three-quarter'},
+        {id: 2, short: 'RQ', label: 'Rear three-quarter'},
+        {id: 3, short: 'Wing', label: 'Rear wing'},
+        {id: 4, short: 'Wheel', label: 'Front wheel'}
+      ];
+      scope.garageAngle = 1;
+      var railTimer = null;
+      scope.railDim = false;
+      scope.wakeRail = function () {
+        scope.railDim = false;
+        if (railTimer) $timeout.cancel(railTimer);
+        railTimer = $timeout(function () { scope.railDim = true; }, 4000);
+      };
+      scope.cameraReady = function (mode) {
+        if (mode === 'pit' || mode === 'frame') return true;
+        return !!(scope.session && scope.session.ready);
+      };
+      scope.cameraHint = function (camera) {
+        if (scope.cameraReady(camera.mode)) return camera.label;
+        return camera.label + ' \u2014 available once the car is ready';
+      };
+      scope.setGarageCamera = function (mode) {
+        scope.wakeRail();
+        sendSession('setCamera', [String(mode)]);
+      };
+      scope.setGarageAngle = function (angle) {
+        scope.wakeRail();
+        var value = Math.round(Number(angle));
+        if (!Number.isFinite(value) || value < 1 || value > 4) return;
+        scope.garageAngle = value;
+        sendSession('setCameraAngle', [value]);
+      };
+      function playerCarId() {
+        var field = (scope.session && scope.session.field) || [];
+        for (var i = 0; i < field.length; i++) {
+          if (field[i] && field[i].player) return field[i].id;
+        }
+        return scope.session && scope.session.playerId != null ? scope.session.playerId : null;
+      }
+      scope.targetIsPlayer = function () {
+        var id = playerCarId();
+        return id != null && Number(scope.session && scope.session.followCar) === Number(id);
+      };
+      scope.followMe = function () {
+        var id = playerCarId();
+        if (id == null) return;
+        scope.wakeRail();
+        sendSession('followCar', [Number(id)]);
+      };
+      scope.followLeaderCar = function () { scope.wakeRail(); sendSession('followLeader', []); };
+      scope.followNextCar = function () { scope.wakeRail(); sendSession('followNext', []); };
+      scope.dumpGarageLog = function () { emit('extensions.gt3SessionFlow.dumpLog()'); };
+      scope.wakeRail();
       scope.openGarageTuning = function () { sendSession('openTuning', []); };
       scope.resetGarageSetup = function () {
         pendingSetup = {};
@@ -746,6 +812,28 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
       scope.retryRollout = function () { sendSession('retryRollout', []); };
       scope.toggleDriverProfile = function () { sendSession('toggleDriverProfile', []); };
       scope.runLap = fmtLap;
+      scope.runResult = function (run) {
+        if (!run) return '';
+        if (run.dq) return 'Disqualified';
+        if (run.dnf) return 'Did not finish';
+        if (!run.finishPos) return 'Unfinished';
+        return run.gridSlot ? 'P' + run.gridSlot + ' to P' + run.finishPos : 'P' + run.finishPos;
+      };
+      scope.resultsGap = function (row) {
+        if (!isNum(row.gap)) return '\u2014';
+        return row.pos === 1 ? 'Leader' : '+' + row.gap.toFixed(3) + ' s';
+      };
+      function resultsDialog() {
+        return element[0].querySelector('.gt3-results');
+      }
+      scope.openResults = function () {
+        var dialog = resultsDialog();
+        if (dialog && !dialog.open && scope.session && scope.session.lastRun) dialog.showModal();
+      };
+      scope.closeResults = function () {
+        var dialog = resultsDialog();
+        if (dialog && dialog.open) dialog.close();
+      };
       scope.fuelRequired = function () {
         var s=scope.session || {}, laps=hud.laps || 0;
         return s.fuelRate > 0 && laps > 0 ? Math.ceil(s.fuelRate * laps) : null;
@@ -761,6 +849,7 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
           lastLinkAt = Date.now();
           diag.lastSession = payload;
           var fresh = !scope.session || !payload.token || payload.token !== scope.session.token;
+          if (fresh || payload.phase !== 'GARAGE_WARMUP' || !payload.lastRun) scope.closeResults();
           if (fresh) {
             scope.garage.setup = null;
             scope.garage.slot = null;
@@ -786,6 +875,7 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
           }
           scope.session = payload;
           scope.garageCamera = payload.camera || (payload.trackside ? 'trackside' : 'pit');
+          if (payload.cameraAngle != null) scope.garageAngle = Number(payload.cameraAngle) || 1;
           if (payload.driverChoice === 'ai' || payload.driverChoice === 'human') {
             scope.garageDriver = payload.driverChoice;
           }
@@ -802,13 +892,17 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
           var gridSize = Number(rollout.total) || 0;
           var speedText = rollout.minKmh != null && rollout.maxKmh != null
             ? 'Settling ' + Math.round(rollout.minKmh) + '\u2013' + Math.round(rollout.maxKmh) + ' km/h' : null;
+          scope.gantrySeconds = payload.countdown != null ? Math.ceil(payload.countdown) : null;
+          scope.gantryProgress = payload.countdown != null && payload.countdownDuration > 0
+            ? Math.max(0, Math.min(100, 100 * payload.countdown / payload.countdownDuration)) : 0;
           scope.gantryStatus = payload.green ? (payload.driverMode === 'ai' ? 'AI driving' : 'You have control') :
             (payload.blockers && payload.blockers.length) ? 'Rollout stopped' :
             payload.error ? 'Start interrupted' :
             rollout.halted ? 'Rollout stopped' :
             !rollout.prepared ? 'Placing the grid' :
             staging ? (geared + ' of ' + gridSize + ' in gear') :
-            speedText || (payload.lights ? 'Start in ' + (6 - payload.lights) : 'Hold formation');
+            payload.formationLost ? 'Reforming the grid' :
+            scope.gantrySeconds != null ? 'Hold pace' : speedText || 'Hold formation';
           scope.gantryDetail = !payload.green && rollout.prepared && staging && geared < gridSize
             ? 'Waiting on ' + (gridSize - geared) + (gridSize - geared === 1 ? ' car' : ' cars') : '';
           applyGarageSetup(payload.setup);
@@ -830,7 +924,7 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
             if (car && !car.player) cars.push(car);
           }
           scope.warmupMoving = cars.filter(function (car) { return car.state === 'moving'; }).length;
-          if (garage && payload.ready && !payload.waiting && !payload.error) scope.garageStatus = scope.warmupMoving + ' / ' + cars.length + ' AI moving';
+          if (garage && payload.ready && !payload.waiting && !payload.error) scope.garageStatus = 'Ready to start';
           var sig = '';
           for (var c = 0; c < cars.length; c++) sig += cars[c].id + '|' + cars[c].number + '|' + cars[c].name + '|' + cars[c].speed + ',';
           if (sig !== warmupSig) { warmupSig = sig; scope.warmupCars = cars; }
@@ -866,7 +960,8 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
       var lastMessage = 0;
       function wake() {
         emit("if not extensions.gt3RaceControl then extensions.load('gt3RaceControl') end; " +
-          "if extensions.gt3RaceControl and extensions.gt3RaceControl.publish then extensions.gt3RaceControl.publish() end");
+          "if extensions.gt3RaceControl and extensions.gt3RaceControl.publish then extensions.gt3RaceControl.publish() end; " +
+          "if extensions.gt3SessionFlow and extensions.gt3SessionFlow.publishState then extensions.gt3SessionFlow.publishState() end");
       }
       wake();
       var idleTicks = 0, frameTicks = 0;
@@ -878,7 +973,7 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
         }
         // Re-ask the engine for the feed with a backoff instead of a 1 Hz
         // engine-Lua call for as long as the overlay sits idle.
-        if (hud.feed) idleTicks = 0;
+        if (hud.feed && scope.session && scope.session.token) idleTicks = 0;
         else if (++idleTicks === 1 || idleTicks % 5 === 0) wake();
         // Re-measure the frame on a slow fallback tick; resize drives the rest.
         if (++frameTicks >= 4) { frameTicks = 0; updateFrame(); }
@@ -907,6 +1002,8 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
       }
       var onGarageKey = function (event) {
         if (!scope.session || scope.session.phase !== 'GARAGE_WARMUP') return;
+        var dialog = resultsDialog();
+        if (dialog && dialog.open) return;
         var key = event && event.key;
         if (key !== 'ArrowLeft' && key !== 'ArrowRight' && key !== 'ArrowUp' && key !== 'ArrowDown' && key !== 'Escape') return;
         var target = event.target;
@@ -939,6 +1036,7 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
 
       scope.$on('$destroy', function () {
         setHudStage(false, false);
+        if (railTimer) $timeout.cancel(railTimer);
         $interval.cancel(timer);
         window.removeEventListener('resize', onResize);
         if (window.removeEventListener) {

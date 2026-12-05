@@ -69,14 +69,44 @@ stacked above the overlay. See `docs/TROUBLESHOOTING.md`.
 
 ### Garage camera modes
 
-The garage camera group offers three views, driven by
-`extensions.gt3SessionFlow.setCamera(token, mode)`:
+The garage camera group offers six views, driven by
+`extensions.gt3SessionFlow.setCamera(token, mode)` and remembered in
+`settings/gt3-session-intent.json`. Every mode except `pit` and `drone` drives the
+**global free camera**: `core_camera.setPosRot` only moves the free camera, so the
+mode switches with `commands.setFreeCamera()` and retries (three times, then logs
+`Trackside camera did not engage`) if it did not take.
 
 | Mode | Camera | Notes |
 | --- | --- | --- |
-| `pit` | `orbit` | Parked view in the pit box (default). |
-| `trackside` | global free camera | 11 m behind, 3 m to the side, 6 m up; frames the player's car while the field is parked and follows the fastest moving car once it runs. `core_camera.setPosRot` only moves the free camera, so the mode switches with `commands.setFreeCamera()` and retries if it did not engage. |
+| `pit` | `orbit` | Parked view in the pit box (default). Also releases any followed car. |
+| `trackside` | global free camera | Surveyed station camera: 60 m ahead of the car (20 m when it is parked), 9 m off the road centre and 3.2 m up, on the **outside of the bend** (centre-drift test over ±12 m) or the wider shoulder on a straight. It holds while the car approaches and passes, then cuts to the next station once the car is 120 m past. The rolling-start reveal uses the same shot: it follows the player's car through one station (about 13 m as the car draws level) and cuts forward for the lamps. When the sightline from the car is blocked (crests and roadside trees, most of the Nordschleife) the station steps back to 45, 30 or 20 m so the shoulder shot survives instead of collapsing onto the road. |
+| `chase` | global free camera | Behind the car, 3 m up: 8 m back at rest, pulling back with speed to 13.1 m at 95 km/h and 14.4 m at 120 km/h (14 m cap plus the 3 m rise; measured in game). |
+| `gantry` | global free camera | Fixed on the start gantry 14 m before the line, 6 m to the side and 5 m up, looking down the approach. |
+| `frame` | global free camera | Showcase shot for the garage: four authored angles (front three-quarter, rear three-quarter, rear wing, front wheel), chosen from the rail and published as `cameraAngle`. Always frames the player's car. |
 | `drone` | `chaseDrone` | The external **`fpv_cam_drone`** mod's FPV camera mode. The mod must be installed and enabled; without it the button logs `camera drone unavailable` and keeps the current view. The mod owns the in-camera controls (`C` cycles vehicle cameras, `Alt+F` toggles manual FPV / auto chase). |
+
+The rail is live for the whole garage: `pit` and `frame` work before the car is
+ready, the other four wait for it and say so in their tooltip. It adds the
+`Me` / `Leader` / `Next` target chips in `trackside` and `chase`, and the angle
+control only in `frame`. Fullscreen preview swaps it for a compact six-button
+strip, and the rail dims after four seconds without a pointer over it. A car parked in its pit
+box is off the surveyed route, so `trackside` there is a low pit-wall three-quarter of that car
+rather than a station shot.
+
+Motion is eased, not snapped: the aim point follows the car through a
+frame-rate-independent filter, and a mode change flies from the live camera pose
+over ~0.5 s (a hard cut only when the build does not expose
+`core_camera.getPosition`). A station hand-off stays a deliberate cut.
+
+The shot frames the chosen car through `extensions.gt3SessionFlow.followCar(token, id)`
+(`nil` clears), `followNext(token)` (skips the player, wraps) and
+`followLeader(token)` (the car furthest along the lap when pressed). Choosing a
+target opens `trackside` without forcing a chase; `pit` releases it. A camera
+click made while an apply is running is remembered, last click wins, and is
+seated when the apply finishes: a garage setup reload shows "Applying setup…", holds the
+click until the car respawns and seats it then (no respawn within six seconds logs a warning
+and seats it anyway, because the car is back). The card footer is sticky, so "Begin rolling
+start" stays reachable at 720p.
 
 ### Who drives
 
@@ -273,7 +303,15 @@ node tools/ui/serve-harness.js 8791
 #   http://127.0.0.1:8791/docs/mockups/apps_harness/index.html        full suite
 #   http://127.0.0.1:8791/docs/mockups/apps_harness/events.html?hold=1  wipes + finish card
 #   http://127.0.0.1:8791/docs/mockups/apps_harness/pilot.html        AI pilot drawer
+#   http://127.0.0.1:8791/docs/mockups/apps_harness/garage.html       garage card + camera rail
 ```
+
+`garage.html` feeds `GT3SessionFlow` at 4 Hz from `garage-demo.js` and turns the
+rail's engine calls back into local state, so the six camera modes, the target
+chips, the framing angles and the preview strip can be exercised without the
+game. Flags: `?notready=1` (car still settling), `?frame=1` (detail camera, angle
+3), `?trackside=1`, `?preview=1` (fullscreen camera preview) and `?h=720` (the
+1280x720 HUD layout, used to check the rail and the sticky card footer).
 
 Open `index.html?radio=1` to preview the Crew Chief call and its eight-second collapse.
 
@@ -314,3 +352,9 @@ Get-ChildItem ui/modules/apps -Recurse -Filter app.js | ForEach-Object { node --
 The garage remembers your setup, grid slot, camera, driver choice, and HUD profile. Choose Driver HUD for the compact instrument layout or Broadcast HUD for the full field view. The **GT3: Toggle Driver HUD** binding also switches profiles. Warm-up lists moving, slow, and stopped cars and does not gate Start Race.
 
 During rollout the session feed exposes the current driver, camera restore, and numbered grid blockers. The finish card returns to the garage after 12 seconds or on dismissal. Last run shows the grid-to-finish result, best lap, measured fuel use, and sector gaps to the field best.
+
+## See also
+
+- [`UI_CRUCIBLE_NOTES.md`](UI_CRUCIBLE_NOTES.md) — teardown of the BeamNG.crucible 0.40+
+  Vue UI (full-screen route, controller layer, results board, match card) and which
+  pieces fit this mod.

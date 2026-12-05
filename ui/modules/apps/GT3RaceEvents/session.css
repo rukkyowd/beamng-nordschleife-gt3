@@ -255,7 +255,7 @@
 .gt3events .garage-checks .wait i { background: #ffb64d; }
 .gt3events .garage-checks .bad i { background: #ff7260; }
 .gt3events .garage-checks .bad { color: #ffd1c4; }
-.gt3events .garage-footer { border-top: 1px solid #2e343d; padding: 15px 24px 18px; background: #161a20; }
+.gt3events .garage-footer { position: sticky; bottom: 0; border-top: 1px solid #2e343d; padding: 15px 24px 18px; background: #161a20; }
 .gt3events .garage-actions { display: grid; grid-template-columns: 1fr 1.4fr; gap: 9px; }
 .gt3events .garage-actions .garage-start {
   border-color: #ff793e;
@@ -286,6 +286,27 @@
 }
 .gt3events .garage-camera button { background: #1c2129; border-color: transparent; }
 .gt3events .garage-camera button[aria-pressed=true] { background: #343c48; border-color: #727d8b; }
+.gt3events .garage-camera { transition: opacity .45s ease; }
+.gt3events .garage-camera.dim { opacity: .5; }
+.gt3events .garage-camera.dim:hover, .gt3events .garage-camera.dim:focus-within { opacity: 1; }
+.gt3events .garage-camera.compact {
+  width: 336px; gap: 3px; padding: 3px;
+  grid-template-columns: repeat(6,minmax(0,1fr));
+  justify-self: end;
+}
+.gt3events .garage-camera.compact button { min-height: 26px; padding: 2px 4px; font-size: 10.5px; }
+.gt3events .garage-targets { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 4px; }
+.gt3events .garage-targets button {
+  min-height: 26px; padding: 2px 4px; font-size: 10px; letter-spacing: .04em; text-transform: uppercase;
+  color: #dfe5ec; background: #171b21; border: 1px solid #353c45;
+}
+.gt3events .garage-targets button[aria-pressed=true] { color: #ffd7c4; background: #3a2a20; border-color: #ff793e; }
+.gt3events .garage-angles {
+  display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 4px; padding: 4px;
+  background: #111419; border: 1px solid #353c45; box-shadow: 0 8px 28px rgba(0,0,0,.36);
+}
+.gt3events .garage-angles button { min-height: 26px; padding: 2px 3px; font-size: 10px; background: #1c2129; border-color: transparent; }
+.gt3events .garage-angles button[aria-pressed=true] { background: #343c48; border-color: #727d8b; }
 .gt3events .garage-field-feed {
   padding: 10px 12px;
   border: 1px solid #434b54;
@@ -339,6 +360,11 @@
 }
 .gt3events .gantry-status { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; font-size: 13px; }
 .gt3events .gantry-status small { color: #b5c1cf; font-size: 11px; }
+.gt3events .gantry-countdown { display:grid; gap:7px; justify-items:center; margin:0 0 10px; }
+.gt3events .gantry-countdown strong { font-size:36px; line-height:1; font-variant-numeric:tabular-nums; }
+.gt3events .gantry-progress { height:3px; width:100%; background:#393038; overflow:hidden; }
+.gt3events .gantry-progress i { display:block; height:100%; background:#ff465c; transition:width .22s linear; }
+.gt3events .garage-field-feed h3 small { float:right; color:#b5c1cf; font-weight:500; }
 .gt3events .gantry.green { border-top-color: #58df9b; background: #10251c; }
 .gt3events .gantry.green header { color: #7cf6af; }
 .gt3events .gantry.green .gantry-lamps { display: none; }
@@ -533,4 +559,66 @@
 }
 @keyframes gt3CameraDip { from { opacity:.52 } to { opacity:0 } }
 .gt3events .garage-last-run { padding:8px 0; font-size:11px; color:#cbd4df; }
+
+.gt3events .gt3-results {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(980px, calc(100% - 32px));
+  height: fit-content;
+  max-height: calc(100% - 32px);
+  overflow: auto;
+  box-sizing: border-box;
+  padding: 0;
+  border: 1px solid #343940;
+  border-top: 3px solid #ff6726;
+  background: #111419;
+  color: #f4f6f8;
+  box-shadow: 0 20px 70px rgba(0,0,0,.48);
+  pointer-events: auto;
+}
+.gt3events .gt3-results::backdrop { background: rgba(7,9,12,.72); pointer-events: auto; }
+.gt3events .gt3-results-heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 5px;
+}
+.gt3events .gt3-results h2 { margin: 0; font-size: clamp(22px,4vw,36px); }
+.gt3events .gt3-results .garage-text-button {
+  padding: 7px 12px;
+  border: 1px solid #606c78;
+  background: #222830;
+  color: inherit;
+  cursor: pointer;
+}
+.gt3events .gt3-results .garage-text-button:focus-visible { outline: 2px solid #ff9a69; }
+.gt3events .gt3-results-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(160px, 25%);
+  gap: 20px;
+  padding: clamp(12px,3vw,24px);
+  font-size: 14px;
+}
+.gt3events .gt3-results-body section { overflow-x: auto; }
+.gt3events .gt3-results-body aside { padding: 12px; background: #1c222a; }
+.gt3events .gt3-results :is(h3,h4) { margin: 0 0 8px; }
+.gt3events .gt3-results table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.gt3events .gt3-results :is(th,td) {
+  padding: 8px;
+  text-align: left;
+  border-bottom: 1px solid #343940;
+}
+.gt3events .gt3-results :is(thead,dt) { color: #aebac5; }
+.gt3events .gt3-results td { white-space: nowrap; }
+.gt3events .gt3-results small { display: block; }
+.gt3events .gt3-results-player { background: #2e251f; }
+.gt3events .gt3-results-fastest { color: #d9a8ff; }
+.gt3events .gt3-results-position { margin: 4px 0 12px; font-size: 23px; font-weight: 700; }
+.gt3events .gt3-results dl { margin: 0 0 12px; }
+.gt3events .gt3-results dd { margin: 0 0 6px; font-variant-numeric: tabular-nums; }
+@media (max-width: 680px) {
+  .gt3events .gt3-results-body { grid-template-columns: minmax(0, 1fr); }
+}
 @media (prefers-reduced-motion: reduce) { .gt3events .rolling-camera-dip { display:none; } }

@@ -8,7 +8,7 @@ local fuelHistory
 local fuelFile = "settings/gt3-scintilla-fuel.json"
 local intentFile = "settings/gt3-session-intent.json"
 local intentVersion = 1
-local cameraModes = {pit=true, trackside=true, gantry=true, chase=true, drone=true}
+local cameraModes = {pit=true, trackside=true, gantry=true, chase=true, drone=true, frame=true}
 local driverModes = {ai=true, human=true}
 local pace = 110 / 3.6
 local countdownSeconds = 5
@@ -139,10 +139,12 @@ local function alignTimingCheckpoints(path)
 end
 
 function C:patchGraph()
-  local graphs = self.script.mission.mgr.graphs
+  local manager = self.script.mission.mgr
+  local graphs = manager.graphs
   local nodes = {}
   for _, graph in pairs(graphs) do
     if graph.name == 'Start Screen' then nodes.start = graph.nodes[7107795] end
+    if graph.name == 'Spawn Vehicles' then nodes.spawn = graph.nodes[162] end
     if graph.name == 'Countdown' then nodes.countdown = graph.nodes[29] end
     if graph.name == 'Race' then
       nodes.race = graph.nodes[237]
@@ -151,13 +153,20 @@ function C:patchGraph()
   end
   assert(nodes.start and nodes.start.startFromUi and nodes.countdown and
     nodes.race and nodes.race.pinInLocal.rolling and nodes.ai, 'Unsupported aiRace flowgraph')
+  self.timingNode=nodes.race
   self.graphWork = {}
+  local _, templates
+  if manager.getAvailableNodeTemplates then _, templates = manager:getAvailableNodeTemplates() end
   local function wrap(node, key, wrapper)
-    self.graphWork[#self.graphWork+1] = {node, key, rawget(node,key)}
-    local original = node[key]
-    node[key] = function(n, ...)
+    -- Node instances can outlive a mission session. Start from the stock
+    -- template even if the reused instance still carries a session wrapper.
+    local template = templates and templates[node.nodeType]
+    local original = template and template.node[key] or node[key]
+    local callback = function(n, ...)
       return wrapper(n, original, ...)
     end
+    self.graphWork[#self.graphWork+1] = {node, key, original, callback}
+    node[key] = callback
   end
   wrap(nodes.start, 'work', function(node)
     if node.pinIn.reset.value then node:onNodeReset() end
@@ -166,35 +175,100 @@ function C:patchGraph()
     node.pinOut.build.value = false
     node.pinOut.flow.value = flow and node.done
   end)
+  if self.script.soloSession then
+    assert(nodes.spawn and nodes.spawn.nodeType == 'gameplay/traffic/trafficSpawnGroup',
+      'Unsupported aiRace solo vehicle spawner')
+    wrap(nodes.spawn, 'work', function(node, original, ...)
+      local pending = node.state == 0 or node.pinIn.reset.value
+      assert(not node.pinIn.flow.value or node.pinIn.quantity.value == 0,
+        'Solo session must not spawn opponents')
+      original(node, ...)
+      -- The stock zero-quantity branch advances flow without notifying the
+      -- placement node. Supply the empty roster and the same one-shot signal
+      -- as a completed group so it places the supplied car in slot 1.
+      node.pinOut.vehicleIds.value = node.vehicleIds
+      if pending and node.state == 3 then node.pinOut.loaded.value = true end
+    end)
+  end
   wrap(nodes.countdown, 'work', function(node)
     local flow = node.pinIn.flow.value
     node.pinOut.flow.value = flow
     node.pinOut.finished.value = flow
     node.pinOut.ongoing.value = false
   end)
+  local timingPath, timingRoute
+  local function prepareTimingPath(path)
+    if path == timingPath then return end
+    -- The broadcast HUD owns timing for this route. The stock race start reads
+    -- this flag and skips loading the Lap Times app and rebuilding its static
+    -- stream on the green flag frame.
+    path.gt3TimingOwned = true
+    alignTimingCheckpoints(path)
+    path:autoConfig()
+    timingRoute = {path:getAiPath()}
+    timingPath = path
+  end
+  -- One race start per session. The stock race node's start is its one-off work
+  -- (route config, a state table and corner frame per car, each car's first
+  -- next-pathnode search), so the session runs it while the field is rolling and
+  -- the green flag only releases the cars.
+  local function startTiming(node, original, ...)
+    local path = node.pinIn.pathData.value
+    if not path or not node.pinIn.flow.value then return false end
+    prepareTimingPath(path)
+    local rolling, automatic = rawget(node.pinIn,'rolling'), rawget(node.pinIn,'autoStartAI')
+    rawset(node.pinIn,'rolling',{value=true})
+    rawset(node.pinIn,'autoStartAI',{value=false})
+    local previousRoute = path.gt3PreparedTimingRoute
+    path.gt3PreparedTimingRoute = timingRoute
+    local ok, err = pcall(original,node,...)
+    path.gt3PreparedTimingRoute = previousRoute
+    rawset(node.pinIn,'rolling',rolling)
+    rawset(node.pinIn,'autoStartAI',automatic)
+    if not ok then error(err,0) end
+    if not node.started then return false end
+    -- Put the clock and every car's start state back where startRace leaves
+    -- them, so the official race still begins when the cars are released.
+    if node.race and node.race.prepareForGreen then node.race:prepareForGreen() end
+    return true
+  end
   wrap(nodes.race, 'work', function(node, original, ...)
+    local path = node.pinIn.pathData.value
     if self.phase ~= 'RACING' then
+      -- The stock route build does a map search for each checkpoint pair.
+      -- Prepare it as soon as the graph loads the path in the garage.
+      if path then prepareTimingPath(path) end
       if node.pinIn.reset.value then node.started = false end
+      -- The field rolls for a full countdown before it is released, so pay for
+      -- the race start there instead of on the green frame.
+      if self.phase == 'ROLLING_COUNTDOWN' and not node.started and path then
+        startTiming(node, original, ...)
+      end
       node.pinOut.active.value = false
       node.pinOut.flow.value = false
       node.pinOut.complete.value = false
       node.pinOut.raceData.value = nil
       return
     end
-    if not node.started or node.pinIn.reset.value then
-      local path = node.pinIn.pathData.value
-      if not path then return end
-      alignTimingCheckpoints(path)
-      local rolling, automatic = rawget(node.pinIn,'rolling'), rawget(node.pinIn,'autoStartAI')
-      rawset(node.pinIn,'rolling',{value=true})
-      rawset(node.pinIn,'autoStartAI',{value=false})
-      local ok, err = pcall(original,node,...)
-      rawset(node.pinIn,'rolling',rolling)
-      rawset(node.pinIn,'autoStartAI',automatic)
-      if not ok then error(err,0) end
+    if node.pinIn.reset.value then node.started = false end
+    if not node.started then
+      -- No countdown ran (or the graph reset mid-race): start in place.
+      startTiming(node, original, ...)
       return
     end
-    return original(node, ...)
+    local race=node.race
+    local primary=race and race.states[self.script.playerVehicleId]
+    if not (primary and primary.isDNF) then return original(node, ...) end
+    -- The stock node reads a finished lap on its completion path. A DNF can
+    -- have no lap history, so advance timing first and publish its end ourselves.
+    primary.complete=false
+    original(node, ...)
+    for _,state in pairs(race.states) do
+      if not state.isDNF and state.active then return end
+    end
+    primary.complete=true
+    node.pinOut.time.value=primary.endTime or race.time
+    node.pinOut.complete.value=true
   end)
   -- The mission governor already configures opponents for their assigned roles.
   wrap(nodes.ai, 'workOnce', function() end)
@@ -234,7 +308,9 @@ function C:broadcast()
     local car = be:getObjectByID(id)
     if car then
       local entry = roster[id] or {}
-      local speed=math.floor(car:getVelocity():length()*3.6+.5)
+      local kmh=car:getVelocity():length()*3.6
+      -- Newly spawned vehicles can report uninitialized velocity while paused.
+      local speed=kmh>=0 and kmh<1000 and math.floor(kmh+.5) or 0
       field[#field+1] = {
         id=id, player=id == self.script.playerVehicleId, number=entry.carNumber,
         name=entry.driverName, speed=speed, state=speed>=15 and "moving" or speed>=2 and "slow" or "stopped",
@@ -250,11 +326,15 @@ function C:broadcast()
   guihooks.trigger('GT3SessionFlow', {
     token=self.token, phase=self.phase, setup=self.setup, gridSize=self.ids and #self.ids,
     gridSlot=self.gridSlot, lights=self.lights or 0, green=self.green == true,
+    countdown=self.phase=='ROLLING_COUNTDOWN' and self.stable and not self.formationLost
+      and math.max(0,countdownSeconds-self.elapsed) or nil,
+    countdownDuration=countdownSeconds, formationLost=self.formationLost==true,
     blockers=self.blockers, cameraRestore=self.drivingCamera, cameraDip=self.cameraDip == true,
     error=self.error, waiting=self.waiting == true, trackside=self.trackside == true,
-    startCover=not self.error and not self.halted and (self.waiting == true
+    startCover=not self.error and not self.halted and ((self.waiting == true and not self.garageReload)
       or (self.phase == 'STAGING_ROLLING' and not self.prepared)),
     camera=self.camera or (self.trackside and 'trackside' or 'pit'),
+    cameraAngle=self.cameraAngle or 1,
     ready=self.ready == true, edited=next(self.changes) ~= nil, field=field,
     pace=pace*3.6, distance=self.distanceToLine, followCar=self.followCar,
     fuelRate=fuelRate, fuelSamples=#fuelHistory,
@@ -319,6 +399,14 @@ function C:applySetupReload()
   if not ok then record('E', tostring(err)); return false end
   self.appliedVars = deepcopy(self.changes)
   self.spawnAge = 0
+  -- The card says "Applying setup..." while the car reloads, and the rail holds
+  -- a camera click instead of dropping it: M.setCamera queues it in
+  -- pendingCamera and the garage update seats it once the new car spawns.
+  self.waiting, self.garageReload, self.reloadSeen, self.reloadWait = true, true, false, 0
+  self.reloadPending = true
+  -- One apply can seat more than one queued click (a click may arrive between
+  -- the respawn and the first seat); the log line is per apply, not per seat.
+  self.reloadSeatLogged = nil
   self:broadcast()
   return true
 end
@@ -353,7 +441,16 @@ function C:enter(transData)
   script:updateVehicleIds(transData)
   local playerId = script.playerVehicleId
   local player = playerId and be:getObjectByID(playerId)
-  if not player or not script.aiVehIds or #script.aiVehIds == 0 then return end
+  if not player then return end
+  local ids = {playerId}
+  local added = {[playerId]=true}
+  for _, id in ipairs(script.aiVehIds or {}) do
+    if not added[id] then
+      ids[#ids+1] = id
+      added[id] = true
+    end
+  end
+  if not script.soloSession and #ids == 1 then return end
   if not script.cachedNodes or #script.cachedNodes == 0 then
     -- A restart clears the cached route before the warm-up is re-entered.
     if script.loadNodes then script:loadNodes() end
@@ -363,14 +460,8 @@ function C:enter(transData)
     return
   end
   local ok, err = xpcall(function()
-    self.ids = {playerId}
-    local added = {[playerId]=true}
-    for _, id in ipairs(script.aiVehIds) do
-      if not added[id] then
-        self.ids[#self.ids+1] = id
-        added[id] = true
-      end
-    end
+    assert(not script.soloSession or #ids == 1, 'Solo session received an unexpected opponent')
+    self.ids = ids
     self.gridSlot = math.ceil(#self.ids/2)
     -- The remembered garage state wins over the stock slot and camera.
     self.intent = M.readIntent()
@@ -454,6 +545,7 @@ function C:requestStart(gridSlot)
   self.waiting = true
   self.requestAge = 0
   self.applied = false
+  if simTimeAuthority and simTimeAuthority.getPause() then simTimeAuthority.pause(false) end
   self:broadcast()
   return true
 end
@@ -498,16 +590,24 @@ function C:stage()
   if self.camera and self.camera ~= 'pit' then
     commands.setGameCamera()
     core_camera.setByName(0,'orbit',false)
-    self.trackside = false
+    -- The free camera is gone, so the garage shot is over with it. Leaving
+    -- `camera` on trackside made the payload claim a shot that was not running
+    -- and swallowed the next click on that button as a no-op.
+    self.camera, self.trackside = 'pit', false
+    self.cameraPosition, self.cameraAim, self.cameraFocus = nil, nil, nil
+    self.cameraStation, self.followCar = nil, nil
   end
   self.slots = slots
   self.phase = 'STAGING_ROLLING'
   self.rollingVisible, self.cameraDip, self.revealCamera = false, false, false
   self.prepared, self.settledFor, self.distanceToLine, self.stable = false, 0, nil, false
+  self.rollingElapsed, self.unsettledFor, self.formationLost = 0, 0, false
   self.wheelsReady, self.lights = {}, 0
   self.elapsed = 0
   self.gearReady = {}
   self.waiting = false
+  self.pendingCamera, self.garageReload, self.reloadWait = nil, nil, nil
+  self.reloadSeatLogged = nil
   script.playerStartIndex = self.gridSlot
   script:updateVehicleIds()
   for _, slot in ipairs(slots) do
@@ -544,6 +644,7 @@ end
 function C:greenFlag()
   self.phase = 'RACING'
   self.cameraDip, self.revealCamera = false, false
+  self.camera = 'pit'
   self.green = true
   self.elapsed = 0
   self.lights = 0
@@ -553,14 +654,15 @@ function C:greenFlag()
   if (self.driverMode or 'human') == 'human' and self.script.setPlayerDriver then
     self.script:setPlayerDriver('human')
   end
-  for _, slot in ipairs(self.slots) do
+  for index, slot in ipairs(self.slots) do
     local stopPace = 'if ai and ai.setGt3SessionPace then ai.setGt3SessionPace() end; '
     local human = slot.id == self.script.playerVehicleId and not (self.script.isAllAi and self.script:isAllAi())
     if human then
       slot.car:queueLuaCommand(stopPace..'if ai then ai.setMode("disabled") end; '..
         'if gt3PreviousGearboxMode then controller.mainController.setGearboxMode(gt3PreviousGearboxMode) end; '..release..unlock)
     else
-      slot.car:queueLuaCommand(stopPace..release..'controller.mainController.setGearboxMode("arcade")')
+      local startRace = string.format('if ai and ai.setGt3SessionPace then ai.setGt3SessionPace(nil, %.2f) end; ', .75+index*.25)
+      slot.car:queueLuaCommand(startRace..release..'controller.mainController.setGearboxMode("arcade")')
     end
   end
   local radio = extensions.gt3CrewChief
@@ -569,19 +671,143 @@ function C:greenFlag()
   self:broadcast()
 end
 
+-- Surveyed trackside camera. It stands 60 m ahead of the car, off the road
+-- centre, and holds that station until the car is 120 m past it; then it cuts
+-- to the next station ahead. 9 m lateral and 3.2 m up is a broadcast-style
+-- shoulder position, not a chase.
+local stationLeadM = 60
+local stationMaxTrailM = 120
+local stationLateralM = 9
+local stationHeightM = 3.2
+local stationWindowM = 12
+-- Measured in game: a 60 m chord from the car is blocked on most of the
+-- Nordschleife (crests and roadside trees). The station steps back toward the
+-- car until the shot can see it, so the camera keeps its shoulder position
+-- instead of being dragged onto the road by the occlusion pull-in.
+local stationLeadsM = {stationLeadM, 45, 30, 20}
+local parkedLeadsM = {20, 14, 10}
+-- The pit box and pit lane sit off the surveyed route. A station for a car that
+-- far off the line frames a stretch of track the car is not on.
+local stationOnLineM = 15
+-- Motion eases as `1 - exp(-dt * k)`, which settles in the same wall-clock time
+-- at 4 Hz and at 120 Hz. A fixed per-frame fraction does not: at 4 Hz it is
+-- already 1, so the shot snapped.
+local cameraEaseRate = 6
+local cameraAimRate = 10
+local chaseEaseRate = 12
+
+local function ease(from, to, dt, rate)
+  if not from or not to then return to end
+  return from + (to - from) * (1 - math.exp(-math.max(0, dt or 0) * rate))
+end
+
+-- Where the free camera is right now, so a mode switch flies from the live
+-- view instead of cutting. This build answers with no argument; a camera id
+-- raises, so the no-argument call is the documented one. Builds without the
+-- reader keep the hard cut.
+local function liveCameraPosition()
+  if not (core_camera and core_camera.getPosition) then return nil end
+  local ok, position = pcall(core_camera.getPosition)
+  if not (ok and position and position.x ~= nil) then
+    ok, position = pcall(core_camera.getPosition, 0)
+  end
+  if ok and position and position.x ~= nil and position.y ~= nil and position.z ~= nil then
+    return vec3(position.x, position.y, position.z)
+  end
+end
+
+-- The camera belongs on the outside of the bend. The survey's frame does not
+-- publish a signed corner direction the planner trusts, so this reads the
+-- centre drift over a short window: the centre moves toward `left` when the
+-- road turns left. On a straight it stands on the wider shoulder.
+local function stationSide(frame, station, length)
+  local before = surface.sampleAtStation((station - stationWindowM) % length)
+  local after = surface.sampleAtStation((station + stationWindowM) % length)
+  local side = vec3(frame.left):normalized()
+  local bend = before and after and (vec3(after.center) - vec3(before.center)):dot(side) or 0
+  if math.abs(bend) > 1 then
+    if bend > 0 then side = side * -1 end
+  elseif (frame.roadHigh or 0) < -(frame.roadLow or 0) then
+    side = side * -1
+  end
+  return side
+end
+
+-- The first station ahead whose sightline to the car is clear, else the
+-- nearest one. Only runs when the camera cuts, so the extra ray casts cost
+-- nothing per frame.
+function C:pickStation(carS, leads, length, target)
+  local focus = target + vec3(0,0,1.7)
+  local fallback
+  for _, lead in ipairs(leads) do
+    local station = (carS + lead) % length
+    local frame = surface.sampleAtStation(station)
+    if frame then
+      fallback = fallback or station
+      local up = vec3(frame.up):normalized()
+      local position = vec3(frame.center) + stationSide(frame, station, length) * stationLateralM + up * stationHeightM
+      local ok, obstruction = pcall(castRay, focus, position, true, false)
+      if not (ok and obstruction and obstruction.pt) then return station end
+    end
+  end
+  return fallback
+end
+
+-- Returns the station shot's position and focus, or nil when the car is not on
+-- the surveyed surface. A station change also drops the smoothing seed so the
+-- cut is a cut, not a camera flying through the scenery.
+function C:stationShot(target, speed)
+  local length = surface.profile and surface.profile.lengthM or 0
+  local projected = surface.project and surface.project(target)
+  local carS = projected and projected.s
+  if not carS or length <= 0 then return nil end
+  if (projected.distanceM or 0) > stationOnLineM then return nil end
+  -- A parked car is framed from close by; the 60 m approach is for a car that
+  -- will actually drive past the camera.
+  local parked = (speed or 0) < 3
+  local station = self.cameraStation
+  local ahead = station and ((carS - station) % length) or nil
+  if not station or (ahead and ahead > stationMaxTrailM and ahead < length * .5) then
+    station = self:pickStation(carS, parked and parkedLeadsM or stationLeadsM, length, target)
+    if not station then return nil end
+    self.cameraStation = station
+    if self.cameraSeed then
+      -- The first station after a mode switch keeps the seeded blend, so the
+      -- switch still flies in. A later hand-off is a deliberate cut.
+      self.cameraSeed = nil
+    else
+      self.cameraPosition, self.cameraAim = nil, nil
+    end
+  end
+  local frame = surface.sampleAtStation(station)
+  if not frame then return nil end
+  local side = stationSide(frame, station, length)
+  local up = vec3(frame.up):normalized()
+  local position = vec3(frame.center) + side * stationLateralM + up * stationHeightM
+  return position, target + vec3(0,0,1.7)
+end
+
 function C:updateTrackside(dt)
-  if not self.trackside and not self.revealCamera then return end
+  if not self.trackside and not self.revealCamera and self.camera ~= 'frame' then return end
   local playerId = self.script.playerVehicleId
-  local cameraId = self.followCar or self.cameraCar
+  -- The showcase camera always frames the player's car, whatever car the
+  -- trackside shot was following.
+  local cameraId = self.camera == 'frame' and playerId or (self.followCar or self.cameraCar)
   local car = cameraId and be:getObjectByID(cameraId)
   local speed = car and car:getVelocity():length() or 0
-  if not car or (not self.followCar and speed < 3) then
+  -- The garage is about the player's own car. A parked field still reports a
+  -- few mm/s of jitter, and "the fastest moving car" used to pick an AI car
+  -- waiting at the grid two kilometres away instead.
+  local garage = self.phase == 'GARAGE_WARMUP' and not self.followCar
+  if garage or not car or (not self.followCar and self.camera ~= 'frame' and speed < 3) then
     local best = 0
-    for _, id in ipairs(self.ids or {}) do
-      if id ~= playerId then
-        local other = be:getObjectByID(id)
-        local otherSpeed = other and other:getVelocity():length()
-        if otherSpeed and otherSpeed > best then car, self.cameraCar, best = other, id, otherSpeed end
+    if not garage then
+      for _, id in ipairs(self.ids or {}) do
+        if id ~= playerId then
+          local other = be:getObjectByID(id)
+          local otherSpeed = other and other:getVelocity():length()
+          if otherSpeed and otherSpeed > math.max(best, 3) then car, self.cameraCar, best = other, id, otherSpeed end
+        end
       end
     end
     if best == 0 then
@@ -595,17 +821,51 @@ function C:updateTrackside(dt)
   local target = car:getPosition()
   local heading = car:getDirectionVector()
   local side = heading:cross(vec3(0,0,1))
-  local position = target-heading*11+side*3+vec3(0,0,6)
-  if self.camera == "chase" then position = target-heading*8+vec3(0,0,3) end
-  local blend = math.min(1,dt*5)
-  position = self.cameraPosition and (self.cameraPosition+(position-self.cameraPosition)*blend) or position
-  local focus = target+vec3(0,0,1.7)
+  local focus = target+vec3(0,0,self.camera == 'frame' and .9 or 1.7)
+  local aim = self.camera == 'frame' and focus or target+heading*7
+  local position
+  if self.camera == 'trackside' then
+    local stationPosition, stationFocus = self:stationShot(target, speed)
+    if stationPosition then position, focus, aim = stationPosition, stationFocus, stationFocus end
+  end
+  if not position and self.camera == 'trackside' and self.phase == 'GARAGE_WARMUP' then
+    -- The pit box is off the surveyed route, so there is no station to stand
+    -- at. A low three-quarter from the pit wall frames the car; the generic 6 m
+    -- fallback climbed into the garage roof and the occlusion ray then pulled
+    -- it to 4 m, framing the windscreen from above.
+    position = target-heading*6.5+side*4+vec3(0,0,2.2)
+    focus, aim = target+vec3(0,0,1), target+vec3(0,0,1)
+  end
+  if not position then
+    position = target-heading*11+side*3+vec3(0,0,6)
+    if self.camera == "chase" then
+      -- Pull back with speed so a fast car does not fill the frame.
+      position = target-heading*math.min(14,8+(speed or 0)*.12)+vec3(0,0,3)
+    elseif self.camera == 'frame' then
+      -- Four authored angles for the garage showcase. The angle is chosen from
+      -- the rail and arrives as `cameraAngle` in the payload.
+      local angle = self.cameraAngle or 1
+      if angle == 2 then
+        position = target-heading*4.5+side*3.4+vec3(0,0,1.35)   -- rear three-quarter
+      elseif angle == 3 then
+        position = target-heading*6.2+side*.5+vec3(0,0,1.55)    -- rear wing
+      elseif angle == 4 then
+        position = target+heading*2.6+side*2.2+vec3(0,0,.7)     -- front wheel
+      else
+        position = target+heading*4.5+side*3.4+vec3(0,0,1.35)   -- front three-quarter
+      end
+    end
+  end
+  position = ease(self.cameraPosition, position, dt, self.camera == 'chase' and chaseEaseRate or cameraEaseRate)
+  -- Easing the aim as well as the position keeps a pan smooth between the 4 Hz
+  -- payload frames instead of stepping the view four times a second.
+  aim = ease(self.cameraAim, aim, dt, cameraAimRate)
   local ok, obstruction = pcall(castRay,focus,position,true,false)
   if ok and obstruction and obstruction.pt then
     position = obstruction.pt+(focus-obstruction.pt):normalized()*.4
   end
-  self.cameraPosition = position
-  local rotation = quatFromDir((target+heading*7-position):normalized(),vec3(0,0,1))
+  self.cameraPosition, self.cameraFocus, self.cameraAim = position, focus, aim
+  local rotation = quatFromDir((aim-position):normalized(),vec3(0,0,1))
   -- setPosRot only moves the global free camera. If the switch never engaged,
   -- the view would silently freeze, so retry and then say so once.
   local camName = core_camera.getActiveCamName and core_camera.getActiveCamName()
@@ -659,15 +919,16 @@ function C:rolloutFailed(reason, isBlocked, gearOnly)
 end
 
 function C:update(dt,dtReal)
+  local uiDt = dtReal or dt
+  if self.phase ~= 'FINISHED' then self.elapsed = self.elapsed + dt end
+  self.publishAge = (self.publishAge or 0) + uiDt
+  if self.publishAge >= .25 then self.publishAge=0; self:broadcast() end
   if self.phase == 'FINISHED' then
-    self.finishWait=(self.finishWait or 0)+(dtReal or dt)
+    self.finishWait=(self.finishWait or 0)+uiDt
     if self.finishWait>=12 then M.returnToGarage(self.token) end
     return
   end
-  self.elapsed = self.elapsed + dt
   self.spawnAge = (self.spawnAge or 1) + dt
-  self.publishAge = (self.publishAge or 0) + dt
-  if self.publishAge >= .25 then self.publishAge=0; self:broadcast() end
   if self.phase == 'GARAGE_WARMUP' then
     if not self.ready then
       self.warmupDelay=math.max(0,(self.warmupDelay or 0)-dt)
@@ -676,6 +937,31 @@ function C:update(dt,dtReal)
     end
     local player = be:getObjectByID(self.script.playerVehicleId)
     if not player then return end
+    -- A setup reload is not the start: keep the garage up, stand the camera on
+    -- the old car until the respawn lands, then seat whatever was clicked.
+    if self.garageReload then
+      self.reloadWait = (self.reloadWait or 0) + dt
+      local timedOut = not self.reloadSeen and self.reloadWait > 6
+      if not self.reloadSeen and not timedOut then return end
+      self.garageReload, self.reloadPending, self.reloadSeen, self.reloadWait = nil, false, false, nil
+      self.waiting = false
+      if timedOut then
+        self.error = 'Tuning reload timed out. Check the setup and try again.'
+        -- A warning, not an error: the card carries the message and the click is
+        -- still seated, so the session is usable.
+        record('W','garage reload timed out')
+      end
+      self:broadcast()
+    end
+    if self.pendingCamera and not self.waiting then
+      local mode = self.pendingCamera
+      self.pendingCamera = nil
+      if not self.reloadSeatLogged then
+        self.reloadSeatLogged = true
+        record('I','held camera '..mode..' seated after the garage apply')
+      end
+      setCameraMode(self, mode)
+    end
     self:updateTrackside(dt)
     if self.spawnAge >= .3 then self:readSetup(player) end
     if not self.waiting then
@@ -758,8 +1044,12 @@ function C:update(dt,dtReal)
       self.phase = 'ROLLING_COUNTDOWN'
       self.elapsed = 0
       if commands and core_camera then
+        -- The reveal is the station camera, not the old 11 m trailing shot:
+        -- it frames the player's car as the pack rolls through the station.
         self.revealCamera=true
-        self.cameraPosition=nil
+        self.camera='trackside'
+        self.cameraCar=self.script.playerVehicleId
+        self.cameraStation,self.cameraSeed,self.cameraPosition=nil,nil,nil
         switchFreeCamera()
       end
       local radio = extensions.gt3CrewChief
@@ -769,14 +1059,31 @@ function C:update(dt,dtReal)
       self:rolloutFailed('Third gear was not confirmed',function(slot) return not self.gearReady[slot.id] end,true)
     end
   elseif self.phase == 'ROLLING_COUNTDOWN' then
+    self.rollingElapsed=(self.rollingElapsed or 0)+dt
     self:updateDistance()
     if self.revealCamera then self:updateTrackside(dt) end
-    if not self.stable then
-      local stable = true
-      for _, slot in ipairs(self.slots) do
-        local kmh = slot.car:getVelocity():length()*3.6
-        if not self.wheelsReady[slot.id] or kmh < 95 or kmh > 122 then stable = false; break end
+    local function outOfFormation(slot)
+      local kmh=slot.car:getVelocity():length()*3.6
+      return not self.wheelsReady[slot.id] or kmh<95 or kmh>122
+    end
+    local stable=true
+    for _,slot in ipairs(self.slots) do
+      if outOfFormation(slot) then stable=false;break end
+    end
+    if self.stable and not stable then
+      self.elapsed=math.max(0,self.elapsed-dt)
+      self.unsettledFor=(self.unsettledFor or 0)+dt
+      if self.unsettledFor>=.40 then
+        self.stable,self.formationLost,self.lights=false,true,0
+        self.settledFor,self.elapsed=0,0
+        local radio=extensions.gt3CrewChief
+        if radio and radio.onRollingCountdown then radio.onRollingCountdown(nil) end
+        self:broadcast()
       end
+      return
+    end
+    self.unsettledFor=0
+    if not self.stable then
       self.settledFor = stable and (self.settledFor or 0)+dt or 0
       if not self.rollingVisible and self.settledFor >= .10 then
         self.rollingVisible = true
@@ -784,15 +1091,14 @@ function C:update(dt,dtReal)
       end
       local atCountdown = self.distanceToLine and self.distanceToLine <= pace*countdownSeconds+greenDistance
       if self.settledFor < 1.5 or not atCountdown then
-        if self.elapsed >= 12 then
-          self:rolloutFailed('Formation speed did not settle', function(slot)
-            local speed=slot.car:getVelocity():length()*3.6
-            return not self.wheelsReady[slot.id] or speed<95 or speed>122
-          end)
+        if self.rollingElapsed>=13 or (self.formationLost and self.distanceToLine and self.distanceToLine<greenDistance+pace*countdownSeconds-20) then
+          local blocked
+          if not stable then blocked=outOfFormation end
+          self:rolloutFailed('Formation speed did not settle in the start zone',blocked)
         end
         return
       end
-      self.stable = true
+      self.stable,self.formationLost = true,false
       self.elapsed = 0
     end
     local lights = math.min(countdownSeconds, math.floor(self.elapsed)+1)
@@ -802,6 +1108,7 @@ function C:update(dt,dtReal)
       self.lights = lights
       if lights == countdownSeconds and self.drivingCamera and core_camera then
         self.revealCamera=false
+        self.camera='pit'
         self.cameraDip=true
         if commands and commands.setGameCamera then commands.setGameCamera() end
         core_camera.setByName(0,self.drivingCamera,false)
@@ -853,8 +1160,15 @@ function C:stop()
     pcall(core_camera.setByName,0,'orbit',false)
   end
   self.trackside, self.camera = false, 'pit'
+  self.pendingCamera, self.followCar, self.cameraStation = nil, nil, nil
+  self.garageReload, self.reloadWait = nil, nil
+  self.reloadSeatLogged = nil
+  self.cameraSeed, self.cameraAngle = nil, nil
   if self.graphWork then
-    for _, wrapper in ipairs(self.graphWork) do wrapper[1][wrapper[2]] = wrapper[3] end
+    for _, wrapper in ipairs(self.graphWork) do
+      local node, key, original, callback = unpack(wrapper,1,4)
+      if node[key] == callback then node[key] = original end
+    end
   end
   for _, id in ipairs(self.ids or {}) do
     local car = be:getObjectByID(id)
@@ -870,6 +1184,11 @@ local function active(token)
   local mission = id and gameplay_missions_missions.getMissionById(id)
   local session = mission and mission.script and mission.script.sessionFlow
   return session and (not token or session.token == token) and session or nil
+end
+
+function M.publishState()
+  local session = active()
+  if session then session:broadcast() end
 end
 
 function M.changeSetup(token, key, value)
@@ -908,11 +1227,20 @@ function M.resetSetup(token)
 end
 
 function setCameraMode(session, mode)
-  if mode ~= 'trackside' and mode ~= 'drone' and mode ~= 'gantry' and mode ~= 'chase' then mode = 'pit' end
+  if mode ~= 'trackside' and mode ~= 'drone' and mode ~= 'gantry'
+    and mode ~= 'chase' and mode ~= 'frame' then mode = 'pit' end
   session.camera = mode
   session.trackside = mode == 'trackside' or mode == 'chase'
-  session.cameraPosition = nil
+  -- Fly from the live view into the new shot; the hard cut is the fallback
+  -- when the build does not expose the free camera pose.
+  session.cameraPosition = liveCameraPosition()
+  session.cameraSeed = session.cameraPosition ~= nil
+  session.cameraAim, session.cameraFocus = nil, nil
+  session.cameraStation = nil
   session.cameraMisses, session.cameraFault = 0, false
+  -- The pit box is the neutral view: it also releases a followed car, so the
+  -- target cannot outlive the shot that needed it.
+  if mode == 'pit' then session.followCar = nil end
   if mode == 'gantry' then
     local frame=surface.sampleAtStation(session.startStation-14)
     local target=vec3(frame.center)
@@ -936,6 +1264,14 @@ function setCameraMode(session, mode)
       record('W','camera drone unavailable')
       if ui_message then ui_message('Drone camera unavailable. Enable the FPV Cam mod.',5,'gt3') end
     end
+  elseif mode == 'frame' then
+    -- The showcase camera. One fixed angle for now; the angle set and its
+    -- control arrive with the framing task. It must still be a real shot:
+    -- a whitelisted mode that silently stays on the orbit camera is worse
+    -- than no mode at all.
+    switchFreeCamera()
+    session:updateTrackside(0)
+    record('I','camera frame')
   else
     pcall(function() if commands and commands.setGameCamera then commands.setGameCamera() end end)
     pcall(core_camera.setByName,0,'orbit',false)
@@ -970,24 +1306,102 @@ end
 
 function M.setCamera(token, mode)
   local session = active(token)
-  if not session or not session.ready or session.phase ~= 'GARAGE_WARMUP' or session.waiting then return end
+  if not session or session.phase ~= 'GARAGE_WARMUP' then return false end
   if type(mode) == 'boolean' then mode = mode and 'trackside' or 'pit' end
-  if type(mode) ~= 'string' then return end
-  if (session.camera or 'pit') == mode and not session.cameraFault then return end
+  if type(mode) ~= 'string' or not cameraModes[mode] then return false end
+  -- The pit box and the showcase angles do not need the session: the rail is
+  -- live while the garage is still preparing, the rest wait for the car.
+  if not session.ready and mode ~= 'pit' and mode ~= 'frame' then return false end
+  if session.waiting then
+    -- The garage is applying a setup or placing the grid. Keep the last click
+    -- and seat it when the camera can move again instead of dropping it.
+    session.pendingCamera = mode
+    return true
+  end
+  if (session.camera or 'pit') == mode and not session.cameraFault then return true end
+  session.pendingCamera = nil
   setCameraMode(session, mode)
+  return true
 end
 
--- Dump the recent session ring buffer for a bug report.
+-- Camera targets. The target is a car id, the player's own id, or nil for
+-- automatic (the fastest moving car, or the player when the field is parked).
+-- Choosing a target never changes the shot on its own; from the pit box it
+-- opens the trackside camera, the one mode where the target is the point.
+local function followTarget(session, id)
+  if id ~= nil then
+    local known = false
+    for _, candidate in ipairs(session.ids or {}) do
+      if candidate == id then known = true break end
+    end
+    if not known then return false end
+  end
+  session.followCar = id
+  if (session.camera or 'pit') == 'pit' then
+    setCameraMode(session, 'trackside')
+  else
+    session:broadcast()
+  end
+  return true
+end
+
+-- Framing angles are 1..4; the rail shows the control only in `frame`.
+function M.setCameraAngle(token, angle)
+  local session = active(token)
+  if not session or session.phase ~= 'GARAGE_WARMUP' then return false end
+  angle = math.floor(tonumber(angle) or 0)
+  if angle < 1 or angle > 4 then return false end
+  if session.cameraAngle == angle then return true end
+  session.cameraAngle = angle
+  if session.camera == 'frame' and not session.waiting then
+    -- Re-seat the shot so the new angle is in the same frame as the click;
+    -- the mode switch eases from the current pose.
+    setCameraMode(session, 'frame')
+  else
+    session:broadcast()
+  end
+  return true
+end
+
 function M.followCar(token,id)
   local session=active(token)
-  if not session or not session.ready or session.waiting or session.phase~='GARAGE_WARMUP' then return end
-  for _, candidate in ipairs(session.ids) do
-    if candidate==id and id~=session.script.playerVehicleId then
-      session.followCar=id
-      setCameraMode(session,'chase')
-      return
+  if not session or not session.ready or session.waiting or session.phase~='GARAGE_WARMUP' then return false end
+  return followTarget(session,id)
+end
+
+-- Next cycles through the field, skipping the player's car, and wraps.
+function M.followNext(token)
+  local session = active(token)
+  if not session or not session.ready or session.waiting or session.phase ~= 'GARAGE_WARMUP' then return false end
+  local ids, playerId = session.ids or {}, session.script.playerVehicleId
+  if #ids == 0 then return false end
+  local index = 0
+  for i, id in ipairs(ids) do if id == session.followCar then index = i end end
+  for step = 1, #ids do
+    local candidate = ids[(index + step - 1) % #ids + 1]
+    if candidate ~= playerId then return followTarget(session, candidate) end
+  end
+  return false
+end
+
+-- Leader is the car furthest along the surveyed lap from the start line. It is
+-- chosen when asked and then sticks like any other target.
+function M.followLeader(token)
+  local session = active(token)
+  if not session or not session.ready or session.waiting or session.phase ~= 'GARAGE_WARMUP'
+    or not session.startStation then return false end
+  local length = surface.profile and surface.profile.lengthM or 0
+  local bestId, bestProgress = nil, -math.huge
+  for _, id in ipairs(session.ids or {}) do
+    local car = be:getObjectByID(id)
+    local frame = car and car.getPosition and surface.project(car:getPosition())
+    if frame and frame.s then
+      local progress = length > 0 and ((frame.s - session.startStation) % length) or frame.s
+      if progress > bestProgress then bestId, bestProgress = id, progress end
     end
   end
+  if not bestId then return false end
+  return followTarget(session, bestId)
 end
 
 function M.receiveFuel(token,lap,liters)

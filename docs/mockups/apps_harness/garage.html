@@ -1,0 +1,31 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>GT3 garage - harness</title>
+<script src="angular.min.js"></script>
+<style>
+  html, body { margin: 0; padding: 0; background: #000; overflow: hidden; }
+  #stage { position: relative; width: 1920px; height: 1080px; background: url('bg1.jpg') center / cover no-repeat; }
+  #status { position: fixed; right: 12px; bottom: 8px; z-index: 999; color: #7d8b98; font: 11px Consolas, monospace; }
+</style>
+</head>
+<body>
+<script>
+  // ?h=720 renders the 1280x720 layout the in-game HUD has at that size.
+  if (location.search.indexOf('h=720') >= 0) document.write('<style>#stage{width:1280px;height:720px}</style>');
+</script>
+<div id="stage" ng-app="beamng.apps">
+  <div style="position:absolute;inset:0"><gt3-race-events></gt3-race-events></div>
+</div>
+<div id="status"></div>
+<script>
+  // BeamNG bridge stubs; garage-demo.js replaces them and records the calls.
+  window.bngApi = { engineLua: function () {} };
+  window.StreamsManager = { add: function () {}, remove: function () {} };
+</script>
+<script>angular.module('beamng.apps', []);</script>
+<script src="/ui/modules/apps/GT3RaceEvents/app.js"></script>
+<script src="garage-demo.js"></script>
+</body>
+</html>

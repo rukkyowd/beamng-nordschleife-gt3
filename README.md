@@ -25,7 +25,7 @@ official lap timing.
 | **Broadcast HUD** | BeamNG UI apps sharing one payload (`GT3RaceState` v4) and one theme: tower, timing, relative, leaderboard, track map, ticker, race events, pilot, draft, cluster, crew chief — plus `GT3Shared` for the common tokens and helpers. |
 | **Crew chief** | Audio/directive notifications for flags, incidents and pit state. |
 | **Telemetry** | Per-vehicle JSONL capture of every plan and decision, including the whole battle layer. |
-| **Toolchain** | Surface survey, steering/coast/pace calibration, telemetry analysis, driven-run harness and 74 offline checks. |
+| **Toolchain** | Surface survey, steering/coast/pace calibration, telemetry analysis, driven-run harness and 80 offline checks. |
 
 ---
 
@@ -156,7 +156,7 @@ Everything offline first:
 python tools/run_checks.py
 ```
 
-That runs **74 checks** in one pass — Lua syntax across the AI modules, the
+That runs **80 checks** in one pass — Lua syntax across the AI modules, the
 mission/garage state machine, HUD payload contracts, UI app JavaScript syntax,
 the layout stacking invariant, the flowgraph sequence matrix, plus the planner
 and battle suites (`test_race_solo_*.py`) that drive the real Lua modules the AI
