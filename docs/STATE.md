@@ -1299,3 +1299,37 @@ The garage records (`settings/gt3-session-intent.json`, `settings/gt3-scintilla-
   1,041 runs / 33.1 GiB, of which 943 runs / 26.5 GiB are neither cited by a
   report or STATE nor among the newest six; 42 run ids STATE cites already have
   no capture left, only a manifest.
+
+## 2026-12-06 pace fields verified live and one comparison tool
+- The new capture fields were verified on a recorded lap rather than by
+  inspection. `20261206T170307Z_62477866`, vehicle 183392, **419.600 s**
+  (144.650 / 144.500 / 130.450), `cleanOfficialLap` true: zero added engine
+  damage, zero off-track, 10,490 timed samples with matching margin and damage
+  coverage, minimum road-body margin +0.190 m. Every sample after the rollout
+  carries `paceProfile` `stable`, `plannerRevision`
+  `2026-12-06-cornerpace-census` and `gripReserveConfigured` 1.04 (10,887 of
+  10,910 samples), `cornerPaceKeepoutMargin` on 10,710, and no recorder gaps.
+  The harness reported that reserve from the capture, not from the garage
+  receipt.
+- That lap is the first clean official solo under the 420 s interim gate, at
+  419.600 s. It is **one** lap at the default 1.04 reserve, so it does not yet
+  establish the gate or a pace gain; the 100 m baseline reads -2.400 s against
+  the 422.039 s lap over 208 bins, largest single bin +0.36 s at 13,800 m
+  (Karussell exit).
+- The keepout census is attack-only, which the first stable lap exposed:
+  `cornerPaceKeepoutMargin` is emitted for every profile (1,060 blocked and 254
+  faded samples inside keepouts on this lap), but `cornerPaceSupport` and
+  `cornerGripBonus` sit inside the `paceProfile=='attack'` branch, so a stable
+  lap reports them as zero and cannot show what the gate suppressed. Counting
+  the support the keepout removed needs a would-support field emitted for both
+  profiles, plus an attack lap to prove it.
+- The carcass tyre getter is now visibly unusable rather than quietly wrong:
+  this lap's `openingTempC`/`closingTempC`/`peakTempC` are null on every wheel,
+  while the KTS channels read 105.0 C working temperature and 97.0 (front) /
+  97.2 (rear) C mean layer at the finish.
+- One comparison tool. `tools/compare_gt3_corner_pace.py` is gone; its corner
+  speed, load and aero comparison now runs inside `tools/compare_gt3_pace.py`
+  on the same 100 m grid as the lap delta (nearest sample to each bin midpoint,
+  both laps cornering at |kL| >= 0.005/m, applied brake per third of the lap).
+  The pair is still refused on a pace-profile or surface-hash mismatch, so the
+  attack 421.130 s lap still cannot be compared against a stable lap.
