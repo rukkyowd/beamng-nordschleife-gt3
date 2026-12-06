@@ -777,6 +777,23 @@ local function cornerPath(surface,reference,ego,initial,slope,target,ahead,corne
   return path
 end
 
+-- Corner-to-corner win: the rival reaches the comparison station sooner than
+-- the ego's own followed line by its head start, so its arrival is
+-- referenceProgress.seconds minus gap/leadSpeed. Computed for every corner
+-- decision and published as data; nothing gates on it yet.
+local function cornerPassForecast(following,referenceProgress,prediction)
+  if not (referenceProgress and prediction and following
+    and type(following.gapM)=='number' and type(following.leadSpeedMps)=='number') then return nil end
+  local rivalSpeed=max(5,following.leadSpeedMps)
+  local headStart=following.gapM/rivalSpeed
+  local rivalSeconds=referenceProgress.seconds-headStart
+  return {rivalSeconds=rivalSeconds,headStartSeconds=headStart,
+    winSeconds=rivalSeconds-prediction.seconds,
+    exitDeltaMps=prediction.exitSpeedMps-referenceProgress.exitSpeedMps,
+    referenceSeconds=referenceProgress.seconds,predictionSeconds=prediction.seconds}
+end
+M.cornerPassForecast=cornerPassForecast
+
 local function pullOutPreview(ego,traffic,opponentId,observation,paceLimit,departure,awareness)
   local opponent
   for _,car in ipairs(traffic) do
@@ -1151,7 +1168,9 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
     referenceProgress=compare(surface,reference.s,corner.comparisonDistance,ego.speed,condition,nil,
       following,driveAuthority,aeroScale,driver,gripReserve,paceProfile,attackSupport)
     M.cornerDecision={apexStation=reference.s+corner.apex,comparisonStation=reference.s+corner.comparisonDistance,
-      follow=referenceProgress,candidates={},driveAuthority=driveAuthority}
+      follow=referenceProgress,candidates={},driveAuthority=driveAuthority,
+      referenceSeconds=referenceProgress and referenceProgress.seconds,
+      followingGapM=following and following.gapM,followingLeadSpeedMps=following and following.leadSpeedMps}
   end
   local trial=parameters.gt3ValidationCornerChoice
   local selectedSide=forcedSide or (replacement and (replacement.side
@@ -1356,6 +1375,12 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
             local prediction=compare(surface,reference.s,corner.comparisonDistance,ego.speed,condition,path,nil,
               driveAuthority,aeroScale,driver,gripReserve,paceProfile,attackSupport)
             decision.prediction=prediction
+            local win=cornerPassForecast(following,referenceProgress,prediction)
+            decision.forecast=win
+            if win and (not M.cornerDecision.bestWinSeconds or win.winSeconds>M.cornerDecision.bestWinSeconds) then
+              M.cornerDecision.bestWinSeconds=win.winSeconds
+              M.cornerDecision.bestWinKind=kind
+            end
             local beatsFollowing=prediction and prediction.seconds<referenceProgress.seconds-.04
               and prediction.exitSpeedMps>referenceProgress.exitSpeedMps+.15
             local improvement=beatsFollowing and prediction.seconds<winner.seconds-.04
