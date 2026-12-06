@@ -1035,3 +1035,152 @@ The garage records (`settings/gt3-session-intent.json`, `settings/gt3-scintilla-
 ### Standstill escape round a stopped car
 
 `raceSoloBattle` no longer refuses to plan a lane while the ego is under 8 m/s when the lane ahead is blocked by a car that cannot move. The blocked-lane exception now runs from a standstill, sizes the pull-out for the gap instead of race speed, and once that lane is committed replaces the zero stop hold with a 4 m/s crawl (`trafficPaceSource='crawl_around'`). A car the ego is merely following keeps the ordinary stop hold. Covered by `tools/test_race_solo_battle.py`, which fails with either the speed gate or the crawl release removed.
+
+## 2026-12-04 qualifying pace (650104)
+
+- An offline envelope model (planner force solve over `surface_model.json`,
+  station by station) starts the surveyed line at **416.3 s** with the
+  production `gt3SoloGripReserve=1.04`; the same model at the old .90 reserve
+  is 422.5 s. The verified best driven lap is 440.65 s, so about **24 s is
+  execution, not envelope**.
+- Where the model has no grip left to give: corners are already planned at
+  **99% of the fitted tyre + aero force** (`cornerPace` caps
+  `gripReserve*lateralGripScale` at .99), and `useSurveyedCornerCeilings`
+  replaces the legacy curvature ceiling with that solve. The remaining levers
+  measured on the same model: reserve 1.10 = -1.2 s, measured grip +3% =
+  -4.0 s, aero +10% = -0.9 s, aero +20% = -8.2 s.
+- `gt3SoloPaceProfile` ships as **stable**; `attack` must be requested per
+  start. Attack adds later braking on supported approaches and the
+  lift-and-coast schedule, but its corner-pace extra is disabled
+  (`raceSoloPlanner.M.cornerPaceExtra=0`) after the 2026-12-05 Hatzenbach
+  bisect below.
+- `corridorAt` now measures the edge correction with a **.15 m** floor and a
+  .45 m cap instead of .25/.65. The surveyed line runs a median 1.06 m from
+  the paved edge but **3 cm at the 10th percentile**, so the old floor held
+  `edgeDeficit` negative across the fastest section of the lap, which also
+  disables the attack lead, the coast tolerance and the lift support.
+- Exit drive uses **95%** of the tyre's longitudinal capacity instead of 90%;
+  the traction filter still cuts on real wheel slip.
+- Not measured: none of this has been driven. `python tools/run_checks.py`
+  passes 78/78. Next: `python tools/run_gt3_recovery_check.py --single
+  --standalone-solo --laps 1` and watch brake time, slip above 6 degrees,
+  engine damage and the official lap.
+
+## 2026-12-05 production pace default
+
+- The shipped pace is `stable`; `attack` must be requested per start. Attack
+  does not survive Hatzenbach in a solo car: `20261206T002431Z_2558466`
+  retired at 44.1 s at node 72 with +6989.9 aggregate damage, 8 off-track
+  samples and a -2.74 m minimum margin, on the same 1.04 reserve and +0.015
+  bias as the clean **421.129512 s** lap. The 421.050 s field and 421.129 s
+  solo laps remain the best driven pace, not a repeatable default.
+- The fallbacks select `stable`: `getStandaloneSettings`, the session
+  fallback in `onStart`, `tools/start_gt3_validation.py`,
+  `tools/run_gt3_solo_reference.py` and `tools/reload_gt3_validation.lua`.
+  `tools/test_gt3_mission.py` asserts the production settings blob says
+  `stable`; explicit `attack` and `stable` requests are both still asserted.
+- Hatzenbach bisect: the regression is the corner-pace extra in
+  `raceSoloPlanner.rowAt` — the grip request above .90 and the matching
+  `attackPace`/`qualifyingPace` speed scales. Neutralising it with
+  `M.cornerPaceExtra=0` lapped cleanly at **426.903 s** (147.600 / 146.481 /
+  132.823), zero added damage, zero off-track, minimum margin +0.155 m, 93.96 s
+  of brake in 148 applications, 44.84 % full throttle, run
+  `20261206T005228Z_4234963`. The same setting with the extra on retired at
+  node 72 after 44.1 s. The flag stays 0 until a safe replacement passes a
+  driven run; with it off the 421.1 s laps are not reachable.
+- Keepout gate: the extra is no longer a blanket switch. `cornerPaceMargin`
+  (1 outside a keepout, 0 inside, 45 m ramp) scales the grip request above
+  .90 and both speed-scale additions, so Hatzenbach keeps its un-boosted
+  ceiling while the rest of the lap keeps the gain.
+  `raceSoloPlanner.revision='2026-12-06-cornerpace-keepout'`. Solo
+  `20261206T010832Z_5199257` lapped **421.968 s** (145.900 / 144.870 /
+  131.199), zero added damage, zero off-track, minimum margin +0.194 m, 87.00 s
+  of brake in 132 applications, 46.66 % full throttle, 13.96 s coast — 0.839 s
+  off the 421.129 s best lap and 4.94 s quicker than the blanket-off split,
+  with the keepouts protected. Repeat `20261206T012051Z_5938093` lapped
+  **422.000 s** (145.800 / 145.300 / 130.900), also clean: zero added damage,
+  zero off-track, minimum margin +0.177 m, 89.48 s of brake in 125
+  applications, 46.33 % full throttle, 13.80 s coast. The two gated laps span
+  0.032 s, so the pace repeats; both cleared Hatzenbach. Both are
+  **first-lap-after-restart** figures - the session's freshest tyre state, not
+  cold-tyre pace (see the two-lap check below).
+- Two-lap check of that first-lap question, one recorder spanning both laps
+  (`20261206T070330Z_26500560`, `stable`, tree unchanged apart from the tools):
+  lap 1 **421.887 s** (145.793 / 144.895 / 131.200) and lap 2 **425.787 s**
+  (147.563 / 146.175 / 132.050), **+3.900 s** on the second lap (+1.770 /
+  +1.280 / +0.850 by sector). Both clean: zero added engine damage, zero
+  off-track samples, minimum margin +0.216 m then +0.151 m, 140 and 135 brake
+  applications (83.56 s and 87.96 s), 48.90 % and 48.64 % full throttle. A
+  baseline engine damage of 2.6856 was already present at spawn (0.08 s) and
+  never changed. The later lap is **not** on warmer rubber: the KTS
+  thermal-layer mean runs 93.3 C front / 102.8 C rear in lap 1's opening minute,
+  only 82.1 / 99.0 in lap 2's, and drifts down with the track section rather
+  than steadily, to 76.9 / 90.9 by the end of lap 2, while condition drops
+  from 99.2 % to 96.4 % mean (93.6 % at the
+  end) and the applied grip multiplier falls 0.949 to 0.918 front and 0.999 to
+  0.991 rear. The loss is wear and grip multiplier; temperature moves the other
+  way. The engine `tireTemp` channel is flat at 24.64 C for both laps and does
+  not track tyre state, so KTS carries it.
+  `tools/run_gt3_solo_reference.py --laps N` now records consecutive laps and
+  writes per-lap windows and tyre state to `laps.json` instead of stopping at
+  the first lap. `M.cornerPaceExtra` is
+  removed. The planner test pins the ceiling inside and outside a keepout, and
+  now also pins `attackPace`/`qualifyingPace` — the two terms the braking
+  reserve (`.025*attackPace`) and the entry blend (`.30*qualifyingPace`)
+  consume — to zero inside a keepout and non-zero outside.
+- Station losses (`tools/analyze_gt3_station_losses.py`, capture
+  `20261206T012051Z_5938093`, model `e5ecd4e5`): **the per-corner brake/apex/
+  exit ranking is not a loss ranking.** `exec` is measured against the
+  planner's own target, and on this lap the targets sit far above the
+  envelope: 59 bins (5.9 km) ask for more than 40 km/h over the model, worth
+  -28 s of plan gain that the exec column hands straight back. Fuchsroehre
+  exit is the clearest case - actual 141-237 km/h against a model 143-232 and a
+  target 262-294 - so the "24 s of exit loss" is an artefact, not recoverable
+  time. Do not optimise against the exit bucket.
+- Honest split, actual against the model: **+16.27 s in corner zones, +0.23 s
+  on straights** (16.45 s over the covered 20.06 km; 402.92 s driven against
+  386.47 s modelled). Largest bins: Kesselchen 11500-11600 +0.74 s and
+  11400-11500 +0.73 s, Hohenrain 19900-20000 +0.48 s, Sprunghuegel
+  16300-16400 +0.41 s, Klostertal straight 12000-12100 +0.40 s (178 km/h
+  against 221).
+- Kesselchen 11400-11600 offline probe (same capture, sim 262.3-273.0 s): the
+  plan targets 80-90 km/h where the model says 103-120, and the car follows
+  its own target to within 3-5 km/h, so the deficit is **plan-side, not
+  execution**. But the car pulls only 1.0-1.27 G lateral (mean 6.0 m/s2, p5
+  -10.0) with wheel slip up to 0.28 and body slip under 1.7 deg.
+- Kesselchen, why it is slow (same capture and stations):
+  - `govFric` is **not** the cause and not a surface property. It is
+    `staticFrictionCoefMult`, identical on every sample (window 1.120 mean and
+    max; lap-wide 1.000-1.120, 1.12 being the ceiling, hit on 20 % of 100 m
+    bins), a control parameter defaulting to .95 and clamped to >=.95 - not a
+    measurement. It also **cancels out of the surface force budget**:
+    `condition = staticFric/mult/rawMu` and
+    `mu = rawMu*condition*mult*reserve` reduce to `mu = staticFric*reserve`.
+  - The runtime preferred line is **not tighter**: `surface_model.json` against
+    `speed_candidate.json` over station 12088-12348 gives identical preferred
+    points (mean and maximum offset 0.0000 m, model/preferred curvature ratio
+    1.00 on 17 corner samples). An earlier note claiming 12-17 % tighter was
+    wrong - it compared runtime `kL` with a curvature implied by the model's
+    target speed (`requiredLateralG`), which is a speed plan, not geometry.
+  - What remains is the grip budget: `mu` ~1.29 (`staticFric` 1.386 x .93
+    reserve) against model `tireMu` 1.32-1.37 and measured grip 1.19-1.66 (mean
+    1.45). Re-solving the ceiling on the runtime `kL`/`kN` at mu 1.29 gives
+    113.5 km/h at 12208 where the model targets 117.7, 92.5 vs 104.9 at 12228
+    and 81.0 vs 89.8 at 12248 - a 4-9 % shortfall, and it does not account for
+    all of the 1.47 s, which is concentrated in the braking part of the window
+    (target 190 vs actual 186 at entry). The remaining levers are the .93
+    reserve and the transient/braking schedule, not friction accounting.
+- No code was changed for the decomposition or the probe.
+- HEAD bisect: the committed driving stack (`53382b4` planner/battle/battlePath/
+  nativeAi, guards at 650101) lapped cleanly at **427.150 s** (147.650 /
+  146.750 / 132.750), zero added damage, zero off-track, minimum margin
+  +0.140 m, run `20261206T003739Z_3346297`. The same tree's current revisions
+  retired both profiles at 44 s, so the Hatzenbach regression is in the
+  uncommitted planner/battle/nativeAi work, not in the surface or the profile.
+  The working tree was restored from
+  `docs/agent-work/ai-pace/rollback_20261206/` afterwards, and all 80 checks pass.
+- A stored profile no longer overrides the default in either direction. The
+  value is taken from the stored settings only when that start asked for one
+  (`gt3SoloPaceProfileRequested`, set by `tools/start_gt3_validation.py` and
+  `tools/reload_gt3_validation.lua`); the marker is cleared and the resolved
+  value written back, so a request applies to that start only.
