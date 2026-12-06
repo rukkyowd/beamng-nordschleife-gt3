@@ -142,6 +142,7 @@ def telemetry_metrics(path, clock_end, lap_start):
     active_profiles, planner_revisions, configured_reserves = set(), set(), set()
     attack_support_samples = attack_preview_samples = attack_lift_samples = 0
     keepout_blocked = keepout_fade = corner_bonus = corner_support = 0
+    would_support = keepout_suppressed = keepout_faded = 0
     maximum_dropped = 0
     entry_samples = timed_entry_samples = 0
     maximum_entry_fraction = 0
@@ -180,6 +181,15 @@ def telemetry_metrics(path, clock_end, lap_start):
                         keepout_fade += 1
                 corner_bonus += bool(planner.get('cornerGripBonus'))
                 corner_support += bool(planner.get('cornerPaceSupport'))
+                # Would-support is emitted for both profiles, so a stable lap
+                # can report the support its keepouts removed.
+                would = bool(planner.get('cornerPaceWouldSupport'))
+                would_support += would
+                if would and keepout is not None:
+                    if keepout <= 0:
+                        keepout_suppressed += 1
+                    elif keepout < 1:
+                        keepout_faded += 1
                 dropped = row.get('droppedIntervals')
                 if isinstance(dropped, int):
                     maximum_dropped = max(maximum_dropped, dropped)
@@ -253,6 +263,9 @@ def telemetry_metrics(path, clock_end, lap_start):
         'configuredGripReserves': sorted(configured_reserves), 'maximumDroppedIntervals': maximum_dropped,
         'cornerPaceKeepoutBlockedSamples': keepout_blocked, 'cornerPaceKeepoutFadeSamples': keepout_fade,
         'cornerPaceBonusSamples': corner_bonus, 'cornerPaceSupportSamples': corner_support,
+        'cornerPaceWouldSupportSamples': would_support,
+        'cornerPaceKeepoutSuppressedSamples': keepout_suppressed,
+        'cornerPaceKeepoutFadedSupportSamples': keepout_faded,
         'attackSupportSamples': attack_support_samples, 'attackPreviewSamples': attack_preview_samples,
         'attackLiftSamples': attack_lift_samples,
         'brakeEntryMarginSamples': entry_samples, 'timedBrakeEntryMarginSamples': timed_entry_samples,

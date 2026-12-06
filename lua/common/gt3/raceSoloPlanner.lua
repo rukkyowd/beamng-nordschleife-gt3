@@ -1,7 +1,7 @@
 local M={}
 -- Bumped when the pedal/steering contract changes so a driven run can prove
 -- the vehicle VM loaded this file and not a cached copy.
-M.revision='2026-12-06-cornerpace-census'
+M.revision='2026-12-06-cornerpace-wouldsupport'
 M.attackRevision='2026-12-05-traffic-awareness'
 local battlePath=require('gt3/raceSoloBattlePath')
 local abs,min,max,sqrt=math.abs,math.min,math.max,math.sqrt
@@ -779,6 +779,28 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
     if not M.paceLineTracking then planPath=nil end
   end
   local attackSupport,liftSupport,cornerSupport
+  -- The corner-pace extra is attack-only, but whether a corner could support it
+  -- is a property of the corner, not of the profile. Evaluate the same test on
+  -- both paths, without the keepout, so a shipped stable lap can show what the
+  -- keepout gate took away instead of only where the car was.
+  local keepoutMargin=cornerPaceMargin(reference.s)
+  local supportEligible=ordinaryLine and not reference.junction and currentRow.pavedClearance>=.55
+    and abs(reference.kN)<=.0016
+    and projectedMargin>=.25 and edgeDeficit>=.08 and abs(slip)<=.045
+    and tires.drivenLoaded>=2 and (tires.driveSlip or 0)<=.08 and tires.normalLoad
+    and speed>=20 and min(condition,M.condition)>=.86 and abs(M.condition-condition)<=.025
+    and not (battle and (battle.mode~='clear' or battle.speedCap~=nil or battle.raceFlag
+      or battle.pathBlock or battle.followingVehicleId or (battle.brakeDemandMps2 or 0)>0))
+  local wouldSupport
+  if supportEligible then
+    local _,expectedLoad=surface.forceBudget(speed*speed,{
+      kN=currentRow.kN,kL=currentRow.kL,up=currentRow.up,lateral=currentRow.lateral,
+      maximumCompression=currentRow.maximumCompression,aeroScale=currentRow.aeroScale,
+      conditionScale=currentRow.conditionScale,frictionMult=currentRow.frictionMult,
+      gripReserve=currentRow.gripReserve,
+    })
+    wouldSupport=expectedLoad>=1.02*G and tires.normalLoad>=.94*expectedLoad or nil
+  end
   if paceProfile=='attack' then
     liftSupport=ordinaryLine and not holdingTrafficLane and not reference.junction
       and currentRow.pavedClearance>=.55 and abs(reference.kN)<=.0016
@@ -796,21 +818,7 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
       local band=math.floor(confidence*4)/4
       if band>0 then attackSupport=band end
     end
-    if ordinaryLine and not reference.junction and currentRow.pavedClearance>=.55
-      and abs(reference.kN)<=.0016 and cornerPaceMargin(reference.s)>0
-      and projectedMargin>=.25 and edgeDeficit>=.08 and abs(slip)<=.045
-      and tires.drivenLoaded>=2 and (tires.driveSlip or 0)<=.08 and tires.normalLoad
-      and speed>=20 and min(condition,M.condition)>=.86 and abs(M.condition-condition)<=.025
-      and not (battle and (battle.mode~='clear' or battle.speedCap~=nil or battle.raceFlag
-        or battle.pathBlock or battle.followingVehicleId or (battle.brakeDemandMps2 or 0)>0)) then
-      local _,expectedLoad=surface.forceBudget(speed*speed,{
-        kN=currentRow.kN,kL=currentRow.kL,up=currentRow.up,lateral=currentRow.lateral,
-        maximumCompression=currentRow.maximumCompression,aeroScale=currentRow.aeroScale,
-        conditionScale=currentRow.conditionScale,frictionMult=currentRow.frictionMult,
-        gripReserve=currentRow.gripReserve,
-      })
-      cornerSupport=expectedLoad>=1.02*G and tires.normalLoad>=.94*expectedLoad or nil
-    end
+    if keepoutMargin>0 then cornerSupport=wouldSupport end
   end
   -- Hold one physical horizon while the car advances within its first cell.
   -- Rebuild immediately when live support for the attack profile changes.
@@ -1174,8 +1182,9 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
     -- the corner-pace extra had live support at all. Without these two the
     -- recorded lap cannot separate "gate held the corner back" from "gate never
     -- engaged".
-    cornerPaceKeepoutMargin=cornerPaceMargin(reference.s),
+    cornerPaceKeepoutMargin=keepoutMargin,
     cornerPaceSupport=cornerSupport,
+    cornerPaceWouldSupport=wouldSupport,
     brakeEntryOverspeedFraction=brakeEntryOverspeedFraction,
     paceLineStartStationM=paceLine and paceLine.station or nil,
     paceLinePeakOffsetM=paceLine and paceLine.peakOffset or nil,

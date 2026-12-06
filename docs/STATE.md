@@ -1333,3 +1333,48 @@ The garage records (`settings/gt3-session-intent.json`, `settings/gt3-scintilla-
   both laps cornering at |kL| >= 0.005/m, applied brake per third of the lap).
   The pair is still refused on a pace-profile or surface-hash mismatch, so the
   attack 421.130 s lap still cannot be compared against a stable lap.
+
+## 2026-12-06 would-support on both profiles and what the gate removed
+- The keepout census now answers the question it was added for. `cornerSupport`
+  is only meaningful on the attack path, so a stable lap could report where the
+  car drove but not what the gate took away. The support test (path clearance,
+  junction, |kN|, projected margin, edge deficit, slip, driven load, speed and
+  condition) is now evaluated on both profiles as `cornerPaceWouldSupport`,
+  without the keepout term, and the attack-only `cornerPaceSupport` is that same
+  result gated by `cornerPaceMargin>0`. The plan rows and pedals are unchanged:
+  the extra computation only publishes what was already decided for attack.
+  `M.revision` moved to `2026-12-06-cornerpace-wouldsupport`.
+- The harness separates three numbers that were previously one:
+  `cornerPaceWouldSupportSamples`, `cornerPaceKeepoutSuppressedSamples`
+  (would-support inside a keepout, i.e. what the gate removed) and
+  `cornerPaceKeepoutFadedSupportSamples` (would-support in the 45 m fade ramp).
+  A tenth gate check builds a synthetic capture and asserts all of them,
+  including the bonus counter, because a counter that never fires is
+  indistinguishable from one that cannot.
+- A clean attack lap proves support and suppression live. Run
+  `20261206T172609Z_63859939`, vehicle 200544, **418.897 s**
+  (144.570 / 144.044 / 130.284), `cleanOfficialLap` true, zero added damage and
+  off-track, minimum margin +0.208 m: **1,764** would-support samples, **1,635**
+  with attack support, **129** suppressed by a keepout and **28** faded, 1,050
+  blocked / 253 fade station samples, revision `2026-12-05-traffic-awareness`
+  and reserve 1.04 as recorded.
+- `cornerGripBonus` still never fires, and it is not luck. The bonus branch needs
+  `cornerWeight>0` (support, joined rows, |kL| in 0.0035-0.014, keepout margin)
+  **and** `row.gripReserve*lateralGripScale < 0.99`; with `lateralGripScale` at
+  most 1.06 and the row reserve at 0.90 the budget test passes, so the blocker is
+  `joined` (adjacent rows joined, paved clearance >= 0.55 m, |kN| <= 0.0016,
+  |dkL| <= 0.0015, no brake-reserve reduction). Zero bonus samples across three
+  recorded attack segments means the corner-pace *gain* is not being applied on
+  this track at all: the keepout gate is gating a mechanism that never engages.
+  Instrumenting which `joined` term fails is the next step, and relaxing any of
+  those thresholds is a driving change that needs its own measured pair.
+- Attack is not currently safe to race. Two of three attack runs retired with
+  `aero_attachment_failure` at 86.8 s and 90.3 s (Schwedenkreuz, engine damage
+  10,947 and off-track samples), while the run without a `--grip-reserve`
+  override completed cleanly. Both retirements used the override, so the
+  override path and the profile are confounded: do not attribute either failure
+  to the profile until a pair is run with the same reserve.
+- Known gap: an attack lap records `attackRevision` and a stable lap records
+  `revision`, so only the stable path's string tracks telemetry-only planner
+  edits. This lap's attack evidence therefore names an attack contract that did
+  not change, not an exact file.

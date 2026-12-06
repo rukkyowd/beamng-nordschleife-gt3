@@ -1,10 +1,12 @@
-"""Offline tests for the solo reference identity gate.
+"""Offline tests for the solo reference identity gate and keepout census.
 
 The harness itself needs a live BeamNG bridge, but the gate that turns a capture
-into `cleanOfficialLap` is pure: it reads lap metrics and a timing snapshot. A
-regression there would silently publish a lap whose capture proves nothing, so
-every missing-identity path is exercised here.
+into `cleanOfficialLap` and the census that counts the planner's keepout fields
+are pure: they read lap metrics and a capture. A regression there would silently
+publish a lap whose capture proves nothing, so every missing-identity path and
+every counter is exercised here.
 """
+import json
 import os
 import sys
 import tempfile
@@ -26,7 +28,7 @@ import run_gt3_solo_reference as harness  # noqa: E402
 STABLE = Namespace(laps=1, grip_reserve=None, pace_bias=None, pace_profile='stable')
 
 
-def lap(number=1, profiles=('stable',), revisions=('2026-12-06-cornerpace-census',),
+def lap(number=1, profiles=('stable',), revisions=('2026-12-06-cornerpace-wouldsupport',),
         reserves=(.93,), dropped=0, damage=0, off_track=0):
     return {
         'lapNo': number,
@@ -52,13 +54,6 @@ def metrics(**overrides):
 # the requested reserve.
 TIMING = {'lastSectors': [140.0, 140.0, 130.0], 'appliedGripReserve': .90}
 
-
-def verdict(laps=(), args=STABLE, outcome='official_lap', recorded=None):
-    identity = harness.planner_identity(laps, args.pace_profile, args.grip_reserve)
-    return harness.clean_official_lap({'outcome': outcome}, laps, recorded or metrics(),
-                                      TIMING, identity, args), identity
-
-
 CHECKS = []
 
 
@@ -68,6 +63,12 @@ def expect(expected, label, **kwargs):
     CHECKS.append(label)
     print('ok   %-52s clean=%s' % (label, value))
     return identity
+
+
+def verdict(laps=(), args=STABLE, outcome='official_lap', recorded=None):
+    identity = harness.planner_identity(laps, args.pace_profile, args.grip_reserve)
+    return harness.clean_official_lap({'outcome': outcome}, laps, recorded or metrics(),
+                                      TIMING, identity, args), identity
 
 
 expect(True, 'a capture with profile, revision and reserve', laps=[lap()])
@@ -99,4 +100,44 @@ def identity_reports_the_gap():
 
 identity_reports_the_gap()
 CHECKS.append('identity report names the gap')
+
+
+def counter_census():
+    """The keepout census counts support, suppression and bonus per sample."""
+    rows = [
+        # (wouldSupport, support, bonus, keepout margin)
+        (True, True, .01, 1.0),
+        (True, True, .01, 1.0),
+        (True, True, .01, 1.0),
+        (True, False, None, 0.0),   # would-support suppressed by a keepout
+        (True, False, None, 0.0),
+        (True, False, None, .5),    # would-support faded by a partial keepout
+        (False, False, None, 1.0),
+    ]
+    with tempfile.TemporaryDirectory() as folder:
+        capture = Path(folder) / 'capture.jsonl'
+        with capture.open('w', encoding='utf-8') as stream:
+            for index, (would, support, bonus, margin) in enumerate(rows):
+                planner = {'station': 100.0 * index, 'cornerPaceKeepoutMargin': margin,
+                           'cornerPaceWouldSupport': would or None,
+                           'cornerPaceSupport': support or None,
+                           'cornerGripBonus': bonus,
+                           'paceProfile': 'attack', 'plannerRevision': 'rev',
+                           'gripReserveConfigured': 1.04}
+                stream.write(json.dumps({'type': 'sample', 'simTime': index,
+                                         'missionSimTime': index, 'dtSim': .04,
+                                         'engineDamageSum': 0,
+                                         'standaloneSoloPlanner': planner}) + '\n')
+        counted = harness.telemetry_metrics(capture, 100, 0)
+    expected = {'cornerPaceBonusSamples': 3, 'cornerPaceSupportSamples': 3,
+                'cornerPaceWouldSupportSamples': 6, 'cornerPaceKeepoutBlockedSamples': 2,
+                'cornerPaceKeepoutFadeSamples': 1, 'cornerPaceKeepoutSuppressedSamples': 2,
+                'cornerPaceKeepoutFadedSupportSamples': 1, 'configuredGripReserves': [1.04]}
+    for key, value in expected.items():
+        assert counted[key] == value, (key, counted[key], value)
+    print('ok   the keepout census counts support, suppression and bonus')
+
+
+counter_census()
+CHECKS.append('keepout census counters')
 print('\n%d gate checks passed' % len(CHECKS))
