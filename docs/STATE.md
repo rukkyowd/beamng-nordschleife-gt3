@@ -1128,6 +1128,19 @@ The garage records (`settings/gt3-session-intent.json`, `settings/gt3-scintilla-
   now also pins `attackPace`/`qualifyingPace` — the two terms the braking
   reserve (`.025*attackPace`) and the entry blend (`.30*qualifyingPace`)
   consume — to zero inside a keepout and non-zero outside.
+- Axle split in that same capture: only the **rears** get hot. Per-wheel KTS
+  thermal-layer means over the full 855 s record the rears rising from 97.7 /
+  98.0 C at the first sample (100.9 / 100.3 C averaged over the opening
+  minute) to **114.6 C at t=318 s** (RL) and **114.9 C at t=293 s** (RR) -
+  above the 105 C working window - with the applied multiplier reaching
+  1.013-1.020. The fronts never beat their own first sample (FL 98.5, FR
+  98.6 C at t=0.1 s, the `preheatTyres('soaked')` soak) and decay to 75.4 /
+  74.3 C, multiplier 0.968 -> 0.893 and 0.971 -> 0.881.
+  `nativeGripPlanner.thermalAuthority` takes the **minimum across the four
+  wheels**, so the cold front axle sets planner grip and is the pace limiter;
+  a hot rear axle buys nothing. Front heat has no drive-torque `slipEnergy`
+  behind it, only lateral brush work at the 0.970 `consistent` corner reserve,
+  and it loses to road-contact and groove-airflow cooling between corners.
 - Station losses (`tools/analyze_gt3_station_losses.py`, capture
   `20261206T012051Z_5938093`, model `e5ecd4e5`): **the per-corner brake/apex/
   exit ranking is not a loss ranking.** `exec` is measured against the
@@ -1184,3 +1197,17 @@ The garage records (`settings/gt3-session-intent.json`, `settings/gt3-scintilla-
   (`gt3SoloPaceProfileRequested`, set by `tools/start_gt3_validation.py` and
   `tools/reload_gt3_validation.lua`); the marker is cleared and the resolved
   value written back, so a request applies to that start only.
+- Solo captures carry their planner identity again. `nativeAi` attached
+  `standaloneSoloPlanner.paceProfile`/`plannerRevision` only when the profile
+  was `attack`, so every shipped `stable` recording had neither field and the
+  reference tool's identity gate could not pass. The solo step now derives
+  `paceIdentity` (`stable` unless the garage requested `attack`) and writes it
+  with `raceSoloPlanner.revision` on each active command; the driving path
+  still keys the attack extras off the unchanged attack-only local. Verified
+  by `python tools/run_gt3_solo_reference.py` on `20261206T153835Z_57405495`:
+  **422.039 s** (145.937 / 145.020 / 131.083), zero added engine damage, zero
+  off-track samples, minimum margin +0.160 m, 89.04 s of brake in 128
+  applications, 46.27 % full throttle - `cleanOfficialLap` true with
+  `activePaceProfiles` `['stable']` and `plannerRevisions`
+  `['2026-12-06-cornerpace-keepout']` on the lap, and both missing-identity
+  lists empty.

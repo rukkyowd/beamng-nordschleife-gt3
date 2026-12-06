@@ -544,6 +544,15 @@ end
 
 local function driveCar(steering, throttle, brake, parkingbrake)
   if parameters.gt3RaceEnabled then
+    local pace=M.gt3SessionPace
+    if pace and pace.mode=='warmup' and pace.target then
+      if pace.target==0 then
+        throttle,brake,parkingbrake=0,0,1
+      elseif ego.speed>pace.target then
+        throttle=0
+        brake=max(brake,clamp((ego.speed-pace.target-.5)/8,0,.4))
+      end
+    end
     throttle=M._gt3SlidePower.guard(throttle,ego.speed,ego.rightVec:dot(ego.vel),ego.dirVec:dot(ego.vel))
   end
   input.event("steering", steering, "FILTER_AI", nil, nil, nil, "ai")
@@ -5704,8 +5713,9 @@ M._gt3SoloOpponents=function(snapshotTime)
   end
   return list
 end
-M.setGt3SessionPace=function(mode, speed, lane, leader, token)
-  M.gt3SessionPace = mode and {mode=mode,speed=speed,lane=lane,leader=leader,token=token} or nil
+M.setGt3SessionPace=function(mode, speed, lane, leader, token, delay)
+  M.gt3TacticalDelay = not mode and speed or nil
+  M.gt3SessionPace = mode and {mode=mode,speed=speed,lane=lane,leader=leader,token=token,delay=delay} or nil
   M._gt3SoloBattle.reset()
   M._gt3SoloPlanner.reset()
   M.gt3SoloReacquire=nil
@@ -5739,6 +5749,12 @@ M._stepGt3SoloPlanner=function()
     local reference=M._gt3Surface.projectPreferred(ego.pos)
     local tangent=reference and reference.tangent
     local aligned=tangent and ego.dirVec.x*tangent[1]+ego.dirVec.y*tangent[2]+ego.dirVec.z*tangent[3]>.60
+    if aligned then
+      local lateral,preferred=reference.lateral,reference.preferred
+      local offset=(ego.pos.x-preferred[1])*lateral[1]+(ego.pos.y-preferred[2])*lateral[2]
+        +(ego.pos.z-preferred[3])*lateral[3]
+      aligned=abs(offset)<3.5
+    end
     M.gt3SoloReacquire=aligned and M.gt3SoloReacquire-1 or 3
     if M.gt3SoloReacquire>0 then
       M.gt3SoloPlanState={active=false,owner='native',reason='standalone_reacquiring'}
@@ -5750,6 +5766,13 @@ M._stepGt3SoloPlanner=function()
   local driver=driverName and M._gt3SoloPlanner.driverProfiles[driverName]
   local battle
   local session=M.gt3SessionPace
+  local paceProfile=not session and parameters.gt3SoloPaceProfile=='attack' and 'attack' or nil
+  -- The garage resolves gt3SoloPaceProfile to 'stable' or 'attack', so the
+  -- identity is known even when the attack extras are off. Recordings carry
+  -- it so a lap traces back to the profile and planner revision that set it.
+  local paceIdentity=not session and (paceProfile or 'stable') or nil
+  local plannerRevision=paceIdentity and (paceProfile=='attack'
+    and M._gt3SoloPlanner.attackRevision or M._gt3SoloPlanner.revision) or nil
   if session and session.mode=='formation' then
     if not session.gearConfirmed then
       local gearbox=powertrain.getDevice('gearbox')
@@ -5785,7 +5808,7 @@ M._stepGt3SoloPlanner=function()
   elseif parameters.gt3SoloBattleEnabled then
     local braking=M._gt3SoloBraking()
     if previous and previous.active then braking=min(braking,previous.usableBrakingMps2 or braking) end
-    local observation
+    local observation=paceProfile and {paceProfile=paceProfile} or nil
     if parameters.gt3SoloBattlePathEnabled and previous and previous.egoSpeedMps and dt>0 then
       local slip=M.gt3PedalDiagnostics and M.gt3PedalDiagnostics.driveSlipRatio or 0
       local authority=1-.60*clamp((slip-.08)/.14,0,1)
@@ -5797,10 +5820,13 @@ M._stepGt3SoloPlanner=function()
         clearAirPaceMps=previous.clearAirPaceMps,usableDriveMps2=previous.usableDriveMps2,
         passPreviewDistanceM=previous.passPreviewDistanceM,
         riskWindows=parameters.gt3SoloRiskWindows,brakeReserveWindows=parameters.gt3SoloBrakeReserveWindows,
-        aeroScale=previous.aeroPreviewScale,driver=driver}
+        aeroScale=previous.aeroPreviewScale,driver=driver,gripReserve=parameters.gt3SoloGripReserve,
+        paceProfile=paceProfile,attackSupport=previous.attackSupport}
     end
     local trafficSnapshot=M._gt3SoloOpponents(M._gt3SoloBattle.clock+dt)
-    battle=M._gt3SoloBattle.update(M._gt3Surface,ego,trafficSnapshot,parameters,dt,braking,observation)
+    local deferPaths=M.gt3TacticalDelay and M.gt3TacticalDelay>0
+    if deferPaths then M.gt3TacticalDelay=M.gt3TacticalDelay-dt end
+    battle=M._gt3SoloBattle.update(M._gt3Surface,ego,trafficSnapshot,parameters,dt,braking,observation,deferPaths)
     if parameters.gt3ValidationPaceLimitMps then
       battle.validationPaceLimitMps=parameters.gt3ValidationPaceLimitMps
       if battle.trafficLine and parameters.gt3ValidationPaceLimitMps<(battle.speedCap or math.huge) then
@@ -5822,7 +5848,7 @@ M._stepGt3SoloPlanner=function()
     battle=battle or {mode='warmup'}
     battle.path=nil
     battle.offsetM=0
-    battle.speedCap=min(battle.speedCap or math.huge,session.speed)
+    battle.speedCap=min(battle.speedCap or math.huge,session.target or session.speed)
   end
   M._gt3Surface.selectLineRepair(parameters,not session)
   local condition=M._gt3Surface.gripCondition(ego,parameters)
@@ -5863,7 +5889,12 @@ M._stepGt3SoloPlanner=function()
   local command,reason=M._gt3SoloPlanner.step(M._gt3Surface,ego,dt,-obj:getYawAngularVelocity(),condition,tireState,convertBrake,
     parameters.gt3SoloRiskWindows,aggression,parameters.gt3SoloBrakeLeadWindows,
     parameters.gt3SoloLateralDampingWindows,parameters.gt3SoloYawDampingWindows,parameters.gt3SoloBrakeReserveWindows,
-    battle,driver)
+    battle,driver,session and session.mode=='warmup' and .90 or parameters.gt3SoloGripReserve,paceProfile)
+  if command and command.reason=='outside_tracking_envelope' and ego.speed<4 and currentRoute
+    and not (session and session.mode=='formation') then
+    M.gt3SoloReacquire=3
+    command,reason=nil,'standalone_recovery'
+  end
   if not command then
     if session and session.mode=='formation' then
       driveCar(0,0,.35,0)
@@ -5878,6 +5909,10 @@ M._stepGt3SoloPlanner=function()
   command.owner='standalone'
   command.battle=battle
   command.driverProfile=driver and driverName or nil
+  if paceIdentity then
+    command.paceProfile=paceIdentity
+    command.plannerRevision=plannerRevision
+  end
   if parameters.gt3MeasuredAeroPreview then
     command.aeroSampleDelay=aeroSampleDelay
     command.aeroMeasuredScale=tireState.measuredAeroScale
@@ -5907,6 +5942,11 @@ end
 local function updateGFX(dtGFX)
   dt = dtGFX
   M._applyGt3SessionSettings()
+  local pace=M.gt3SessionPace
+  if pace and pace.mode=='warmup' then
+    pace.elapsed=(pace.elapsed or 0)+dt
+    pace.target=M._gt3SoloPlanner.warmupSpeed(pace)
+  end
 
   -- Run before map/route/ignition early returns, including route-done holds.
   if parameters.gt3RaceEnabled then
