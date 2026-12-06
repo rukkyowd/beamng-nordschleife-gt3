@@ -103,6 +103,28 @@ Gates, from the design:
 
 The change is one parameter (`gt3CornerPassForecastEnabled`) plus counters; disabling it restores the exact old decision path. Defence arming is separable: if it destabilises runs, ship the forecast first and the arming second, since the forecast does not depend on it.
 
+## Cheap alternative tested and rejected (2026-12-06)
+
+Before building the forecast, `passPreviewDistance` in `raceSoloPlanner` was
+extended to the next surveyed corner (cap 1500 m) so the existing gain test
+could see the whole straight, and the staged grid was re-run:
+`20261206T184138Z_635859`, caps 42/43/44 m/s, 50 s, 2.2–2.3 km.
+
+The fastest car committed five passes, spent 5.2 s alongside, and was ahead in
+0 of 1,397 paired samples; it finished 14.2 m behind the middle car.
+`insufficient_pass_distance` rose from 180 to 244. The leader reached `defend`
+for a single sample, which is not evidence of a working cover.
+
+Cause: `gainAtDistance` credits the rival with accelerating to the **ego's**
+pace (`pace = min(clearAirPace, paceLimit)` is used for both), so a 1 m/s edge
+decays into the head-start difference and never reaches the gap plus merge
+margin, however long the runway is. The runway was not the binding constraint;
+the rival model was. That is the mechanism C replaces, because each car's own
+plan sets its arrival time and a real edge survives to the comparison station.
+
+The extension is reverted; the planner stays on
+`revision=2026-12-06-cornerpace-wouldsupport`.
+
 ## Risks
 
 - **Forecast learns the wrong rival.** The rival is modelled on the ego's own line capped at its speed; a genuinely faster rival is under-modelled. Mitigation: the 0.15 s margin, and the covering test invalidates the forecast on a 0.5 m lateral change.
