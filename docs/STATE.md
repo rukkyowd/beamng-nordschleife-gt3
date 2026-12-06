@@ -1112,15 +1112,17 @@ The garage records (`settings/gt3-session-intent.json`, `settings/gt3-scintilla-
   off-track samples, minimum margin +0.216 m then +0.151 m, 140 and 135 brake
   applications (83.56 s and 87.96 s), 48.90 % and 48.64 % full throttle. A
   baseline engine damage of 2.6856 was already present at spawn (0.08 s) and
-  never changed. The later lap is **not** on warmer rubber: the KTS
-  thermal-layer mean runs 93.3 C front / 102.8 C rear in lap 1's opening minute,
-  only 82.1 / 99.0 in lap 2's, and drifts down with the track section rather
-  than steadily, to 76.9 / 90.9 by the end of lap 2, while condition drops
-  from 99.2 % to 96.4 % mean (93.6 % at the
+  never changed. The later lap is **not** on warmer rubber at the lap scale:
+  the KTS thermal-layer mean runs 93.3 C front / 102.8 C rear in lap 1's
+  opening minute, only 82.1 / 99.0 in lap 2's, and drifts down with the track
+  section rather than steadily, to 76.9 / 90.9 by the end of lap 2, while
+  condition drops from 99.2 % to 96.4 % mean (93.6 % at the
   end) and the applied grip multiplier falls 0.949 to 0.918 front and 0.999 to
-  0.991 rear. The loss is wear and grip multiplier; temperature moves the other
-  way. The engine `tireTemp` channel is flat at 24.64 C for both laps and does
-  not track tyre state, so KTS carries it.
+  0.991 rear. What falls is the axle **mean** across a lap, not the peak: the
+  rears still climb to 114.6/114.9 C mid-run (next bullet), so this is wear
+  plus the front axle cooling, not a car that stayed cold. The engine
+  `tireTemp` channel is flat at 24.64 C for both laps and does not track tyre
+  state, so KTS carries it.
   `tools/run_gt3_solo_reference.py --laps N` now records consecutive laps and
   writes per-lap windows and tyre state to `laps.json` instead of stopping at
   the first lap. `M.cornerPaceExtra` is
