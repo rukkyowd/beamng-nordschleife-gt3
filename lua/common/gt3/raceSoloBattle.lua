@@ -23,6 +23,16 @@ local CLEAR='clear'
 local FOLLOW='follow'
 local HOLD='hold_lane'
 local ATTACK='attack'
+-- Per-car census of why a pass attempt stopped before a path was committed.
+-- The recorder carried only the outcome (mode, gap, cap), so a car sitting in
+-- a train could not say which gate held it. Counters are per module instance,
+-- which is per vehicle, and survive reset() so one run is one census.
+M.rejections={}
+local function tally(reason)
+  M.rejections[reason]=(M.rejections[reason] or 0)+1
+  M.lastRejection=reason
+  return nil
+end
 local DEFEND='defend'
 
 -- Start weaving only once the car is genuinely closing on the opponent, and
@@ -829,8 +839,10 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
     -- zero, and refusing to plan there is what deadlocked it. The lane is
     -- still checked before anything is committed.
     local flaggedEscape=blockedLane and (not awareness or stationary)
-    if (flagged and not flaggedEscape) or not ahead or (ego.speed<8 and not blockedLane)
-      or ahead.forward>planRange then return nil end
+    if flagged and not flaggedEscape then return tally('flagged') end
+    if not ahead then return tally('no_target') end
+    if ego.speed<8 and not blockedLane then return tally('slow_ego') end
+    if ahead.forward>planRange then return tally('out_of_range') end
     if parameters.gt3SoloBattleJointEnabled and ahead.car.snapshotTime then
       local track=M.opponentTracks[ahead.car.id]
       if ahead.car.hasVelocity==false or not (track and track.velocityConfirmed) then return nil end
@@ -839,9 +851,9 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
       and battlePath.straightJunctionBounds(surface,reference.s)) then
       M.pathCheckIn=0
       M.pathRejection='surface'
-      return nil
+      return tally('junction')
     end
-    if M.pathCheckIn>0 then return nil end
+    if M.pathCheckIn>0 then return tally('throttled') end
     -- Space out rejected forecasts as well as full path checks.
     if parameters.gt3SoloBattleJointEnabled then M.pathCheckIn=.15 end
     M.departureForecast=nil
@@ -850,8 +862,13 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
       and following.gapM<=min(14,ego.speed*.45) and ahead.closing>=-.5 then
       setupCorner=cornerAhead(surface,reference.s,.005)
     end
-    if not stoppedObstruction and not setupCorner and (ahead.closing<1 or (ego.speed>=45 and ahead.closing<3)) then
-      if M.passRetry and M.passRetry.id==ahead.car.id and M.clock<M.passRetry.after then return nil end
+    local lowClosing=not stoppedObstruction and not setupCorner
+      and (ahead.closing<1 or (ego.speed>=45 and ahead.closing<3))
+    M.lastClearAirPace=observation and observation.clearAirPaceMps
+    M.lastLeadSpeed=following and following.leadSpeedMps
+    if not lowClosing then M.rejections.no_forecast_fast_closing=(M.rejections.no_forecast_fast_closing or 0)+1 end
+    if lowClosing then
+      if M.passRetry and M.passRetry.id==ahead.car.id and M.clock<M.passRetry.after then return tally('retry_cooldown') end
       local pace=observation and observation.clearAirPaceMps
       local paceLimit=parameters.gt3ValidationPaceLimitMps
       if pace and type(paceLimit)=='number' then pace=min(pace,paceLimit) end
@@ -860,12 +877,12 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
       -- Judge a low-closing-speed pass by the progress available before the
       -- next speed restriction, including the time spent pulling out.
       if not following or following.vehicleId~=ahead.car.id or ahead.closing<-2.0 or not pace or not drive
-        or not runway or following.gapM<1.5 then return nil end
+        or not runway or following.gapM<1.5 then return tally('no_forecast_inputs') end
       local forecast={opponentId=ahead.car.id,gapM=following.gapM,closingMps=ahead.closing,
         clearAirPaceMps=pace,availableDriveMps2=drive,runwayM=runway}
       M.departureForecast=forecast
       if drive<.5 or pace<=max(ego.speed,following.leadSpeedMps) then
-        forecast.rejection='no_exit_advantage';return nil
+        forecast.rejection='no_exit_advantage';return tally('no_exit_advantage')
       end
       local acceleration=min(8,drive*(observation.driveAuthority or 1),max(1.5,(following.gapM-STANDSTILL_GAP)*.6))
       departure={speed=pace,acceleration=acceleration}
@@ -882,7 +899,7 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
       forecast.leadDriveMps2=leadDrive
       forecast.predictedGainM=gainAtDistance(runway)
       forecast.requiredGainM=ahead.forward+ego.length*.5+MERGE_CLEARANCE
-      if forecast.predictedGainM<forecast.requiredGainM then forecast.rejection='insufficient_pass_distance';return nil end
+      if forecast.predictedGainM<forecast.requiredGainM then forecast.rejection='insufficient_pass_distance';return tally('insufficient_pass_distance') end
       local short,long=min(runway,startDistance),runway
       for _=1,8 do
         local distance=(short+long)*.5
@@ -1376,6 +1393,7 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
       best.kind='switchback'
       M.switchback=nil
     end
+    M.selected=(M.selected or 0)+1
     M.pass={id=ahead.car.id,path=best,phase='pass',speedLimit=bestSpeedLimit}
     return best,'pass',nil,bestSpeedLimit
   end
@@ -1846,6 +1864,10 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation,deferPat
     observedLeadSpeedMps=observedLeader and observedLeader.leadSpeedMps or nil,
     followingVehicleId=following and following.vehicleId,stopHold=following and M.holds[following.vehicleId]~=nil,
     brakeDemandMps2=collision and collision.brakeDemandMps2,collisionVehicleId=collision and collision.vehicleId,
+    rejections=M.rejections,lastRejection=M.lastRejection,selected=M.selected,
+    clearAirPaceMps=M.lastClearAirPace,leadSpeedMps=M.lastLeadSpeed,
+    forecastGainM=M.departureForecast and M.departureForecast.predictedGainM,
+    forecastRequiredM=M.departureForecast and M.departureForecast.requiredGainM,
     constraints=constraints,contactVehicleIds=contacts,path=path,passPhase=passPhase,pathBlock=pathBlock,
     trafficPaceSource=paceSource,
     trafficLine=joint and (path and (path.kind or passPhase or coverMode) or mode) or nil,
