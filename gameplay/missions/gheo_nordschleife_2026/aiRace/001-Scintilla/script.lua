@@ -1387,9 +1387,14 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
         if okKts and kts and kts.preheatTyres then
 
-          kts.preheatTyres('soaked')
+          -- The front axle has no drive torque and no brake heat path in KTS
+          -- (race profile brakeConductance is 0), so it only cools from the
+          -- launch soak: -0.028 C/s at 97 percent reserve. Start the fronts
+          -- above the working window; unlisted corners keep the per-profile
+          -- soak, so the rears are unchanged.
+          kts.preheatTyres('soaked', nil, {cornerTargets={FL=120,FR=120}})
 
-          log('I', 'GT3-Governor', 'Tire preheat applied at launch (operating temperature, tire-blanket equivalent)')
+          log('I', 'GT3-Governor', 'Tire preheat applied at launch (fronts 120 C, rears default)')
 
         else
 

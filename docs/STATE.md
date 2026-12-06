@@ -1143,6 +1143,33 @@ The garage records (`settings/gt3-session-intent.json`, `settings/gt3-scintilla-
   a hot rear axle buys nothing. Front heat has no drive-torque `slipEnergy`
   behind it, only lateral brush work at the 0.970 `consistent` corner reserve,
   and it loses to road-contact and groove-airflow cooling between corners.
+- Front heat rate, fitted from that capture on fresh KTS snapshots only (3,419
+  per wheel; `tyreStateAgeSim` republishes at 1 Hz, so raw pair-wise
+  derivatives are noise). Front layer rate against front slip angle: under
+  1 deg -0.65 C/s (60.1 % of the lap), 1-2 -0.17 (17.5 %), 2-3 +0.26 (11.3 %),
+  3-4 +1.71 (6.3 %), 4-6 +1.61 median / +1.91 mean (4.4 %), 6-8 +1.15
+  (0.3 %). Crossover sits at ~2.3 deg and the net front rate is -0.028 C/s,
+  i.e. -11.8 C per 422 s lap, which is the observed 98.5 -> 77.8 C decay. The
+  rears are near neutral (-0.004 / -0.007 C/s) and heat on 40 % of snapshots
+  against the front's 28 %. There is no brake-to-tyre path in the model
+  (`brakeConductance = 0.0` on the race profile), so the ~127 brake
+  applications per lap add nothing to the front tread: contact-patch slip and
+  deformation are the whole front heat budget.
+- Launch soak for the front axle. The launch now calls
+  `preheatTyres('soaked', nil, {cornerTargets={FL=120,FR=120}})`, which raises
+  only the fronts - unlisted corners fall back to the per-profile
+  `WORKING_TEMP`, so the rears keep the stock soak. Fronts start 112.1 /
+  112.3 C at multiplier **1.000 / 1.001** (was 98.5 / 98.6 at 0.968), hold the
+  working window for about 45 s and then rejoin the same cooling curve, but
+  run 6-12 C hotter with 0.02-0.03 more multiplier for the rest of the lap and
+  end at 0.975 instead of 0.889-0.897. Rears unchanged (97.7 / 97.9 at 0.980).
+  Two clean laps on that build: **419.281 s** (144.743 / 144.115 / 130.423,
+  `attempt_20261206T160216Z_610848`) and **419.513 s** (144.700 / 144.334 /
+  130.479, `attempt_20261206T161755Z_119203`), zero added engine damage, zero
+  off-track, minimum margin +0.196 m then +0.150 m, identity `stable` with
+  `2026-12-06-cornerpace-keepout`. They span 0.232 s against 421.887 / 422.039
+  on the default soak, so the ~2.5 s gain repeats across sessions rather than
+  being one hot lap.
 - Station losses (`tools/analyze_gt3_station_losses.py`, capture
   `20261206T012051Z_5938093`, model `e5ecd4e5`): **the per-corner brake/apex/
   exit ranking is not a loss ranking.** `exec` is measured against the
