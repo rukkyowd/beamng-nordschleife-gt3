@@ -54,6 +54,10 @@ local REACTION_TIME=.4
 local LEAD_BRAKING=11
 local COLLISION_HORIZON=1.25
 local MERGE_CLEARANCE=3
+-- Corner-to-corner acceptance: arrive at least this much earlier than the
+-- rival's predicted arrival and carry this much more exit speed.
+local CORNER_FORECAST_WIN_S=.15
+local CORNER_FORECAST_EXIT_MPS=.30
 
 function M.reset()
   M.mode=CLEAR
@@ -831,6 +835,16 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
   -- it before the ordinary following cap has to scrub the approach speed, or
   -- the car reaches the leader at matched pace and the run is already gone.
   local planRange=max(attackRange,min(awareness and AWARENESS_RANGE or ATTACK_RELEASE,ego.speed*(awareness and 4.0 or 3.0)))
+  -- The corner forecast decides when a corner is close enough to carry the
+  -- pass. Setting gt3CornerPassForecastEnabled=false restores the old
+  -- straight-runway gate exactly, which is the control for every comparison.
+  local useCornerForecast=parameters.gt3CornerPassForecastEnabled~=false
+    and parameters.gt3SoloBattleCornerEnabled==true
+  M.cornerForecastEnabled=useCornerForecast
+  local cornerForecastRange=awareness and clamp(ego.speed*5,250,650) or clamp(ego.speed*3.5,200,450)
+  local cornerInRange=useCornerForecast
+    and (cornerAhead(surface,reference.s,.005,cornerForecastRange)
+      or cornerAhead(surface,reference.s,.0032,cornerForecastRange)) or nil
   M.pathCheckIn=max(0,M.pathCheckIn-dt)
   local pass=M.pass
   if pass and M.pathCheckIn>0 then return pass.path,pass.phase,pass.block,pass.speedLimit end
@@ -898,7 +912,10 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
       local forecast={opponentId=ahead.car.id,gapM=following.gapM,closingMps=ahead.closing,
         clearAirPaceMps=pace,availableDriveMps2=drive,runwayM=runway}
       M.departureForecast=forecast
-      if drive<.5 or pace<=max(ego.speed,following.leadSpeedMps) then
+      -- Usable drive is evidence about the car, not about the straight, so it
+      -- is required in every mode. A corner line can beat a matched-speed rival
+      -- without a speed edge, but not without the ability to pull out.
+      if drive<.5 or (not cornerInRange and pace<=max(ego.speed,following.leadSpeedMps)) then
         forecast.rejection='no_exit_advantage';return tally('no_exit_advantage')
       end
       local acceleration=min(8,drive*(observation.driveAuthority or 1),max(1.5,(following.gapM-STANDSTILL_GAP)*.6))
@@ -916,7 +933,16 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
       forecast.leadDriveMps2=leadDrive
       forecast.predictedGainM=gainAtDistance(runway)
       forecast.requiredGainM=ahead.forward+ego.length*.5+MERGE_CLEARANCE
-      if forecast.predictedGainM<forecast.requiredGainM then forecast.rejection='insufficient_pass_distance';return tally('insufficient_pass_distance') end
+      -- The straight test still runs whenever a corner is not carrying the
+      -- pass, so gt3CornerPassForecastEnabled=false is the exact old gate.
+      if not cornerInRange then
+        if useCornerForecast then
+          M.rejections.corner_straight_fallback=(M.rejections.corner_straight_fallback or 0)+1
+        end
+        if forecast.predictedGainM<forecast.requiredGainM then
+          forecast.rejection='insufficient_pass_distance';return tally('insufficient_pass_distance')
+        end
+      end
       local short,long=min(runway,startDistance),runway
       for _=1,8 do
         local distance=(short+long)*.5
@@ -1380,6 +1406,7 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
             if win and (not M.cornerDecision.bestWinSeconds or win.winSeconds>M.cornerDecision.bestWinSeconds) then
               M.cornerDecision.bestWinSeconds=win.winSeconds
               M.cornerDecision.bestWinKind=kind
+              M.cornerDecision.bestWinExitDelta=win.exitDeltaMps
             end
             local beatsFollowing=prediction and prediction.seconds<referenceProgress.seconds-.04
               and prediction.exitSpeedMps>referenceProgress.exitSpeedMps+.15
@@ -1389,8 +1416,11 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
               and prediction.seconds<=referenceProgress.seconds+.12
               and prediction.exitSpeedMps>referenceProgress.exitSpeedMps+.50
               and (not best or prediction.exitSpeedMps>winner.exitSpeedMps+.25)
+            local forecastGranted=useCornerForecast and win and win.winSeconds>=CORNER_FORECAST_WIN_S
+              and win.exitDeltaMps>=CORNER_FORECAST_EXIT_MPS
+              and (not winner or prediction.seconds<=winner.seconds+.02)
             local chosenTrial=trial==kind and (not best or best.kind~=trial or prediction and prediction.seconds<winner.seconds)
-            if prediction and (chosenTrial or (not trial and (improvement or exitSetup))) then
+            if prediction and (chosenTrial or (not trial and (improvement or exitSetup or forecastGranted))) then
               best,winner,bestSpeedLimit=path,prediction,nil
               path.prediction=prediction
               path.referencePrediction=referenceProgress
@@ -1402,6 +1432,19 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
             M.pathRejection=reason
           end
         end
+      end
+    end
+    if useCornerForecast then
+      local w=M.cornerDecision and M.cornerDecision.bestWinSeconds
+      if w and w>=CORNER_FORECAST_WIN_S
+        and (M.cornerDecision.bestWinExitDelta or -math.huge)>=CORNER_FORECAST_EXIT_MPS then
+        M.rejections.corner_forecast_win=(M.rejections.corner_forecast_win or 0)+1
+      elseif w and w>=CORNER_FORECAST_WIN_S then
+        tally('corner_forecast_exit')
+      elseif w then
+        tally('corner_forecast_loss')
+      else
+        tally('corner_forecast_none')
       end
     end
     if trial and best and best.kind~=trial then best=nil end
@@ -1890,6 +1933,9 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation,deferPat
     followingVehicleId=following and following.vehicleId,stopHold=following and M.holds[following.vehicleId]~=nil,
     brakeDemandMps2=collision and collision.brakeDemandMps2,collisionVehicleId=collision and collision.vehicleId,
     rejections=M.rejections,lastRejection=M.lastRejection,selected=M.selected,
+    cornerForecastEnabled=M.cornerForecastEnabled,
+    cornerWinSeconds=M.cornerDecision and M.cornerDecision.bestWinSeconds,
+    cornerWinKind=M.cornerDecision and M.cornerDecision.bestWinKind,
     clearAirPaceMps=M.lastClearAirPace,leadSpeedMps=M.lastLeadSpeed,
     forecastGainM=M.departureForecast and M.departureForecast.predictedGainM,
     forecastRequiredM=M.departureForecast and M.departureForecast.requiredGainM,
