@@ -1378,3 +1378,41 @@ The garage records (`settings/gt3-session-intent.json`, `settings/gt3-scintilla-
   `revision`, so only the stable path's string tracks telemetry-only planner
   edits. This lap's attack evidence therefore names an attack contract that did
   not change, not an exact file.
+
+## 2026-12-06 corner-grip recovery: the tyre budget blocks it, not the gate
+
+The previous section reported that `cornerGripBonus` never fires. Those counts
+still hold, but the conclusion drawn there was wrong, and one sentence in it was
+too strong: `cornerPace()` and `extraGrip` do act on every lap, and only the
+support-gated recovery is dead. Correcting the cause now that it is measured.
+
+`tools/planner_bench.py` loads the real `surface_model.json` and the real
+`raceSoloPlanner.lua` under lupa and builds plans at real stations, so the plan
+rows (`pavedClearance`, `kL`, `kN`, `baseReserve`, `cornerGripBonus`) answer
+questions the 25 Hz capture cannot: it only carries the current station. Whole
+track, 50 m step, support forced on, `joined` read back as `attackApproach`:
+
+| reserve | corner stations | joined | budget headroom | bonus |
+| --- | --- | --- | --- | --- |
+| 1.04 | 119 | 34 | 6 | 0 |
+| 0.96 | 119 | 34 | 6 | 5 |
+| 0.90 | 119 | 34 | 12 | 28 |
+| 0.78 | 119 | 34 | 34 | 28 |
+
+So `joined` is alive at 34 of 119 corner stations and the keepout margin is not
+the binding term either. The blocker is the last term of the bonus test,
+`row.gripReserve*row.lateralGripScale < .99`: the recovery is refused as soon as
+the row already spends 99% of the measured force budget, and at the shipped 1.04
+race reserve it does so nearly everywhere. The 99% cap is doing its job, since
+granting grip past the measured budget is exactly what puts the car off, so this
+is not a threshold to relax. At the race reserve the attack profile has already
+spent the corner grip the recovery was meant to hand back; that is the honest
+reason for the zero counter, and reserving it differently is the knob, not the
+gate.
+
+Racing consequence: the 0.90 profile engages the recovery at 28 corners, and
+the reserve pair is what to measure next. Separately, both attack retirements
+were at station 3,888 m (Fuchsroehre) under braking, 194 km/h with 18 deg of
+body slip, outside every keepout, with no attack extra active, so a keepout there
+would not have prevented them: that loss is high-speed braking, not the corner
+extra, and belongs to its own experiment.
