@@ -110,17 +110,36 @@ extended to the next surveyed corner (cap 1500 m) so the existing gain test
 could see the whole straight, and the staged grid was re-run:
 `20261206T184138Z_635859`, caps 42/43/44 m/s, 50 s, 2.2–2.3 km.
 
-The fastest car committed five passes, spent 5.2 s alongside, and was ahead in
-0 of 1,397 paired samples; it finished 14.2 m behind the middle car.
+The fastest car committed five passes, spent 5.2 s alongside, was ahead in 0 of
+1,397 paired samples, and finished 14.2 m behind the middle car.
 `insufficient_pass_distance` rose from 180 to 244. The leader reached `defend`
 for a single sample, which is not evidence of a working cover.
 
-Cause: `gainAtDistance` credits the rival with accelerating to the **ego's**
-pace (`pace = min(clearAirPace, paceLimit)` is used for both), so a 1 m/s edge
-decays into the head-start difference and never reaches the gap plus merge
-margin, however long the runway is. The runway was not the binding constraint;
-the rival model was. That is the mechanism C replaces, because each car's own
-plan sets its arrival time and a real edge survives to the comparison station.
+**The cause first written here was wrong.** It said `gainAtDistance` credits the
+rival with the ego's pace, so the edge decays into the head start. Re-examined
+against the run's own 307 rejection samples:
+
+- Median runway to the next corner at those stations was **135 m**, not the
+  1500 m cap. The extension only applies on a genuinely long straight, and the
+  rejections did not happen there.
+- Every high-speed rejection sits at stations **20,171–20,637** (the run to the
+  Tiergarten kink), where ego speed and lead speed are both **43.25 m/s** — an
+  edge of **0.02 m/s**, with clear-air pace 76.23 m/s held back by the
+  validation cap of 44.
+- Recorded gain (1.65 m median) is *at or above* what a constant-speed leader
+  would give (0.00 m median), so the rival-acceleration term is not what
+  blocks it.
+
+So the binding facts are a near-zero speed edge and a short runway where the
+attempts occur, and no runway length fixes either. The fixture's own speed cap
+is what compresses the edge: `pace = min(clearAirPace, paceLimit)` turns the
+car's real 76 m/s pace into a 0.75 m/s advantage. That matters for step 6 — an
+acceptance run should create the spread with driver profiles, or without the
+pace cap, rather than by capping speed, which flattens the very quantity the
+straight test measures.
+
+C is still the right change: a corner line wins *time* by arriving at a station
+earlier, which does not need a straight-line speed edge at all.
 
 The extension is reverted; the planner stays on
 `revision=2026-12-06-cornerpace-wouldsupport`.
