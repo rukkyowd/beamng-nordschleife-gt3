@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GT3 rolling start - A, one countdown</title>
+<link rel="stylesheet" href="/ui/modules/apps/GT3Shared/gt3-theme.css">
+<style>
+  /* Direction A for the rolling start: the gantry is the only countdown (the
+     stock raceCountdown slot is hidden for the whole GT3 session), so the panel
+     carries the whole ceremony instead of duplicating it.
+
+     Mono numerals for every figure, one accent (the countdown bar), hairlines
+     rather than boxes, one status row instead of three stacked captions. The
+     green beat has no driver cue: the panel says GO, not who is driving.
+
+     Stages: 1920x1080 and 1280x720. At 720p the panel is 400 wide: the
+     leaderboard ends at x 420 and gt3Timing starts at 876, so 440-840 clears
+     both. It does paint over gforcesDebug (440-570) for the five seconds of the
+     start, which is the price of a centred instrument. */
+  :root{
+    --mono:ui-monospace,"Cascadia Mono","Consolas","SF Mono","DejaVu Sans Mono",monospace;
+    --ink:#f4f6f8; --ink2:#c3ccd4; --mut:#87929d; --dim:#69747f;
+    --rule:rgba(255,255,255,.10); --rule2:rgba(255,255,255,.055);
+    --ok:#54db94; --wait:#ffb64d; --bad:#ff7260;
+    --s1:6px; --s2:10px; --s3:14px; --s4:18px; --s5:24px; --s6:32px;
+  }
+  html,body{margin:0;height:100%;background:#05070a;color:var(--ink);font-family:var(--gt3-font)}
+  [hidden]{display:none!important}
+
+  .top{position:fixed;left:0;right:0;top:0;height:44px;display:flex;align-items:center;gap:var(--s4);
+    padding:0 var(--s3);background:#080b0e;border-bottom:1px solid #1a2128;overflow:hidden;
+    font:600 10.5px var(--gt3-font);letter-spacing:.07em;color:#8d98a3;z-index:9}
+  .top b{color:var(--ink);font-weight:800;letter-spacing:.11em;white-space:nowrap}
+  .top .seg-top{display:flex;gap:2px;padding:2px;background:#0f1216;border:1px solid #1e262e;flex:none}
+  .top .seg-top button{border:0;background:none;color:#7d8893;font:700 10px var(--gt3-font);
+    letter-spacing:.05em;padding:5px 8px;cursor:pointer;white-space:nowrap}
+  .top .seg-top button:hover{color:var(--ink)}
+  .top .seg-top button.on{background:#242c35;color:var(--ink)}
+  .top .sp{margin-left:auto}
+  .top a{color:#8d98a3;text-decoration:none;border-bottom:1px solid #2a333d;padding-bottom:1px;white-space:nowrap}
+  .top a:hover{color:var(--ink)}
+  .top label{display:flex;align-items:center;gap:6px;cursor:pointer;white-space:nowrap}
+  .top input{accent-color:#ff5a14}
+
+  #stage{position:absolute;left:0;top:44px;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;
+    background:url('bg1.jpg') center/cover no-repeat;
+    --gw:560px; --gt:40px; --pad:18px}
+  #stage[data-w="636"]{width:1280px;height:720px;--gw:400px;--gt:24px;--pad:14px}
+
+  /* ---------- the one start panel ---------- */
+  .start{position:absolute;top:var(--gt);left:50%;transform:translateX(-50%);width:var(--gw);
+    box-sizing:border-box;padding:12px var(--pad) 14px;
+    background:rgba(8,10,14,.95);border:1px solid rgba(255,255,255,.13);
+    border-top:3px solid var(--gt3-accent);box-shadow:0 22px 60px rgba(0,0,0,.58)}
+  .start *{box-sizing:border-box;margin:0;padding:0}
+  .start header{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3)}
+  .kick{font:700 9.5px/1 var(--gt3-font);letter-spacing:.16em;text-transform:uppercase;color:#a8b3bd}
+  .pace{font:700 11px var(--mono);color:var(--ink2);letter-spacing:-.02em;white-space:nowrap}
+  .pace b{font-size:15px;color:var(--ink);letter-spacing:-.03em}
+  .pace i{font-style:normal;margin-left:4px;font:700 8.5px var(--gt3-font);letter-spacing:.1em;
+    text-transform:uppercase;color:var(--dim)}
+
+  .row{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s4);margin-top:9px}
+  .hero{display:flex;align-items:flex-end;gap:9px;min-width:0}
+  .hero b{font:700 60px/.82 var(--mono);letter-spacing:-.055em;color:var(--ink);
+    font-variant-numeric:tabular-nums}
+  .hero span{font:700 8.5px var(--gt3-font);letter-spacing:.16em;text-transform:uppercase;
+    color:var(--dim);padding-bottom:4px;white-space:nowrap}
+  .lamps{display:flex;gap:9px;padding-bottom:5px;flex:none}
+  .lamps i{width:17px;height:17px;border-radius:50%;background:#1b1215;border:1px solid #55313a}
+  .lamps i.on{background:#ff334d;border-color:#ff8b9b;box-shadow:0 0 14px rgba(255,45,71,.5)}
+
+  .bar{height:2px;background:rgba(255,255,255,.09);margin-top:11px;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:var(--gt3-accent);transition:width .2s linear}
+
+  .status{display:flex;align-items:baseline;justify-content:space-between;gap:var(--s3);
+    margin-top:9px;font:600 11px var(--gt3-font);color:var(--ink2)}
+  .status b{font:700 10px var(--mono);letter-spacing:0;color:#e7ecf1;white-space:nowrap}
+  .detail{margin-top:4px;font:600 9.5px var(--gt3-font);color:var(--mut);letter-spacing:.01em}
+
+  .blockers{list-style:none;margin-top:8px;padding-top:8px;border-top:1px solid rgba(255,114,96,.22)}
+  .blockers li{display:flex;justify-content:space-between;gap:var(--s3);
+    font:600 9.5px/1.7 var(--gt3-font);color:#f0c6bf}
+  .blockers b{font:700 9.5px var(--mono);color:#ffb3a8;letter-spacing:0}
+  .retry{margin-top:9px;border:1px solid #5a4a48;background:none;color:#f0c6bf;
+    font:700 10px var(--gt3-font);letter-spacing:.03em;padding:6px 11px;cursor:pointer}
+  .retry:hover{border-color:#a2706a;color:#fff}
+  .err{margin-top:9px;padding-top:8px;border-top:1px solid rgba(255,114,96,.28);
+    font:600 10px/1.5 var(--gt3-font);color:#f0c6bf}
+
+  /* Green: the one place green owns the surface. No lamp row, no driver cue. */
+  .start.green{border-top-color:var(--gt3-flag-green);background:rgba(9,21,16,.95)}
+  .start.green .kick{color:#7cf6af}
+  .start.green .hero b{font-size:46px;letter-spacing:.01em;color:#eafff3}
+  .start.green .hero span{color:#5f9a7c}
+  .start.green .lamps i{background:#151d19;border-color:#2b3a32;box-shadow:none}
+  .start.green .bar i{background:var(--gt3-flag-green)}
+  .start.green .status b{color:#bdf3d5}
+  .start.fault{border-top-color:var(--bad)}
+  .start.fault .bar{display:none}
+
+  /* ---------- stage context: camera rail, unchanged ---------- */
+  .side{position:absolute;right:54px;top:42px;width:280px;display:grid;gap:9px;opacity:.9}
+  #stage[data-w="636"] .side{right:20px;top:26px;width:240px;gap:7px}
+  .side .preview{justify-self:end;padding:7px 12px;border:1px solid #414854;border-radius:3px;
+    background:#242a33;color:#f1f4f7;font:700 11px var(--gt3-font)}
+  .side .cam{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;
+    background:#0f1216;border:1px solid #353c45}
+  .side .cam span{padding:7px 2px;text-align:center;font:700 10.5px var(--gt3-font);background:#1c2129;color:#cbd4df}
+  .side .cam span.on{background:#343c48;border:1px solid #727d8b}
+  .side .feed{padding:10px 12px;border:1px solid #434b54;background:rgba(13,17,21,.94)}
+  .side .feed h3{font:800 10px var(--gt3-font);letter-spacing:.1em;text-transform:uppercase;color:#aebac5;margin:0 0 5px}
+  .side .feed h3 small{float:right;font-weight:600;letter-spacing:0;text-transform:none;color:#b5c1cf}
+  .side .car{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;
+    padding:5px 0;border-top:1px solid #2b3138;font:700 11px var(--gt3-font);color:#e6ebef}
+  .side .car b{color:#ff9968}
+  .side .car strong{font:700 10.5px var(--gt3-font);font-variant-numeric:tabular-nums}
+  .side .car strong small{font-weight:600;color:#abb5c0}
+
+  /* ---------- slot guides: what the start panel must clear ---------- */
+  #guides{position:absolute;inset:0;pointer-events:none}
+  #guides .box{position:absolute;border:1px dashed rgba(255,255,255,.34);
+    font:700 9px var(--gt3-font);letter-spacing:.1em;text-transform:uppercase;color:rgba(255,255,255,.62);
+    padding:4px 6px;background:rgba(255,255,255,.035)}
+  #guides .box.stock{border-color:rgba(255,114,96,.75);color:#ffb3a8;background:rgba(255,114,96,.07)}
+  #guides .box.card{border-color:rgba(255,90,20,.65);color:#ffb59a;background:rgba(255,90,20,.06)}
+  #guides .box span{display:block;margin-top:2px;font:600 8.5px var(--mono);letter-spacing:0;opacity:.8}
+
+  @media (prefers-reduced-motion: reduce){ .bar i{transition:none} }
+</style>
+</head>
+<body data-state="countdown">
+<div class="top">
+  <b>A &middot; ONE COUNTDOWN</b>
+  <div class="seg-top" role="group" aria-label="Start state">
+    <button data-s="staging">Staging</button>
+    <button data-s="countdown" class="on">Countdown 5</button>
+    <button data-s="hold">Countdown 2</button>
+    <button data-s="blocked">Blocked</button>
+    <button data-s="fault">Fault</button>
+    <button data-s="green">Green</button>
+    <button data-s="ai">Green &middot; AI</button>
+  </div>
+  <div class="seg-top" role="group" aria-label="Stage size">
+    <button data-w="690" class="on">1920&times;1080</button>
+    <button data-w="636">1280&times;720</button>
+  </div>
+  <label class="sp"><input type="checkbox" id="ghost"> app slots</label>
+</div>
+
+<div id="stage" data-w="690">
+  <div id="guides" hidden></div>
+
+  <section class="start" id="panel" aria-label="Rolling start">
+    <header>
+      <span class="kick" id="kick">Rolling start</span>
+      <span class="pace"><b id="pace">82</b><i>km/h</i></span>
+    </header>
+    <div class="row">
+      <div class="hero"><b id="hero">5</b><span id="heroCap">to green</span></div>
+      <div class="lamps" id="lamps" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i></div>
+    </div>
+    <div class="bar"><i id="barFill" style="width:4%"></i></div>
+    <p class="status"><span id="statusText">Hold pace</span><b id="statusMeta">210 m to the line</b></p>
+    <p class="detail" id="detail" hidden></p>
+    <ul class="blockers" id="blockers" hidden></ul>
+    <p class="err" id="errText" hidden></p>
+    <button class="retry" id="retry" hidden>Retry rollout</button>
+  </section>
+
+  <div class="side">
+    <div class="preview">Fullscreen preview</div>
+    <div class="cam">
+      <span>Pit box</span><span>Trackside</span><span class="on">Gantry</span>
+      <span>AI chase</span><span>Detail</span><span>Drone</span>
+    </div>
+    <div class="feed">
+      <h3>AI warm-up <small>2 / 2 rolling</small></h3>
+      <div class="car"><b>#2</b><span>L. Weber</span><strong>120 <small>km/h</small></strong></div>
+      <div class="car"><b>#9</b><span>M. Jager</span><strong>110 <small>km/h</small></strong></div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function () {
+  var stage = document.getElementById('stage');
+  var panel = document.getElementById('panel');
+  var lamps = document.getElementById('lamps').children;
+
+  /* Every state is a label, a class or a block; none adds a modal, and the
+     panel never changes size between countdown frames. */
+  var STATES = {
+    staging: {kick: 'Rolling start', pace: 110, hero: '\u2014', cap: 'forming', lit: 0, bar: 0,
+      status: 'Placing the grid', meta: '', detail: 'Waiting on 2 cars'},
+    countdown: {kick: 'Rolling start', pace: 82, hero: '5', cap: 'to green', lit: 1, bar: 4,
+      status: 'Hold formation', meta: '210 m to the line'},
+    hold: {kick: 'Rolling start', pace: 82, hero: '2', cap: 'to green', lit: 4, bar: 60,
+      status: 'Hold pace', meta: '84 m to the line'},
+    blocked: {kick: 'Rolling start', pace: 82, hero: '3', cap: 'to green', lit: 3, bar: 40,
+      status: 'Rollout stopped', meta: '84 m to the line', fault: true,
+      detail: 'The grid cannot be released yet',
+      blockers: [['P2 \u00b7 #4', 'no gear'], ['P3 \u00b7 #9', 'stopped on the grass']]},
+    fault: {kick: 'Rolling start', pace: 0, hero: '\u2014', cap: 'stopped', lit: 0, bar: 0,
+      status: 'Start interrupted', meta: '', fault: true,
+      err: 'The Nordschleife route did not finish loading, so the field was never released.'},
+    green: {kick: 'Green flag', pace: 82, hero: 'GO', cap: 'lights out', lit: 0, bar: 100,
+      status: 'Track clear', meta: 'Lights out', green: true},
+    /* Same panel with the garage choice on AI: the car simply keeps driving.
+       There is no "who is driving" line to get wrong. */
+    ai: {kick: 'Green flag', pace: 82, hero: 'GO', cap: 'lights out', lit: 0, bar: 100,
+      status: 'Track clear', meta: 'Lights out', green: true}
+  };
+
+  function apply(name) {
+    var s = STATES[name] || STATES.countdown;
+    document.body.setAttribute('data-state', name);
+    panel.className = 'start' + (s.green ? ' green' : '') + (s.fault ? ' fault' : '');
+    document.getElementById('kick').textContent = s.kick;
+    document.getElementById('pace').textContent = s.pace;
+    document.getElementById('hero').textContent = s.hero;
+    document.getElementById('heroCap').textContent = s.cap;
+    document.getElementById('barFill').style.width = s.bar + '%';
+    document.getElementById('statusText').textContent = s.status;
+    document.getElementById('statusMeta').textContent = s.meta || '';
+
+    for (var i = 0; i < lamps.length; i++) lamps[i].className = i < s.lit ? 'on' : '';
+
+    var detail = document.getElementById('detail');
+    detail.hidden = !s.detail;
+    detail.textContent = s.detail || '';
+
+    var list = document.getElementById('blockers');
+    if (s.blockers) {
+      list.innerHTML = s.blockers.map(function (b) {
+        return '<li><span>' + b[0] + '</span><b>' + b[1] + '</b></li>';
+      }).join('');
+      list.hidden = false;
+    } else { list.hidden = true; }
+
+    var err = document.getElementById('errText');
+    err.hidden = !s.err;
+    err.textContent = s.err || '';
+    document.getElementById('retry').hidden = !s.blockers;
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-s]'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-s') === name);
+    });
+    drawGuides();
+  }
+
+  /* Real placements from aiRace.uilayout.json (1920) and
+     aiRaceMissionCompact.uilayout.json (1280). The stock countdown is included
+     to show what A takes off the screen. */
+  var SLOTS = {
+    '690': [
+      ['gt3Leaderboard', 20, 20, 400, 280],
+      ['gt3Timing', 1516, 20, 384, 144],
+      ['gforcesDebug', 440, 20, 130, 130],
+      ['raceCountdown \u00b7 hidden', 510, 220, 900, 160, 'stock'],
+      ['garage card 690', 54, 210, 690, 679, 'card']
+    ],
+    '636': [
+      ['gt3Leaderboard', 20, 20, 400, 280],
+      ['gt3Timing', 876, 20, 384, 144],
+      ['gforcesDebug', 440, 20, 130, 130],
+      ['raceCountdown \u00b7 hidden', 190, 220, 900, 160, 'stock'],
+      ['garage card 636', 40, 60, 636, 605, 'card']
+    ]
+  };
+
+  function drawGuides() {
+    var host = document.getElementById('guides');
+    if (host.hidden) return;
+    var size = stage.getAttribute('data-w');
+    host.innerHTML = '';
+    (SLOTS[size] || []).forEach(function (s) {
+      var d = document.createElement('div');
+      d.className = 'box' + (s[5] ? ' ' + s[5] : '');
+      d.style.left = s[1] + 'px'; d.style.top = s[2] + 'px';
+      d.style.width = s[3] + 'px'; d.style.height = s[4] + 'px';
+      d.innerHTML = s[0] + '<span>' + s[1] + ',' + s[2] + ' ' + s[3] + '\u00d7' + s[4] + '</span>';
+      host.appendChild(d);
+    });
+    /* Guides live inside the stage, so undoing the fit scale keeps the badge in
+       design pixels whatever the window size. */
+    var p = panel.getBoundingClientRect(), st = stage.getBoundingClientRect();
+    var sc = st.width / stage.offsetWidth || 1;
+    var px = (p.left - st.left) / sc, py = (p.top - st.top) / sc;
+    var pw = p.width / sc, ph = p.height / sc;
+    var box = document.createElement('div');
+    box.className = 'box';
+    box.style.left = px + 'px'; box.style.top = py + 'px';
+    box.style.width = pw + 'px'; box.style.height = ph + 'px';
+    box.style.borderColor = 'rgba(84,219,148,.9)'; box.style.color = '#9ff0c4';
+    box.innerHTML = 'start panel' + '<span>' + Math.round(px) + ',' +
+      Math.round(py) + ' ' + Math.round(pw) + '\u00d7' + Math.round(ph) + '</span>';
+    host.appendChild(box);
+  }
+
+  function fit() {
+    var compact = stage.getAttribute('data-w') === '636';
+    var w = compact ? 1280 : 1920, h = compact ? 720 : 1080;
+    var s = Math.min((window.innerWidth - 24) / w, (window.innerHeight - 44 - 24) / h);
+    stage.style.transform = 'scale(' + s + ')';
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-s]'), function (b) {
+    b.addEventListener('click', function () { apply(b.getAttribute('data-s')); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-w]'), function (b) {
+    b.addEventListener('click', function () {
+      stage.setAttribute('data-w', b.getAttribute('data-w'));
+      Array.prototype.forEach.call(document.querySelectorAll('[data-w]'), function (o) {
+        o.classList.toggle('on', o === b);
+      });
+      fit(); drawGuides();
+    });
+  });
+  document.getElementById('ghost').addEventListener('change', function (e) {
+    document.getElementById('guides').hidden = !e.target.checked;
+    drawGuides();
+  });
+
+  var q = new URLSearchParams(window.location.search);
+  stage.setAttribute('data-w', q.get('w') === '636' ? '636' : '690');
+  Array.prototype.forEach.call(document.querySelectorAll('[data-w]'), function (o) {
+    o.classList.toggle('on', o.getAttribute('data-w') === stage.getAttribute('data-w'));
+  });
+  if (q.get('guides') === '1') {
+    document.getElementById('ghost').checked = true;
+    document.getElementById('guides').hidden = false;
+  }
+  apply(STATES[q.get('s')] ? q.get('s') : 'countdown');
+  window.addEventListener('resize', fit);
+  fit();
+})();
+</script>
+</body>
+</html>

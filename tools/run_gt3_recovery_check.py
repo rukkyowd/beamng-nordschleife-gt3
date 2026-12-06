@@ -586,6 +586,8 @@ def main():
                    help='Test the surveyed standalone line adjustment through Hatzenbach S')
     p.add_argument('--solo-pace-calibration', action='store_true',
                    help='Apply the verified Nordschleife Scintilla solo pace calibration')
+    p.add_argument('--solo-grip-reserve', type=float,
+                   help='Set the standalone tire-budget multiplier for a matched pace test')
     p.add_argument('--mutkurve-exit-line', action='store_true',
                    help='Test the surveyed standalone line adjustment through Mutkurve exit')
     p.add_argument('--solo-risk-window', action='append', type=float, nargs=3,
@@ -643,6 +645,9 @@ def main():
     p.add_argument('--validation-tire-temp', type=float,
                    help='Set the soaked starting tire temperature in a standalone solo section (°C)')
     a = p.parse_args()
+    if a.solo_grip_reserve is not None and (
+            not (a.standalone_solo or a.standalone_ai) or not .85 <= a.solo_grip_reserve <= 1.04):
+        p.error('--solo-grip-reserve requires a standalone controller and a value from 0.85 to 1.04')
     validation_aids = {key: value for key, value in (('engineMap', a.validation_engine_map),
                        ('abs', a.validation_abs), ('tractionControl', a.validation_tc)) if value is not None}
     pass_fixture = bool(a.battle_fixture and a.battle_fixture.startswith('pass-'))
@@ -1135,6 +1140,8 @@ def main():
     def controller_settings(parameter):
         settings = parameter + '=true'
         if parameter == 'gt3StandaloneSoloEnabled':
+            if a.solo_grip_reserve is not None:
+                settings += f',gt3SoloGripReserve={a.solo_grip_reserve:.9g}'
             for name, windows in (('gt3SoloRiskWindows', risk_windows),
                                   ('gt3SoloBrakeLeadWindows', brake_lead_windows),
                                   ('gt3SoloLateralDampingWindows', lateral_damping_windows),
@@ -1717,6 +1724,7 @@ s.gt3FlatOutAggressionTrial=true
     result['standaloneBattleGripPaths']=a.battle_grip_paths
     result['standaloneBattleCorner']=a.battle_corner
     result['soloPaceCalibration']=a.solo_pace_calibration
+    result['soloGripReserve']=a.solo_grip_reserve
     result['soloRiskWindows']=risk_windows
     result['soloBrakeLeadWindows']=brake_lead_windows
     result['soloBrakeLeadMaxReductionSeconds']=[0.0 for _ in brake_lead_windows]

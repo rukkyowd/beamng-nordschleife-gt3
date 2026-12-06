@@ -19,4 +19,8 @@ for i in range(500):
 assert h.recoveryThrottle(1,2,-.5)==.35
 assert h.recoveryThrottle(1,20,-.5)==1
 assert h.recoveryThrottle(1,2,.5)==1
-print('PASS failed-engine retirement, trapped-car timeout, healthy progress, intentional stop and recovery throttle')
+assert h.forwardOnlyPedals(0,.2,.65,0)==(0,0,1)
+assert h.forwardOnlyPedals(1,0,.1,.5)==(0,0,.5)
+assert h.forwardOnlyPedals(0,.4,0,0)==(.4,0,0)
+assert h.forwardOnlyPedals(20,0,.65,0)==(0,.65,0)
+print('PASS forward-only low-speed brake, failed-engine retirement, trapped-car timeout, healthy progress, intentional stop and recovery throttle')

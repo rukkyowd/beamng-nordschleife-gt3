@@ -84,6 +84,7 @@ function M.readIntent()
   if driverModes[raw.driverMode] then intent.driverMode = raw.driverMode end
   if type(raw.driverProfile)=='boolean' then intent.driverProfile=raw.driverProfile end
   if type(raw.lastRun) == 'table' then intent.lastRun = raw.lastRun end
+  if type(raw.history) == 'table' then intent.history = raw.history end
   return intent
 end
 
@@ -93,7 +94,8 @@ function M.writeIntent(intent)
     version = intentVersion, setup = sanitiseSetup(intent.setup),
     gridSlot = intent.gridSlot, camera = intent.camera,
     driverMode = intent.driverMode, driverProfile = intent.driverProfile == true,
-    lastRun = intent.lastRun, updatedAt = os.time and os.time() or 0,
+    lastRun = intent.lastRun, history = intent.history,
+    updatedAt = os.time and os.time() or 0,
   }
   local ok, err = pcall(jsonWriteFile, intentFile, out)
   if not ok then record('W','session intent not saved: '..tostring(err)) end
@@ -121,7 +123,7 @@ function M.new(missionScript)
   nextSession = nextSession + 1
   return setmetatable({script=missionScript, token=nextSession, phase='GARAGE_WARMUP',
     changes={}, elapsed=0, gearReady={}, wheelsReady={}, camera='pit', cameraMisses=0,
-    driverMode='human', driverProfile=false}, C)
+    driverMode='human', driverProfile=false, history={}}, C)
 end
 
 local function alignTimingCheckpoints(path)
@@ -335,13 +337,13 @@ function C:broadcast()
       or (self.phase == 'STAGING_ROLLING' and not self.prepared)),
     camera=self.camera or (self.trackside and 'trackside' or 'pit'),
     cameraAngle=self.cameraAngle or 1,
-    ready=self.ready == true, edited=next(self.changes) ~= nil, field=field,
+    ready=self.ready == true, edited=next(self.changes) ~= nil, field=field, baseSetup=self.baseSetup,
     pace=pace*3.6, distance=self.distanceToLine, followCar=self.followCar,
     fuelRate=fuelRate, fuelSamples=#fuelHistory,
     driverMode=(self.phase=='STAGING_ROLLING' or self.phase=='ROLLING_COUNTDOWN') and 'ai' or (self.driverMode or 'human'), driverChoice=self.driverMode or 'human',
     intent={gridSlot=self.gridSlot, camera=self.camera, driverMode=self.driverMode,
       driverProfile=self.driverProfile == true},
-    lastRun=self.lastRun,
+    lastRun=self.lastRun, history=self.history or {},
     staging={prepared=self.prepared == true, halted=self.halted == true, geared=geared,
       total=total, minKmh=minKmh, maxKmh=maxKmh},
   })
@@ -355,6 +357,21 @@ function C:park(player)
   core_camera.setByName(0,'orbit',false)
 end
 
+-- The car has two setups: the one it was built with (baseVars) and the one it
+-- is running (setup, base plus changes). The card compares against the first,
+-- so the payload carries both. Comparing against the card's own first payload
+-- made every row look unchanged while the engine said the setup was edited.
+local function setupFromVars(vars)
+  vars = vars or {}
+  return {
+    fuel=(vars['$fuel_L'] or 20)+(vars['$fuel_R'] or 20),
+    bias=math.floor((vars['$brakebias'] or .58)*100+.5),
+    tc=vars['$tc_speeddiff'] or 7, abs=vars['$abs_slipratiotarget'] or 6,
+    frontPressure=vars[tuneKeys.frontPressure] or 29, rearPressure=vars[tuneKeys.rearPressure] or 29,
+    wing=vars[tuneKeys.wing] or 8,
+  }
+end
+
 function C:readSetup(player)
   local data = core_vehicle_manager.getVehicleData(player:getID())
   if not data or not data.config then return end
@@ -362,13 +379,8 @@ function C:readSetup(player)
   -- Keep the untouched config so a reset can put the car back, now that the
   -- garage applies its own setup before the start.
   self.baseVars = self.baseVars or deepcopy(vars)
-  self.setup = {
-    fuel=(vars['$fuel_L'] or 20)+(vars['$fuel_R'] or 20),
-    bias=math.floor((vars['$brakebias'] or .58)*100+.5),
-    tc=vars['$tc_speeddiff'] or 7, abs=vars['$abs_slipratiotarget'] or 6,
-    frontPressure=vars[tuneKeys.frontPressure] or 29, rearPressure=vars[tuneKeys.rearPressure] or 29,
-    wing=vars[tuneKeys.wing] or 8,
-  }
+  self.baseSetup = setupFromVars(self.baseVars)
+  self.setup = setupFromVars(vars)
   for key, value in pairs(self.changes) do self.setup[key] = value end
 end
 
@@ -471,6 +483,7 @@ function C:enter(transData)
     self.driverMode = self.intent.driverMode or 'human'
     self.driverProfile = self.intent.driverProfile == true
     self.lastRun = self.intent.lastRun
+    self.history = self.intent.history or {}
     local context = script:loadSurfaceModelContext()
     local model = jsonReadFile(script.mission.missionFolder..'/surface_model.json')
     assert(model and context.mapVerified, 'The surveyed Nordschleife surface is unavailable')
@@ -540,6 +553,13 @@ function C:requestStart(gridSlot)
   self:selectGrid(gridSlot)
   self.drivingCamera = core_camera.getActiveCamName and core_camera.getActiveCamName(0) or 'orbit'
   if self.camera ~= 'pit' or self.drivingCamera == 'free' or self.drivingCamera == 'chaseDrone' then self.drivingCamera = 'orbit' end
+  -- The garage pit box parks the free camera on a three-quarter; once the
+  -- start is requested the view has to go back to the driving camera, or the
+  -- whole staging phase would still be looking at the empty box.
+  if self.garagePit then
+    self.garagePit = nil
+    pcall(core_camera.setByName, 0, self.drivingCamera, false)
+  end
   self.rearmed, self.blockers, self.cameraDip, self.halted = false, nil, false, nil
   self.error = nil
   self.waiting = true
@@ -570,7 +590,11 @@ function C:stage()
   end
   table.insert(opponents,self.gridSlot,playerId)
   local slots = {}
+  self.startOrder = {}
   for index, id in ipairs(opponents) do
+    -- The grid is the only place a car's starting position exists; the
+    -- finishing classification reads it back from here.
+    self.startOrder[id] = index
     local car = assert(be:getObjectByID(id),'A grid participant is missing')
     local lane = index % 2 == 1 and -2.2 or 2.2
     local station = self.formationStation - math.floor((index-1)/2)*14 - ((index-1)%2)*3
@@ -621,13 +645,17 @@ function C:stage()
 end
 
 function C:armFormationSlot(slot)
-    slot.car:queueLuaCommand(hold..string.format([[
+    local command = hold..string.format([[
       local main=controller.mainController
       if main.getGearboxMode and gt3PreviousGearboxMode == nil then gt3PreviousGearboxMode=main.getGearboxMode() end
       if ai.setGt3SessionPace and ai.setGt3SessionPace('formation', %.8f, %.2f, %s, %d) then
         controller.mainController.setGearboxMode('realistic')
       end
-    ]],pace,slot.lane,tostring(slot.leader),self.token))
+    ]],pace,slot.lane,tostring(slot.leader),self.token)
+    -- A launch spread over frames keeps one packet per car; the hold and pace
+    -- command rides at the end of it, after that car's AI path.
+    if self.script.queueLaunchCommand and self.script:queueLaunchCommand(slot.id, command) then return end
+    slot.car:queueLuaCommand(command)
 end
 
 function C:prepareRolling()
@@ -645,6 +673,7 @@ function C:greenFlag()
   self.phase = 'RACING'
   self.cameraDip, self.revealCamera = false, false
   self.camera = 'pit'
+  self.garagePit = nil
   self.green = true
   self.elapsed = 0
   self.lights = 0
@@ -788,11 +817,12 @@ function C:stationShot(target, speed)
 end
 
 function C:updateTrackside(dt)
-  if not self.trackside and not self.revealCamera and self.camera ~= 'frame' then return end
+  if not self.trackside and not self.revealCamera and not self.garagePit and self.camera ~= 'frame' then return end
   local playerId = self.script.playerVehicleId
+  local showcase = self.camera == 'frame' or self.garagePit == true
   -- The showcase camera always frames the player's car, whatever car the
   -- trackside shot was following.
-  local cameraId = self.camera == 'frame' and playerId or (self.followCar or self.cameraCar)
+  local cameraId = showcase and playerId or (self.followCar or self.cameraCar)
   local car = cameraId and be:getObjectByID(cameraId)
   local speed = car and car:getVelocity():length() or 0
   -- The garage is about the player's own car. A parked field still reports a
@@ -821,8 +851,8 @@ function C:updateTrackside(dt)
   local target = car:getPosition()
   local heading = car:getDirectionVector()
   local side = heading:cross(vec3(0,0,1))
-  local focus = target+vec3(0,0,self.camera == 'frame' and .9 or 1.7)
-  local aim = self.camera == 'frame' and focus or target+heading*7
+  local focus = target+vec3(0,0,showcase and .9 or 1.7)
+  local aim = showcase and focus or target+heading*7
   local position
   if self.camera == 'trackside' then
     local stationPosition, stationFocus = self:stationShot(target, speed)
@@ -841,7 +871,7 @@ function C:updateTrackside(dt)
     if self.camera == "chase" then
       -- Pull back with speed so a fast car does not fill the frame.
       position = target-heading*math.min(14,8+(speed or 0)*.12)+vec3(0,0,3)
-    elseif self.camera == 'frame' then
+    elseif showcase then
       -- Four authored angles for the garage showcase. The angle is chosen from
       -- the rail and arrives as `cameraAngle` in the payload.
       local angle = self.cameraAngle or 1
@@ -920,6 +950,14 @@ end
 
 function C:update(dt,dtReal)
   local uiDt = dtReal or dt
+  -- A dropped frame is a wall gap the simulated clock does not follow: the
+  -- countdown is timed on dt, so a stretch of 3 fps stretches the lamps with it.
+  -- Name the phase here so a stall in the start sequence can be found in the log.
+  self.slowAge = (self.slowAge or 0) + uiDt
+  if uiDt > .25 and self.slowAge >= .5 then
+    self.slowAge = 0
+    record('W', string.format('slow frame %.2fs (sim %.3fs) in %s', uiDt, dt, tostring(self.phase)))
+  end
   if self.phase ~= 'FINISHED' then self.elapsed = self.elapsed + dt end
   self.publishAge = (self.publishAge or 0) + uiDt
   if self.publishAge >= .25 then self.publishAge=0; self:broadcast() end
@@ -1032,6 +1070,10 @@ function C:update(dt,dtReal)
     local allReady = true
     for _, id in ipairs(self.ids) do allReady = allReady and self.gearReady[id] == true end
     if allReady then
+      -- The launch goes out one car per frame, so the countdown frame does not
+      -- boot six AI stacks at once. The pack cannot go until the last car has
+      -- its path and its formation hold.
+      if self.script.launchPackets and #self.script.launchPackets > 0 then return end
       for _, slot in ipairs(self.slots) do
         local velocity = slot.dir*pace
         slot.car:applyClusterVelocityScaleAdd(slot.car:getRefNodeId(),0,velocity.x,velocity.y,velocity.z)
@@ -1131,6 +1173,7 @@ function C:saveIntent()
   intent.driverMode = self.driverMode or intent.driverMode
   intent.driverProfile = self.driverProfile == true
   intent.lastRun = self.lastRun or intent.lastRun
+  if self.history then intent.history = self.history end
   self.intent = intent
   M.writeIntent(intent)
 end
@@ -1155,11 +1198,12 @@ function C:finish()
 end
 
 function C:stop()
-  if self.revealCamera or (self.camera and self.camera ~= 'pit') then
+  if self.revealCamera or self.garagePit or (self.camera and self.camera ~= 'pit') then
     pcall(function() if commands and commands.setGameCamera then commands.setGameCamera() end end)
     pcall(core_camera.setByName,0,'orbit',false)
   end
   self.trackside, self.camera = false, 'pit'
+  self.garagePit = nil
   self.pendingCamera, self.followCar, self.cameraStation = nil, nil, nil
   self.garageReload, self.reloadWait = nil, nil
   self.reloadSeatLogged = nil
@@ -1230,6 +1274,7 @@ function setCameraMode(session, mode)
   if mode ~= 'trackside' and mode ~= 'drone' and mode ~= 'gantry'
     and mode ~= 'chase' and mode ~= 'frame' then mode = 'pit' end
   session.camera = mode
+  session.garagePit = nil
   session.trackside = mode == 'trackside' or mode == 'chase'
   -- Fly from the live view into the new shot; the hard cut is the fallback
   -- when the build does not expose the free camera pose.
@@ -1273,9 +1318,20 @@ function setCameraMode(session, mode)
     session:updateTrackside(0)
     record('I','camera frame')
   else
-    pcall(function() if commands and commands.setGameCamera then commands.setGameCamera() end end)
-    pcall(core_camera.setByName,0,'orbit',false)
-    record('I','camera pit box')
+    if session.phase == 'GARAGE_WARMUP' and session.ready then
+      -- The stock orbit always centres the car, which parks it under the
+      -- garage card. The pit box therefore uses the same front three-quarter
+      -- pose the showcase camera already proves. The start handover still
+      -- reads a 'free' active camera and falls back to orbit.
+      session.garagePit = true
+      switchFreeCamera()
+      session:updateTrackside(0)
+      record('I','camera pit box (garage three-quarter)')
+    else
+      pcall(function() if commands and commands.setGameCamera then commands.setGameCamera() end end)
+      pcall(core_camera.setByName,0,'orbit',false)
+      record('I','camera pit box')
+    end
   end
   session:saveIntent()
   session:broadcast()
@@ -1450,9 +1506,38 @@ function M.toggleDriverProfile(token)
   if session then M.setDriverProfile(not session.driverProfile,token) end
 end
 
+local historyKeys = {'track','driver','bestLap','fuelUsed'}
+
+-- History exists for one job: the personal best and the versus-previous line.
+local function compactRun(summary)
+  local out={}
+  for _,key in ipairs(historyKeys) do out[key]=summary[key] end
+  return out
+end
+
 function M.recordRun(summary)
   local session=active()
   if not session or type(summary)~='table' then return end
+  session.history=session.history or {}
+  local previous=session.lastRun
+  -- A personal best is a human lap at this track. AI runs are recorded and
+  -- compared, but they can never set the number the garage calls your best.
+  if summary.bestLap and summary.driver=='human' then
+    local pb=summary.bestLap
+    local function consider(run)
+      if type(run)~='table' or run.driver~='human' or not run.bestLap or run.bestLap>=pb then return end
+      if run.track and run.track~=summary.track then return end
+      pb=run.bestLap
+    end
+    consider(previous)
+    for _,run in ipairs(session.history) do consider(run) end
+    summary.personalBest=pb
+    summary.isPersonalBest=summary.bestLap<=pb+1e-6
+  end
+  -- History holds earlier runs; lastRun stays separate so the garage can say
+  -- "versus previous" without comparing a run with itself.
+  if type(previous)=='table' then table.insert(session.history,1,compactRun(previous)) end
+  while #session.history>12 do table.remove(session.history) end
   session.lastRun=summary
   session:saveIntent()
 end

@@ -32,6 +32,7 @@ local DEFEND='defend'
 -- smaller closing-speed requirement. Path safety still gates every pull-out.
 local ATTACK_RANGE=90
 local ATTACK_RELEASE=130
+local AWARENESS_RANGE=210
 local COMMIT_SPEED=0.4
 local STANDSTILL_GAP=2.5
 local HOLD_GAP=3.75
@@ -75,6 +76,8 @@ function M.reset()
   M.overlapCheckIn=0
   M.overlapSpacing=nil
   M.overlapSpacingIn=0
+  M.passSetup=nil
+  M.passSetupCheck=0
   M.coveredOpponent=nil
   M.switchback=nil
   M.coveredPassSeen=false
@@ -100,7 +103,7 @@ local function lateralRoom(reference,useRoad)
   return max(0,right),max(0,left)
 end
 
-local function nearestOpponent(objects,ego,allowEarlyDefense,defenseRange,battlePathEnabled,joint)
+local function nearestOpponent(objects,ego,allowEarlyDefense,defenseRange,battlePathEnabled,joint,awareness)
   local ahead,bestAhead=math.huge,nil
   local asideDistance,aside=math.huge,nil
   local behindDistance,bestBehind=math.huge,nil
@@ -116,13 +119,15 @@ local function nearestOpponent(objects,ego,allowEarlyDefense,defenseRange,battle
       -- for a closing-threat score makes the chaser follow until it is almost
       -- touching the leader, which throws away the approach speed.
       local matched=battlePathEnabled and closing>=-1.5
-      if longitudinal>0 and forward<ATTACK_RELEASE
+      if longitudinal>0 and forward<(awareness and AWARENESS_RANGE or ATTACK_RELEASE)
         and (threat>=racecraft.THREAT_SCORE or forward<45 or matched) and forward<ahead then
         ahead=forward
         bestAhead={car=car,forward=forward,lateral=lateral,longitudinal=longitudinal,
           bodyLength=bodyLength,width=width,closing=closing,threat=threat}
       end
-      if abs(longitudinal)<bodyLength+.5 and abs(lateral)<width+(joint and 2.1 or 1.0)
+      -- The staggered rolling lanes are 4.4 m apart. Claim the observed
+      -- lane before either car steers toward the preferred line.
+      if abs(longitudinal)<bodyLength+.5 and abs(lateral)<width+(joint and 2.8 or 1.0)
         and -longitudinal<asideDistance then
         asideDistance=-longitudinal
         aside={car=car,forward=forward,lateral=lateral,longitudinal=longitudinal,
@@ -218,15 +223,30 @@ local function projectedOpponent(surface,reference,ego,car,worldLongitudinal)
   return frame,along,offset
 end
 
-local function followingConstraints(surface,reference,egoOffset,objects,ego,braking,dt,joint)
+-- Test the lateral sweep during the closing interval, not before it. A car
+-- can cross the current lane well before either body could reach the other.
+local function closingOverlap(gap,lateral,drift,width,closing,buffer,braking,speed)
+  if closing<=.35 then return false end
+  local horizon=clamp(speed/15,2.5,4.5)
+  local stopRoom=buffer+closing*REACTION_TIME+closing^2/(2*braking)
+  local arrival=max(0,(gap-stopRoom)/closing)
+  if arrival>horizon then return false end
+  local leaving=min(horizon,max(arrival,(gap+2)/closing))
+  local first=lateral+drift*min(arrival,1.8)
+  local last=lateral+drift*min(leaving,1.8)
+  return first*last<=0 or min(abs(first),abs(last))<width+.35
+end
+
+local function followingConstraints(surface,reference,egoOffset,objects,ego,braking,dt,joint,awareness)
   local strongest,hardest
   local holds={}
   local constraints={}
   local contacts={}
+  local observations=awareness and {} or nil
   for _,car in ipairs(objects or {}) do
     if car.touching then contacts[#contacts+1]=car.id end
     local forward,lateral,longitudinal,_,width=racecraft.vehicleRelation(ego,car)
-    if forward and longitudinal>0 and forward<160 and car.vel then
+    if forward and longitudinal>0 and forward<(awareness and AWARENESS_RANGE or 160) and car.vel then
       local leadSpeed=max(0,ego.dirVec.x*car.vel.x+ego.dirVec.y*car.vel.y+ego.dirVec.z*car.vel.z)
       local ev=ego.vel
       local relativeLateral=ego.rightVec.x*(car.vel.x-ev.x)+ego.rightVec.y*(car.vel.y-ev.y)
@@ -251,31 +271,39 @@ local function followingConstraints(surface,reference,egoOffset,objects,ego,brak
         width=max(width,ego.width*.5+(car.width or ego.width)*.5*alignment+halfLength*yaw)
         longitudinalReach=max(halfLength,halfLength*alignment+(car.width or ego.width)*.5*yaw)
       end
-      if swept<width+.35 then
-        local gap=forward-longitudinalReach
-        local buffer=STANDSTILL_GAP+.18*leadSpeed
-        if M.backoff and M.backoff.id==car.id and M.clock<M.backoff.expires
-          and gap<M.backoff.gap then
-          -- Sitting on the gearbox leaves nowhere to put the car: at that gap
-          -- every attack line is off the road or inside the rival's body.
-          -- Give the room back so the next corner can be attacked.
-          buffer=max(buffer,M.backoff.gap)
-        end
+      local gap=forward-longitudinalReach
+      local buffer=STANDSTILL_GAP+.18*leadSpeed
+      local crossing=swept<width+.35
+      local stopRoom=awareness and car.hasVelocity~=false and 2.5*clamp((6-leadSpeed)/5.55,0,1) or 0
+      local occupied=awareness and closingOverlap(gap,lateral,relativeLateral,width,ego.speed-leadSpeed,
+        buffer+stopRoom,braking,ego.speed)
+      if crossing or occupied then
+        local stopGap=STANDSTILL_GAP+stopRoom
+        buffer=buffer+stopRoom
         local speed=leadSpeed+(gap-buffer)*.7
+        if M.backoff and M.backoff.id==car.id and M.clock<M.backoff.expires and gap<M.backoff.gap then
+          -- Make room for another attempt without treating the tactical gap
+          -- as a collision buffer. The normal following and stop limits
+          -- still apply if the lead car actually slows.
+          speed=min(speed,leadSpeed-min(1.2,(M.backoff.gap-gap)*.20))
+        end
         local closing=max(0,ego.speed-leadSpeed)
         local remaining=max(0,gap-STANDSTILL_GAP)
         local relative=math.sqrt((braking*REACTION_TIME)^2+2*braking*remaining)-braking*REACTION_TIME
-        speed=max(0,min(speed,leadSpeed+relative))
-        local stopped=leadSpeed<.45 and gap<=HOLD_GAP
+        local stoppingRoom=max(0,gap-stopGap)
+        local approach=stopRoom>0 and math.sqrt((braking*REACTION_TIME)^2+2*braking*stoppingRoom)
+          -braking*REACTION_TIME or relative
+        speed=max(0,min(speed,leadSpeed+approach))
+        local stopped=leadSpeed<.45 and crossing and gap<=HOLD_GAP+stopRoom
         local held=M.holds[car.id]
         if stopped or held then
-          local release=not stopped and (leadSpeed>.8 or gap>HOLD_GAP+.75)
+          local release=not stopped and (leadSpeed>.8 or gap>HOLD_GAP+stopRoom+.75 or (awareness and not crossing))
           local time=release and (held or 0)+dt or 0
           if time<.25 then holds[car.id]=time;speed=0 end
         end
         local lateralClosing=lateral*relativeLateral<0 and abs(relativeLateral) or 0
         local reactionClearance=roadAligned and abs(lateral)-width-lateralClosing*.5 or nil
-        local emergencyOverlap=true
+        local emergencyOverlap=crossing
         if joint and reactionClearance and reactionClearance>=.30 then
           -- The wider traffic cushion still limits normal pace. A stable
           -- adjacent lane calls for emergency braking only if its measured
@@ -290,7 +318,8 @@ local function followingConstraints(surface,reference,egoOffset,objects,ego,brak
           gap<STANDSTILL_GAP and ego.speed*ego.speed/(2*max(.25,gap)) or 0)) or 0
         local row={speedMps=speed,gapM=gap,vehicleId=car.id,brakeDemandMps2=demand,
           forwardM=forward,leadSpeedMps=leadSpeed,desiredGapM=buffer,lateralM=lateral,
-          leadLateralMps=dot((frame or reference).lateral,car.vel),combinedHalfWidthM=width}
+          leadLateralMps=dot((frame or reference).lateral,car.vel),combinedHalfWidthM=width,
+          hasVelocity=car.hasVelocity,touching=car.touching}
         local track=M.opponentTracks[car.id]
         row.leadAccelerationMps2=frame and track and track.acceleration or nil
         local lateralOpening=lateral*relativeLateral>0 and abs(relativeLateral) or 0
@@ -307,16 +336,42 @@ local function followingConstraints(surface,reference,egoOffset,objects,ego,brak
             row.clearingSafely=clearIn<.8 and gap>closingRoom and speed>0
           end
         end
-        constraints[#constraints+1]=row
-        if not strongest or speed<strongest.speedMps or (speed==strongest.speedMps and gap<strongest.gapM) then
-          strongest=row
+        if observations then observations[car.id]=row end
+        if not awareness or occupied or demand>0 or holds[car.id] or (crossing and car.hasVelocity==false)
+          or (crossing and M.backoff and M.backoff.id==car.id and M.clock<M.backoff.expires) then
+          constraints[#constraints+1]=row
+          if not strongest or speed<strongest.speedMps or (speed==strongest.speedMps and gap<strongest.gapM) then
+            strongest=row
+          end
         end
         if demand>0 and (not hardest or demand>hardest.brakeDemandMps2) then hardest=row end
       end
     end
   end
   M.holds=holds
-  return strongest,hardest,constraints,contacts
+  return strongest,hardest,constraints,contacts,observations
+end
+
+local function passSeparatesFootprints(path,reference,ego,egoOffset,constraint)
+  if constraint.hasVelocity==false or constraint.touching
+    or (constraint.reactionSideClearanceM or 0)<.30 then return false end
+  local progress=battlePath.advance(path,reference.s)
+  local offset=battlePath.offsetAt(path,progress)
+  local error=egoOffset-offset
+  if abs(error)>.25 then return false end
+  local slope=(battlePath.offsetAt(path,progress+1)-battlePath.offsetAt(path,progress-1))*.5
+  local errorRate=dot(reference.lateral,ego.gt3FrontVelocity or ego.vel)-slope*ego.speed
+  local leadOffset=egoOffset+constraint.lateralM
+  local side=constraint.lateralM>0 and -1 or 1
+  for i=0,8 do
+    local elapsed=i*COLLISION_HORIZON/8
+    local drift=error+errorRate*min(elapsed,.5)
+    if abs(drift)>.35 then return false end
+    local planned=battlePath.offsetAt(path,progress+ego.speed*elapsed)
+    local rival=leadOffset+constraint.leadLateralMps*elapsed
+    if side*(planned+drift-rival)<constraint.combinedHalfWidthM+.25 then return false end
+  end
+  return true
 end
 
 local function pullOutSpeed(path,station,egoSpeed,egoOffset,constraint)
@@ -349,17 +404,24 @@ local function pullOutSpeed(path,station,egoSpeed,egoOffset,constraint)
   return speed
 end
 
-local function passTraffic(surface,objects,ego,reference,egoOffset)
+local function passTraffic(surface,objects,ego,reference,egoOffset,awareness)
   local traffic={}
   for _,car in ipairs(objects or {}) do
     local _,lateral,longitudinal,_,width=racecraft.vehicleRelation(ego,car)
-    if longitudinal and abs(longitudinal)<180 and car.vel then
+    if longitudinal and abs(longitudinal)<(awareness and AWARENESS_RANGE or 180) and car.vel then
       local frame,along,offset=projectedOpponent(surface,reference,ego,car,longitudinal)
       frame, longitudinal, offset=frame or reference, along or longitudinal, offset or egoOffset-lateral
+      local halfWidth=max(.5,width-ego.width*.5)+(car.hasVelocity==false and .20 or 0)
+      local halfLength=(car.length or ego.length)*.5
+      if awareness and car.dirVec then
+        local yaw=abs(dot(frame.lateral,car.dirVec))
+        local alignment=abs(dot(frame.tangent,car.dirVec))
+        halfWidth,halfLength=max(halfWidth,halfWidth*alignment+halfLength*yaw),
+          max(halfLength,halfLength*alignment+halfWidth*yaw)
+      end
       traffic[#traffic+1]={id=car.id,forward=longitudinal,offset=offset,
         speed=dot(frame.tangent,car.vel),lateralSpeed=dot(frame.lateral,car.vel),
-        halfWidth=max(.5,width-ego.width*.5)+(car.hasVelocity==false and .20 or 0),
-        halfLength=(car.length or ego.length)*.5}
+        halfWidth=halfWidth,halfLength=halfLength}
     end
   end
   return traffic
@@ -397,7 +459,8 @@ local function returnToPreferredPath(surface,reference,ego,egoOffset,slope,pass,
     local compare=require('gt3/raceSoloPlanner').passEntrySpeed
     entryPace=function(candidate)
       return compare(surface,reference.s,ego.speed,condition,candidate,
-        observation.riskWindows,observation.brakeReserveWindows,aeroScale,observation.driver)
+        observation.riskWindows,observation.brakeReserveWindows,aeroScale,observation.driver,observation.gripReserve,
+        observation.paceProfile,observation.attackSupport)
     end
     minimumPace=min(ego.speed,entryPace(pass.path))-.75
   end
@@ -445,7 +508,7 @@ local function retainPassLane(surface,reference,ego,egoOffset,slope,pass,opponen
           max(horizon,lane.transition+20),false,condition,nil,aeroScale)
         if clear and (not surface.profile.driveCalibration or require('gt3/raceSoloPlanner').passEntrySpeed(
           surface,reference.s,ego.speed,condition,lane,observation.riskWindows,observation.brakeReserveWindows,
-          aeroScale,observation.driver)>=minimumPace) then return lane end
+          aeroScale,observation.driver,observation.gripReserve,observation.paceProfile,observation.attackSupport)>=minimumPace) then return lane end
       end
     end
   end
@@ -531,7 +594,8 @@ local function spaceAlongside(surface,reference,ego,egoOffset,objects,constraint
   if not battlePath.check(surface,path,ego,traffic,braking,0,path.transition+12,false,condition,nil,aeroScale) then return nil end
   if surface.profile.driveCalibration then
     local entry=require('gt3/raceSoloPlanner').passEntrySpeed(surface,reference.s,ego.speed,condition,path,
-      observation.riskWindows,observation.brakeReserveWindows,aeroScale,observation.driver)
+      observation.riskWindows,observation.brakeReserveWindows,aeroScale,observation.driver,observation.gripReserve,
+      observation.paceProfile,observation.attackSupport)
     if entry<min(ego.speed,observation.clearAirPaceMps or ego.speed)-.75 then return nil end
   end
   M.overlapSpacing=path
@@ -624,10 +688,10 @@ local function coverPath(surface,reference,ego,objects,egoOffset,behind,aside,ro
   end
 end
 
-local function cornerAhead(surface,station,minimumCurve)
+local function cornerAhead(surface,station,minimumCurve,range)
   local entry,apex,peak,direction
   local exit
-  for distance=15,120,5 do
+  for distance=15,range or 120,5 do
     local row=surface.sampleAtStation(station+distance)
     if not row or row.junction then break end
     local curve=abs(row.kL)
@@ -642,10 +706,11 @@ local function cornerAhead(surface,station,minimumCurve)
   end
 end
 
-local function linkedCornerExit(surface,reference)
+local function linkedCornerExit(surface,reference,approachRange)
   local turning=abs(reference.kL)>=.003
   local clearDistance=0
-  for distance=5,240,5 do
+  local range=approachRange and 275 or 240
+  for distance=5,range,5 do
     local row=surface.sampleAtStation(reference.s+distance)
     if not row or row.junction then return turning and distance or nil end
     if abs(row.kL)>=.003 then
@@ -656,9 +721,9 @@ local function linkedCornerExit(surface,reference)
     else
       clearDistance=0
     end
-    if not turning and distance>=45 then return nil end
+    if not turning and distance>=(approachRange or 45) then return nil end
   end
-  return turning and 240 or nil
+  return turning and range or nil
 end
 
 local function cornerPath(surface,reference,ego,initial,slope,target,ahead,corner,kind,braking)
@@ -702,7 +767,7 @@ local function cornerPath(surface,reference,ego,initial,slope,target,ahead,corne
   return path
 end
 
-local function pullOutPreview(ego,traffic,opponentId,observation,paceLimit,departure)
+local function pullOutPreview(ego,traffic,opponentId,observation,paceLimit,departure,awareness)
   local opponent
   for _,car in ipairs(traffic) do
     if car.id==opponentId then opponent=car;break end
@@ -716,7 +781,7 @@ local function pullOutPreview(ego,traffic,opponentId,observation,paceLimit,depar
   end
   local bodyLength=ego.length*.5+opponent.halfLength
   local distance=0
-  for step=1,18 do
+  for step=1,awareness and 24 or 18 do
     local elapsed=step*.25
     distance=ego.speed*elapsed
     if departure then
@@ -733,16 +798,20 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
   local forcedSide=parameters.gt3ValidationPassSide
   local flagged=parameters.gt3RacecraftLocalYellow or parameters.gt3RacecraftBlueFlag
   local driver=observation and observation.driver
+  local awareness=observation and observation.paceProfile=='attack'
   local attackRange=driver and driver.attackRangeM or ATTACK_RANGE
   -- At race speed the lane change alone is over 100 m long.  Start checking
   -- it before the ordinary following cap has to scrub the approach speed, or
   -- the car reaches the leader at matched pace and the run is already gone.
-  local planRange=max(attackRange,min(ATTACK_RELEASE,ego.speed*3.0))
+  local planRange=max(attackRange,min(awareness and AWARENESS_RANGE or ATTACK_RELEASE,ego.speed*(awareness and 4.0 or 3.0)))
   M.pathCheckIn=max(0,M.pathCheckIn-dt)
   local pass=M.pass
   if pass and M.pathCheckIn>0 then return pass.path,pass.phase,pass.block,pass.speedLimit end
   local departure
   local setupCorner
+  local standstillPull=false
+  local verifiedStraightJunctions=parameters.gt3SoloBattleJointEnabled
+    and parameters.gt3SoloBattleGripPathsEnabled~=false and observation and observation.condition and surface.forceBudget
   if not pass then
     -- A local yellow forbids overtaking, but a stopped car in the racing line is
     -- an obstacle, not a competitor. Refusing to go round it queues the field
@@ -750,30 +819,38 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
     -- the session never goes green again.
     local blockedLane=ahead and following and following.vehicleId==ahead.car.id
       and following.leadSpeedMps<6
+    local stationary=blockedLane and ahead.car.hasVelocity~=false and ahead.car.vel
+      and ahead.car.vel.x^2+ahead.car.vel.y^2+ahead.car.vel.z^2<.45^2
+    standstillPull=blockedLane and ego.speed<8
+    -- A stopped obstruction can be cleared without a race-speed forecast.
+    local stoppedObstruction=standstillPull and following.leadSpeedMps<.45
     -- The speed gate must not pre-empt the blocked-lane exception: a car that
     -- has already stopped behind the obstruction can only start the move from
     -- zero, and refusing to plan there is what deadlocked it. The lane is
     -- still checked before anything is committed.
-    if (flagged and not blockedLane) or not ahead or (ego.speed<8 and not blockedLane)
+    local flaggedEscape=blockedLane and (not awareness or stationary)
+    if (flagged and not flaggedEscape) or not ahead or (ego.speed<8 and not blockedLane)
       or ahead.forward>planRange then return nil end
     if parameters.gt3SoloBattleJointEnabled and ahead.car.snapshotTime then
       local track=M.opponentTracks[ahead.car.id]
       if ahead.car.hasVelocity==false or not (track and track.velocityConfirmed) then return nil end
     end
-    if reference.junction then
-      -- Recheck on the first verified road frame after the junction.
+    if reference.junction and not (verifiedStraightJunctions
+      and battlePath.straightJunctionBounds(surface,reference.s)) then
       M.pathCheckIn=0
       M.pathRejection='surface'
       return nil
     end
     if M.pathCheckIn>0 then return nil end
+    -- Space out rejected forecasts as well as full path checks.
+    if parameters.gt3SoloBattleJointEnabled then M.pathCheckIn=.15 end
     M.departureForecast=nil
-    if parameters.gt3SoloBattleJointEnabled and parameters.gt3SoloBattleCornerEnabled
+    if not stoppedObstruction and parameters.gt3SoloBattleJointEnabled and parameters.gt3SoloBattleCornerEnabled
       and following and following.vehicleId==ahead.car.id and following.gapM>=STANDSTILL_GAP
       and following.gapM<=min(14,ego.speed*.45) and ahead.closing>=-.5 then
       setupCorner=cornerAhead(surface,reference.s,.005)
     end
-    if not setupCorner and (ahead.closing<1 or (ego.speed>=45 and ahead.closing<3)) then
+    if not stoppedObstruction and not setupCorner and (ahead.closing<1 or (ego.speed>=45 and ahead.closing<3)) then
       if M.passRetry and M.passRetry.id==ahead.car.id and M.clock<M.passRetry.after then return nil end
       local pace=observation and observation.clearAirPaceMps
       local paceLimit=parameters.gt3ValidationPaceLimitMps
@@ -816,7 +893,7 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
     end
   end
   M.pathCheckIn=.25
-  local traffic=passTraffic(surface,objects,ego,reference,egoOffset)
+  local traffic=passTraffic(surface,objects,ego,reference,egoOffset,awareness)
   local slope=dot(reference.lateral,ego.vel)/max(8,ego.speed)
   local pathCondition=(parameters.gt3SoloBattleGripPathsEnabled~=false) and observation and observation.condition
   local aeroScale=observation and observation.aeroScale
@@ -868,7 +945,8 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
     -- opponent, until a real flag drops, until tracking is lost, or until the
     -- path itself is unsafe.  Otherwise a mid-pass pace restore backs us off
     -- and leaves us stuck behind.
-    local abandon=(flagged or trackingLost) and not overlap
+    local clearingStoppedCar=opponent and abs(opponent.speed)<.45 and abs(opponent.lateralSpeed)<.45
+    local abandon=((flagged and not clearingStoppedCar) or trackingLost) and not overlap
     if abandon and abs(egoOffset)<.25 then M.pass=nil;return nil end
     if (pass.holdingAbortLane and not overlap)
       or (not returning and (abandon or (mergeGap and exitComplete and opponent.forward<-mergeGap))) then
@@ -1025,26 +1103,36 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
   for _,car in ipairs(traffic) do
     if car.id==ahead.car.id then opponent,opponentOffset=car,car.offset;break end
   end
-  local best,bestScore
+  local best,bestScore,bestSpeedLimit
   M.pathCandidates={}
   M.pathCandidateStation=reference.s
   local overlapPreview
   local linkedExit
+  local movingRival=not awareness or (opponent and opponent.speed>=6)
   if parameters.gt3SoloBattleJointEnabled then
     overlapPreview,departure=pullOutPreview(ego,traffic,ahead.car.id,observation,
-      parameters.gt3ValidationPaceLimitMps,departure)
-    if parameters.gt3SoloBattleCornerEnabled then linkedExit=linkedCornerExit(surface,reference) end
+      parameters.gt3ValidationPaceLimitMps,departure,awareness)
+    if parameters.gt3SoloBattleCornerEnabled and movingRival then
+      linkedExit=linkedCornerExit(surface,reference,awareness and clamp(ego.speed*2.2,45,120))
+    end
   end
-  local corner=not replacement and parameters.gt3SoloBattleCornerEnabled and (setupCorner or cornerAhead(surface,reference.s,.005)
-    or cornerAhead(surface,reference.s,.0032))
+  local cornerRange=awareness and clamp(ego.speed*3,120,180) or nil
+  local corner=not replacement and parameters.gt3SoloBattleCornerEnabled and movingRival
+    and (setupCorner or cornerAhead(surface,reference.s,.005,cornerRange)
+      or cornerAhead(surface,reference.s,.0032,cornerRange))
   local compare=corner and require('gt3/raceSoloPlanner').compareAtStation
   local condition=observation and observation.condition or 1
   local driveAuthority=observation and observation.driveAuthority
+  local gripReserve=observation and observation.gripReserve
+  local paceProfile=observation and observation.paceProfile
+  local attackSupport=observation and observation.attackSupport
   local approachSpeed=min(ego.speed,observation and observation.clearAirPaceMps or ego.speed)
+  local roadRequiresBraking=parameters.gt3SoloBattleJointEnabled and pathCondition
+    and surface.profile.driveCalibration and approachSpeed<ego.speed-.75
   local referenceProgress
   if compare then
     referenceProgress=compare(surface,reference.s,corner.comparisonDistance,ego.speed,condition,nil,
-      following,driveAuthority,aeroScale,driver)
+      following,driveAuthority,aeroScale,driver,gripReserve,paceProfile,attackSupport)
     M.cornerDecision={apexStation=reference.s+corner.apex,comparisonStation=reference.s+corner.comparisonDistance,
       follow=referenceProgress,candidates={},driveAuthority=driveAuthority}
   end
@@ -1052,15 +1140,14 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
   local selectedSide=forcedSide or (replacement and (replacement.side
     or (replacement.excludedSide and -replacement.excludedSide)))
   local setupOnly=setupCorner and (ahead.closing<1 or (ego.speed>=45 and ahead.closing<3))
+  local offsetLimit=verifiedStraightJunctions and battlePath.RACE_OFFSET or battlePath.MAX_OFFSET
   -- A car that is already stopped behind an obstruction cannot wait for the
   -- settle spline to start its lane change: the spline leaves the line
   -- tangent to the current heading, so the car first drives at the wreck.
   -- Treat that case as its own shape: pull out immediately, aim properly
   -- clear, and only then settle alongside.
-  local standstillPull=ego.speed<8 and following and following.vehicleId==ahead.car.id
-    and (following.leadSpeedMps or 0)<6
   for _,side in ipairs(not setupOnly and (selectedSide and {selectedSide} or {-1,1}) or {}) do
-    local baseSep=max(ahead.width,ego.width)
+    local baseSep=max(ahead.width,ego.width,awareness and opponent and opponent.halfWidth+ego.width*.5 or 0)
     -- From matching pace the chaser accelerates as it clears the leader.
     -- Prefer extra space for tracking error when the whole lane can fit it.
     local marginAvailable=corner or abs(opponentOffset)>=.5
@@ -1070,15 +1157,15 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
     else
       margins=(departure and {.75,.48} or {.70,.48})
     end
-    local clearance,reason,obstacle,path,target,entrySpeed,entryRetryRejection
+    local clearance,reason,obstacle,path,target,entrySpeed,entryRetryRejection,speedLimit
     for _,margin in ipairs(margins) do
-      entrySpeed,entryRetryRejection=nil,nil
+      entrySpeed,entryRetryRejection,speedLimit=nil,nil,nil
       local drift=0
       if replacement and replacement.previousTarget and opponent then
         drift=clamp(side*opponent.lateralSpeed*.7,0,.55)
       end
       local required=opponentOffset+side*(baseSep+margin+drift)
-      target=clamp(required,-battlePath.MAX_OFFSET,battlePath.MAX_OFFSET)
+      target=clamp(required,-offsetLimit,offsetLimit)
       local competing=contestedOpening(traffic,opponent,target,side,ego)
       if replacement and replacement.previousTarget and side*(target-replacement.previousTarget)<.25 then
         reason,obstacle='insufficient_side_room',nil
@@ -1111,6 +1198,8 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
         end
         if path and pathCondition then
           path.gripLimited=true
+          path.verifiedStraightJunctions=verifiedStraightJunctions and true or nil
+          path.offsetLimit=offsetLimit
           if ego.speed>=45 and not staticOvertake then
             -- The lane change must leave time to settle before accelerating
             -- alongside at race speed, even on a geometrically straight road.
@@ -1135,45 +1224,44 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
           end
           return distance
         end
-        local _
         local horizon=checkDistance()
-        -- Around a stopped car, slowing to fit the lane change is the move a
-        -- driver makes; require race-speed cleanliness only against traffic
-        -- that is actually moving.
-        clearance,reason,_,obstacle=battlePath.check(surface,path,ego,traffic,braking,nil,horizon,
-          staticOvertake or false,pathCondition,departure,aeroScale)
+        -- A pass can use speed already lost to the corner, or slow to go
+        -- round an obstruction. Compare other candidates at race pace.
+        local allowSlow=staticOvertake or roadRequiresBraking or false
+        clearance,reason,speedLimit,obstacle=battlePath.check(surface,path,ego,traffic,braking,nil,horizon,
+          allowSlow,pathCondition,departure,aeroScale)
         if path and path.gripLimited and reason=='transition_grip' then
           -- A longer lane change can satisfy the actuator at race speed.
           path.transition=path.transition*1.5
           horizon=checkDistance()
-          clearance,reason,_,obstacle=battlePath.check(surface,path,ego,traffic,braking,nil,horizon,
-            staticOvertake or false,pathCondition,departure,aeroScale)
+          clearance,reason,speedLimit,obstacle=battlePath.check(surface,path,ego,traffic,braking,nil,horizon,
+            allowSlow,pathCondition,departure,aeroScale)
         end
-        if clearance and path.gripLimited and ego.speed>=18 and surface.profile.driveCalibration then
+        if clearance and not staticOvertake and path.gripLimited and ego.speed>=18 and surface.profile.driveCalibration then
           local planner=require('gt3/raceSoloPlanner')
           local function entryPace()
             return planner.passEntrySpeed(surface,reference.s,ego.speed,condition,path,
-              observation.riskWindows,observation.brakeReserveWindows,aeroScale,driver)
+              observation.riskWindows,observation.brakeReserveWindows,aeroScale,driver,gripReserve,paceProfile,attackSupport)
           end
-          entrySpeed=entryPace()
+          entrySpeed=min(entryPace(),speedLimit or math.huge)
           if entrySpeed<approachSpeed-.75 then
             -- Try a gentler pull-out before accepting a brake application
             -- caused by the pass itself. Check its complete occupancy again.
             path.transition=path.transition*1.25
             horizon=checkDistance()
-            local retryClearance,retryReason,_,retryObstacle=battlePath.check(surface,path,ego,traffic,braking,nil,horizon,
-              false,pathCondition,departure,aeroScale)
-            if retryClearance then entrySpeed=entryPace() end
+            local retryClearance,retryReason,retryLimit,retryObstacle=battlePath.check(surface,path,ego,traffic,braking,nil,horizon,
+              allowSlow,pathCondition,departure,aeroScale)
+            if retryClearance then entrySpeed=min(entryPace(),retryLimit or math.huge) end
             if retryClearance and entrySpeed>=approachSpeed-.75 then
-              clearance,reason,obstacle=retryClearance,nil,nil
+              clearance,reason,obstacle,speedLimit=retryClearance,nil,nil,retryLimit
             else
               clearance,reason,obstacle=nil,'entry_speed_loss',retryObstacle
               entryRetryRejection=retryReason
             end
           end
         end
-        if not clearance and reason=='road_clearance' and path and not path.anchors
-          and not linkedExit and not corner then
+        if not clearance and path and not path.anchors
+          and (reason=='road_clearance' or (reason=='surface' and path.verifiedStraightJunctions)) then
           -- A constant-offset lane has to stay inside the road for the whole
           -- settled distance. Where the preferred line swings across a road
           -- this narrow it cannot, and every catch was written off as no pass.
@@ -1182,8 +1270,8 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
           -- drives it.
           -- Distance to be clear of the rival is covered at the closing speed,
           -- not at our own speed: convert it to the track distance we travel.
-          local clearTravel=(max(0,ahead.forward)+ego.length+MERGE_CLEARANCE)
-            *ego.speed/max(1,ahead.closing or 1)
+          local clearTravel=departure and departure.requiredDistanceM
+            or (max(0,ahead.forward)+ego.length+MERGE_CLEARANCE)*ego.speed/max(1,ahead.closing or 1)
           local holdEnd=max(path.transition,clearTravel)
           local returnDistance=max(30,ego.speed*1.2)
           local anchors={{distance=path.transition,offset=target},
@@ -1193,11 +1281,15 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
               {distance=holdEnd+returnDistance,offset=0} }
           end
           local anchored=battlePath.build(surface,reference,egoOffset,target,slope,ego.speed,ahead.car.id)
-          if anchored and battlePath.setAnchors(anchored,anchors) then
+          if clearTravel<=horizon and anchored and battlePath.setAnchors(anchored,anchors) then
             anchored.gripLimited=path.gripLimited
-            local aClear,aReason,aLimit=battlePath.check(surface,anchored,ego,traffic,braking,nil,
+            anchored.verifiedStraightJunctions=path.verifiedStraightJunctions
+            anchored.offsetLimit=path.offsetLimit
+            local aClear,_,aLimit=battlePath.check(surface,anchored,ego,traffic,braking,nil,
               anchored.transition+10,true,pathCondition,departure,aeroScale)
-            if aClear then clearance,reason,obstacle,path=aClear,nil,nil,anchored end
+            if aClear and (staticOvertake or not surface.profile.driveCalibration or not aLimit or aLimit>=approachSpeed-.75) then
+              clearance,reason,obstacle,path,speedLimit=aClear,nil,nil,anchored,aLimit
+            end
           end
         end
         if clearance then break end
@@ -1215,18 +1307,19 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
       path.passSide=side
       local score=clearance-.12*abs(target-egoOffset)
       if predictedApproach then score=score-max(0,ego.speed-predictedApproach) end
-      if not bestScore or score>bestScore then best,bestScore=path,score end
+      if not bestScore or score>bestScore then best,bestScore,bestSpeedLimit=path,score,speedLimit end
     else
       M.pathRejection=reason
     end
   end
   if corner and compare and referenceProgress then
-    local ordinary=best and compare(surface,reference.s,corner.comparisonDistance,ego.speed,condition,best,nil,driveAuthority,aeroScale,driver)
+    local ordinary=best and compare(surface,reference.s,corner.comparisonDistance,ego.speed,condition,best,nil,
+      driveAuthority,aeroScale,driver,gripReserve,paceProfile,attackSupport)
       or referenceProgress
     M.cornerDecision.ordinary=ordinary
     local winner=ordinary
     if not trial and best and referenceProgress.seconds+.10<ordinary.seconds then
-      best,winner=nil,referenceProgress
+      best,winner,bestSpeedLimit=nil,referenceProgress,nil
       M.pathRejection='slower_than_following'
     end
     for _,side in ipairs(forcedSide and {forcedSide} or {-1,1}) do
@@ -1243,7 +1336,8 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
           local decision={kind=kind,side=side,clearanceM=clearance,rejection=reason}
           M.cornerDecision.candidates[#M.cornerDecision.candidates+1]=decision
           if clearance then
-            local prediction=compare(surface,reference.s,corner.comparisonDistance,ego.speed,condition,path,nil,driveAuthority,aeroScale,driver)
+            local prediction=compare(surface,reference.s,corner.comparisonDistance,ego.speed,condition,path,nil,
+              driveAuthority,aeroScale,driver,gripReserve,paceProfile,attackSupport)
             decision.prediction=prediction
             local beatsFollowing=prediction and prediction.seconds<referenceProgress.seconds-.04
               and prediction.exitSpeedMps>referenceProgress.exitSpeedMps+.15
@@ -1255,7 +1349,7 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
               and (not best or prediction.exitSpeedMps>winner.exitSpeedMps+.25)
             local chosenTrial=trial==kind and (not best or best.kind~=trial or prediction and prediction.seconds<winner.seconds)
             if prediction and (chosenTrial or (not trial and (improvement or exitSetup))) then
-              best,winner=path,prediction
+              best,winner,bestSpeedLimit=path,prediction,nil
               path.prediction=prediction
               path.referencePrediction=referenceProgress
             elseif not trial and prediction and not beatsFollowing then
@@ -1282,8 +1376,8 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
       best.kind='switchback'
       M.switchback=nil
     end
-    M.pass={id=ahead.car.id,path=best,phase='pass'}
-    return best,'pass'
+    M.pass={id=ahead.car.id,path=best,phase='pass',speedLimit=bestSpeedLimit}
+    return best,'pass',nil,bestSpeedLimit
   end
   if corner and ahead then
     -- A corner is coming and no line fits from here: fall back to the gap the
@@ -1293,7 +1387,45 @@ local function updatePassPath(surface,reference,ego,objects,egoOffset,ahead,room
   end
 end
 
-function M.update(surface,ego,objects,parameters,dt,braking,observation)
+local function positionForPass(surface,reference,ego,objects,egoOffset,following,roomPositive,roomNegative,observation,braking)
+  local condition=observation and observation.condition
+  local gap=following and following.gapM or 0
+  if not condition or not surface.forceBudget or reference.junction or gap<8+ego.speed*.12 or gap>40
+    or following.brakeDemandMps2>0 or abs(ego.speed-following.leadSpeedMps)>3
+    or (observation.clearAirPaceMps or 0)<ego.speed-.25 or (observation.usableDriveMps2 or 0)<.7 then return nil end
+  local previous=M.passSetup
+  if previous and previous.id~=following.vehicleId then previous=nil end
+  if M.clock<M.passSetupCheck then return previous and previous.path end
+  M.passSetupCheck=M.clock+.35
+  local traffic=passTraffic(surface,objects,ego,reference,egoOffset)
+  local horizon=clamp(ego.speed*1.6,35,100)
+  local function checked(candidate)
+    local progress=battlePath.advance(candidate,reference.s)
+    return battlePath.check(surface,candidate,ego,traffic,braking,progress,
+      max(horizon,candidate.transition-progress+10),false,condition,nil,observation.aeroScale)
+  end
+  if previous and checked(previous.path) then return previous.path end
+  local slope=dot(reference.lateral,ego.vel)/max(8,ego.speed)
+  local rivalOffset=egoOffset+following.lateralM
+  local best,bestClearance
+  for _,side in ipairs({1,-1}) do
+    local room=side>0 and roomPositive or roomNegative
+    local target=rivalOffset+side*1.45
+    if abs(target)<battlePath.MAX_OFFSET and room-side*rivalOffset>ego.width*1.5+.65 then
+      local candidate=battlePath.build(surface,reference,egoOffset,target,slope,ego.speed)
+      if candidate then
+        candidate.gripLimited=true
+        candidate.transition=max(candidate.transition,ego.speed*1.4)
+        local clearance=checked(candidate)
+        if clearance and (not bestClearance or clearance>bestClearance) then best,bestClearance=candidate,clearance end
+      end
+    end
+  end
+  if best then M.passSetup={id=following.vehicleId,path=best} end
+  return best
+end
+
+function M.update(surface,ego,objects,parameters,dt,braking,observation,deferPaths)
   local reference=surface.projectPreferred(ego.pos)
   if not reference then M.reset();return {mode=CLEAR,offsetM=0,speedCap=nil,threat=0} end
   dt=max(0,dt)
@@ -1334,13 +1466,14 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation)
   end
   local egoLat=dot(reference.lateral,ego.pos)-dot(reference.lateral,reference.preferred)
   local joint=parameters and parameters.gt3SoloBattleJointEnabled
+  local awareness=observation and observation.paceProfile=='attack'
   local roomPositive,roomNegative=lateralRoom(reference,parameters and parameters.gt3SoloBattlePathEnabled)
-  local following,collision,constraints,contacts=followingConstraints(surface,reference,egoLat,objects,ego,
-    max(.5,braking or 9.80665),dt,joint)
+  local following,collision,constraints,contacts,motion=followingConstraints(surface,reference,egoLat,objects,ego,
+    max(.5,braking or 9.80665),dt,joint,awareness)
   local driver=observation and observation.driver
   local defenseRange=driver and driver.defenseRangeM or 38
   local ahead,aside,behind,draftGap=nearestOpponent(objects,ego,parameters and parameters.gt3SoloBattlePathEnabled,
-    defenseRange,parameters and parameters.gt3SoloBattlePathEnabled,joint)
+    defenseRange,parameters and parameters.gt3SoloBattlePathEnabled,joint,awareness)
   local nearestBlocksLane=false
   if ahead then
     for _,constraint in ipairs(constraints) do
@@ -1368,6 +1501,7 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation)
   local yellow=parameters and parameters.gt3RacecraftLocalYellow
   local blue=parameters and parameters.gt3RacecraftBlueFlag
   local edge=ego.width*.5+.30
+  local observedLeader=motion and ahead and motion[ahead.car.id]
   local moving=(ego.speed or 0)>=8
   -- Defence is a lateral decision about the car behind, so evaluate it on its
   -- own. It used to sit at the end of the mode chain behind "is there a car
@@ -1388,11 +1522,11 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation)
     if following then mode=FOLLOW end
   elseif parameters and parameters.gt3SoloBattlePathEnabled then
     local authority=max(.5,braking or 9.80665)
-    if not M.cover then
+    if not deferPaths and not M.cover then
       path,passPhase,pathBlock,pathSpeedLimit=updatePassPath(surface,reference,ego,objects,egoLat,ahead,roomPositive,roomNegative,dt,
-        authority,parameters,following,observation)
+        authority,parameters,following or observedLeader,observation)
     end
-    if not path and (M.cover or (not yellow and (blue or behind) and not M.pass)) then
+    if not deferPaths and not path and (M.cover or (not yellow and (blue or behind) and not M.pass)) then
       local cancel=yellow or (blue and M.cover and M.cover.mode==DEFEND)
       local condition=parameters.gt3SoloBattleGripPathsEnabled~=false and observation and observation.condition
       path,coverMode,pathSpeedLimit=coverPath(surface,reference,ego,objects,egoLat,behind,aside,roomPositive,roomNegative,
@@ -1404,7 +1538,7 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation)
     elseif aside then mode,desired=HOLD,egoLat
     -- At race speed the scalar fallback can request a lane change while
     -- the car is already braking. Use only the footprint-checked cover.
-    elseif defenseSide and ego.speed<45 then mode,side,desired=DEFEND,defenseSide,defenseDesired
+    elseif not deferPaths and defenseSide and ego.speed<45 then mode,side,desired=DEFEND,defenseSide,defenseDesired
     elseif following then mode=FOLLOW end
   elseif yellow or blue then
     if aside then mode,desired=HOLD,egoLat
@@ -1451,7 +1585,23 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation)
     mode,side,desired=DEFEND,defenseSide,defenseDesired
   end
 
-  if joint and not path and aside and not yellow and not blue then
+  if joint and not deferPaths and not path and mode==FOLLOW and not yellow and not blue
+    and not parameters.gt3SoloBattleFollowOnly and not pathBlock then
+    path=positionForPass(surface,reference,ego,objects,egoLat,following,roomPositive,roomNegative,
+      observation,max(.5,braking or 9.80665))
+    if path then
+      passPhase='positioning'
+      desired=battlePath.offsetAt(path,battlePath.advance(path,reference.s))
+    elseif M.passSetup then
+      M.passSetup=nil
+      if abs(egoLat)>.35 then M.overlapLane=egoLat end
+    end
+  elseif M.passSetup then
+    M.passSetup=nil
+    if not path and abs(egoLat)>.35 then M.overlapLane=egoLat end
+  end
+
+  if joint and not deferPaths and not path and aside and not yellow and not blue then
     path=spaceAlongside(surface,reference,ego,egoLat,objects,constraints,roomPositive,roomNegative,edge,dt,
       max(.5,braking or 9.80665),observation)
     if path then
@@ -1464,7 +1614,7 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation)
     M.overlapSpacingIn=0
   end
 
-  if joint and not path and M.overlapLane and not aside and not yellow and not blue then
+  if joint and not deferPaths and not path and M.overlapLane and not aside and not yellow and not blue then
     local returning=M.overlapReturn
     local authority=max(.5,braking or 9.80665)
     local condition=parameters.gt3SoloBattleGripPathsEnabled~=false and observation and observation.condition
@@ -1537,7 +1687,7 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation)
   local speedCap=following and following.speedMps or nil
   local releasedVehicleId,holdingApproachSpeed
   if joint and path and passPhase=='pass' and not pathBlock and not yellow and not blue then
-    following,speedCap=nil,nil
+    following,speedCap,collision=nil,nil,nil
     for _,constraint in ipairs(constraints) do
       local limit=constraint.speedMps
       if constraint.vehicleId==path.commitment and not M.holds[constraint.vehicleId]
@@ -1545,6 +1695,12 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation)
         if constraint.laneClearanceStable then
           limit=nil
           releasedVehicleId=constraint.vehicleId
+          -- The straight velocity extrapolation can predict a collision
+          -- while the car is settling on a checked lane. Recheck the body
+          -- sweep on that lane, including the measured tracking error.
+          if constraint.brakeDemandMps2>0 and passSeparatesFootprints(path,reference,ego,egoLat,constraint) then
+            constraint.brakeDemandMps2=0
+          end
         else
           local openingSpeed=pullOutSpeed(path,reference.s,ego.speed,egoLat,constraint)
           if openingSpeed and openingSpeed>limit then
@@ -1554,8 +1710,30 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation)
         end
       end
       if limit and (not speedCap or limit<speedCap) then following,speedCap=constraint,limit end
+      if constraint.brakeDemandMps2>0 and (not collision or constraint.brakeDemandMps2>collision.brakeDemandMps2) then
+        collision=constraint
+      end
     end
     if speedCap and speedCap<ego.speed then holdingApproachSpeed=nil end
+  elseif joint and mode==HOLD and aside and not yellow and not blue and not M.overlapReturn
+    and length and length>0 and M.overlapLane then
+    -- The rolling grid and close racing can already leave a car in a separate
+    -- lane. Check that lane before treating the car alongside as a leader.
+    local heldLane=path or {station=reference.s,trackLength=length,transition=1,
+      initial=M.overlapLane,target=M.overlapLane,slope=0}
+    following,speedCap,collision=nil,nil,nil
+    for _,constraint in ipairs(constraints) do
+      local clear=constraint.vehicleId==aside.car.id and constraint.laneClearanceStable
+        and not M.holds[constraint.vehicleId] and passSeparatesFootprints(heldLane,reference,ego,egoLat,constraint)
+      if clear then
+        releasedVehicleId=constraint.vehicleId
+      else
+        if not speedCap or constraint.speedMps<speedCap then following,speedCap=constraint,constraint.speedMps end
+        if constraint.brakeDemandMps2>0 and (not collision or constraint.brakeDemandMps2>collision.brakeDemandMps2) then
+          collision=constraint
+        end
+      end
+    end
   elseif path and passPhase=='pass' and not pathBlock and not yellow and not blue then
     local remaining,clearingSafely
     local progress=battlePath.advance(path,reference.s)
@@ -1613,16 +1791,24 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation)
   end
   -- The stop hold keeps the cap at zero while the obstruction sits in the
   -- lane, which would strand the car in front of the lane the planner just
-  -- committed. Once that lane is committed, crawl instead; collision braking
-  -- is computed separately and still applies.
+  -- committed. Crawl at the pace permitted by other cars in the approach.
+  -- Collision braking is computed separately and still applies.
   local crawlingAround
   if path and passPhase=='pass' and not pathBlock and following
     and following.vehicleId==path.commitment and (following.leadSpeedMps or 0)<.45
     and (following.speedMps or 0)<CRAWL_SPEED then
+    local obstructionId=following.vehicleId
     following=nil
     holdingApproachSpeed=nil
     speedCap=CRAWL_SPEED
     crawlingAround=true
+    for _,constraint in ipairs(constraints) do
+      if constraint.vehicleId~=obstructionId and (constraint.speedMps<speedCap
+        or (following and constraint.speedMps==speedCap and constraint.gapM<following.gapM)) then
+        following,speedCap=constraint,constraint.speedMps
+        crawlingAround=false
+      end
+    end
   end
   local paceSource=joint and speedCap and (holdingApproachSpeed and following.vehicleId==holdingApproachSpeed
     and 'pull_out_clearance' or 'following_gap') or nil
@@ -1631,9 +1817,13 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation)
     speedCap=pathSpeedLimit
     if joint then paceSource='path_speed' end
   end
-  if yellow and (not speedCap or speedCap>24) then
-    speedCap=24
-    if joint then paceSource='local_yellow' end
+  if yellow then
+    local distance=parameters.gt3RacecraftYellowDistanceM
+    local yellowSpeed=type(distance)=='number' and math.sqrt(24^2+12*max(0,distance-65)) or 24
+    if not speedCap or speedCap>yellowSpeed then
+      speedCap=yellowSpeed
+      if joint then paceSource='local_yellow' end
+    end
   end
   if pathBlock and not pathSpeedLimit and not (M.pass and M.pass.holdingAbortLane)
     then
@@ -1653,6 +1843,7 @@ function M.update(surface,ego,objects,parameters,dt,braking,observation)
     opponentId=M.opponentId,gap=M.gap,side=side,roomPositive=roomPositive,roomNegative=roomNegative,
     egoOffsetM=egoLat,followingGap=following and following.gapM or nil,
     followingLeadSpeedMps=following and following.leadSpeedMps or nil,
+    observedLeadSpeedMps=observedLeader and observedLeader.leadSpeedMps or nil,
     followingVehicleId=following and following.vehicleId,stopHold=following and M.holds[following.vehicleId]~=nil,
     brakeDemandMps2=collision and collision.brakeDemandMps2,collisionVehicleId=collision and collision.vehicleId,
     constraints=constraints,contactVehicleIds=contacts,path=path,passPhase=passPhase,pathBlock=pathBlock,

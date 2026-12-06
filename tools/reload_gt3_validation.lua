@@ -28,6 +28,9 @@ end
 package.loaded[m.missionFolder..'/script']=nil
 local settings=deepcopy(m.lastUserSettings or {})
 settings.setupModuleVehicles=1
+settings.gt3SoloSession=false
+settings.gt3SoloPaceProfile='stable'
+settings.gt3SoloPaceProfileRequested=true
 gameplay_missions_missionManager.startFromWithinMission(m,settings,false)
 -- MCP tests have no reliable UI fade-completion callback. Complete the
 -- requested handoff through the public hook while keeping full vehicle setup.

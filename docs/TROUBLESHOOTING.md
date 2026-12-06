@@ -238,3 +238,43 @@ the mod's content adds to it has not been measured.
 **Where to look.** The `mimalloc` warnings start about a second before the fatal
 line; if the log instead ends in a Lua error naming a file, it is a code fault and
 belongs in §8 or §9.
+
+## 11. The race is still not in the AI Race list — read the gate report
+
+**Where the race actually lives.** BeamNG does not have a top-level "AI Races"
+menu. The gameplay selector builds one tile per accepted mission
+(`lua/ge/extensions/ui/gameplaySelector/tileGenerators/missionTiles.lua`), gives
+it `system = "challenges"` and `type = _tr("bigMap.missionLabels.aiRace")`, and the
+selector groups by system and then by type
+(`lua/ge/extensions/ui/gameplaySelector/tileClustering.lua`). So the path is
+**Play > Challenges > AI Race > Nürburgring Nordschleife 2026 > Scintilla GT3
+Races**, and there is no separate list to add it to. If a mission also sets
+`isAvailableAsScenario`, `scenario_scenariosLoader` adds a second entry under
+**Scenarios**, which is the entry a player is likely to click by mistake.
+
+**Gate report.** `lua/ge/extensions/gt3RaceDiag.lua` runs in the player's game and
+logs every gate the game applies before the mission is offered. It is read-only
+and logs at most four lines per session:
+
+```
+I|GT3-Diag| info.json on disk=true, mission in list=true (550 missions), level resolves=true, data loads=true, tile input=true, visible=true, startable=true
+I|GT3-Diag| installed level name='Gheo_Nordschleife_2026', mission startTrigger.level='gheo_nordschleife_2026'
+I|GT3-Diag| mission name='Scintilla GT3 Races', type='aiRace', isAvailableAsScenario=true
+I|GT3-Diag| verdict: the mission is listed and visible: it is the "AI Race" tile under Play > Challenges
+```
+
+Each field maps to the code that can reject the mission:
+
+| Field | Rejected by | Meaning |
+|---|---|---|
+| `info.json on disk` | mod mount / VFS index | The package does not expose `gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/info.json`. |
+| `mission in list` | `missions.getFileBasedMissionDirs()` | The scan of `/gameplay/missions/` did not see the file, or `getLevelFromMissionId()` dropped it (that drop also prints `has level '…', which is not a known level`). |
+| `level resolves` | `core_levels.getList()` | The map mod is missing or was not rescanned after install. Level names are compared case-insensitively, so `Gheo_Nordschleife_2026` and `gheo_nordschleife_2026` both match. |
+| `data loads` | `missions.getMissionById()` / `constructMissionFromFileData()` | The constructor failed; the reason is an earlier `E|GELua.` line in the same log. |
+| `tile input` | `missions.getFilesData(true)` | The mission data loads but never reaches the tile generator, so no tile can be built. |
+| `visible` / `startable` | `gameplay_missions_unlocks` | `careerSetup.showInFreeroam` is false, or `visibleCondition`/`startCondition` do not evaluate true. |
+
+The verdict line names the failing gate, so the next message can be the log line
+instead of another guess. `tools/check_install.py` answers the same questions
+statically from a mods folder, but it cannot see what the running game actually
+mounted.

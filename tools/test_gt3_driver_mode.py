@@ -20,7 +20,7 @@ FLOW = ROOT / 'lua/ge/extensions/gt3SessionFlow.lua'
 
 # Every call site, classified in docs/STATE.md. Adding a site means deciding what
 # it means, so this number is deliberately a tripwire.
-CALL_SITES = 8
+CALL_SITES = 9
 
 failures = []
 

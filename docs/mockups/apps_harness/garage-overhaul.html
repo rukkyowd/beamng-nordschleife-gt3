@@ -1,0 +1,642 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>GT3 garage - overhaul directions</title>
+<link rel="stylesheet" href="/ui/modules/apps/GT3Shared/gt3-theme.css">
+<style>
+  /* Throwaway comparison mock. Static markup, no Angular: the point is the
+     card's shape and hierarchy, not its behaviour. Every colour is a --gt3-*
+     token except --card (a surface token proposed in place of the garage's
+     current hardcoded #111419). */
+  :root{--card:rgba(9,11,14,.95);--card-2:#181d23;--line:#2f353f;--line-2:#232a32;--s:1;--sh:1080px}
+  html,body{margin:0;padding:0;background:#05070a;color:#f4f6f8;font-family:var(--gt3-font)}
+  .bar{position:fixed;left:0;right:0;top:0;height:46px;display:flex;align-items:center;gap:16px;
+    padding:0 14px;background:#0a0d11;border-bottom:1px solid #222a31;z-index:50;font-size:11px;letter-spacing:.06em}
+  .bar b{font-size:10px;letter-spacing:.14em;color:#aebac5;font-weight:800}
+  .bar a{color:#c5cdd7;text-decoration:none;padding:4px 9px;border:1px solid #2f353f;border-radius:2px}
+  .bar a.on{border-color:#FF5A14;background:#2a1a12;color:#ffd7c4}
+  .bar .sp{margin-left:auto;color:#7d8b98;font-size:10px}
+  .cols{display:grid;grid-template-columns:1fr 1fr;gap:14px;padding:12px;padding-top:58px;align-items:start}
+  .cols.solo{display:block}
+  .col{min-width:0}
+  .notes{border:1px solid #222a31;background:#0b0f13;padding:14px 16px;height:100%}
+  .notes h4{font:800 10px var(--gt3-font);letter-spacing:.14em;color:#aebac5;margin:0 0 10px}
+  .notes dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:9px 12px;margin:0;font:600 11.5px/1.45 var(--gt3-font);color:#c5cdd7}
+  .notes dt{font:800 11px var(--gt3-font);color:#ffab83;letter-spacing:.06em;white-space:nowrap}
+  .notes p{margin:12px 0 0;padding-top:10px;border-top:1px solid #222a31;font:600 10.5px/1.5 var(--gt3-font);color:#8d99a5}
+  .notes p b{color:#c5cdd7}
+  .cap{display:flex;align-items:center;gap:8px;margin:0 0 7px;font-size:10.5px;letter-spacing:.06em;color:#c5cdd7}
+  .cap b{font-weight:800;color:#f4f6f8}
+  .cap .fit{margin-left:auto;padding:2px 6px;border-radius:2px;font-size:9.5px;font-weight:800;letter-spacing:.04em;
+    background:#1d2530;color:#c5cdd7;border:1px solid #2f353f}
+  .cap .fit.over{background:#2a1a12;border-color:#FF5A14;color:#ffd7c4}
+  .vp{position:relative;overflow:hidden;background:#000;border:1px solid #1c242c}
+  .vp.compare{width:100%;height:calc((100vh - 245px) / 2)}
+  .vp.single{width:calc(100vw - 26px);height:calc(100vh - 92px)}
+  .mk{position:absolute;left:0;top:0;width:var(--sw);height:var(--sh);transform-origin:0 0;transform:scale(var(--s));
+    overflow:hidden;background:url('bg1.jpg') center/cover no-repeat;-webkit-font-smoothing:antialiased}
+  .mk *{box-sizing:border-box;margin:0;padding:0}
+
+  /* ---- shared card language (the part all three directions keep) ---- */
+  .card{position:absolute;left:54px;top:50%;transform:translateY(-50%);max-height:calc(var(--sh) - 32px);
+    overflow:auto;scrollbar-width:thin;scrollbar-color:#4a5563 transparent;background:var(--card);
+    border:1px solid #343940;border-top:3px solid var(--gt3-accent);box-shadow:0 20px 70px rgba(0,0,0,.55)}
+  .kicker{display:block;font:700 10px var(--gt3-font);letter-spacing:.14em;color:#aebac5}
+  .status{display:flex;align-items:center;gap:8px;font:600 12px var(--gt3-font);color:#d4e4da;margin-top:11px}
+  .status i{width:7px;height:7px;border-radius:50%;background:#54db94;box-shadow:0 0 9px rgba(84,219,148,.65)}
+  .sec{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .sec h3{font:800 10.5px var(--gt3-font);letter-spacing:.12em;text-transform:uppercase;color:#aebac5}
+  .sec .acts{display:flex;align-items:center;gap:2px}
+  .btn{min-height:34px;padding:6px 11px;border:1px solid #414854;border-radius:3px;background:#242a33;
+    color:#f1f4f7;font:700 12px var(--gt3-font)}
+  .btn-sm{min-height:24px;padding:2px 8px;font-size:10.5px}
+  .btn-text{min-height:20px;padding:0 3px;border:1px solid transparent;background:none;color:#c5cdd7;font:700 10px var(--gt3-font)}
+  .btn-primary{border-color:var(--gt3-accent);background:var(--gt3-accent);color:#120805;font:800 14px var(--gt3-font);letter-spacing:.02em}
+  .btn-on{border-color:var(--gt3-accent);background:#39231a;color:#ffd7c4}
+  .tp{fill:none;stroke:#3d454e;stroke-width:4;stroke-linejoin:round}
+  .start{fill:var(--gt3-accent)}
+  .spark{display:block;width:100%;height:14px;margin-top:5px;opacity:.9}
+  .spark path{fill:rgba(255,90,20,.12);stroke:var(--gt3-accent);stroke-width:1.1}
+  .field{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:4px 6px}
+  .field label{font:600 11px var(--gt3-font);color:#cbd4df}
+  .field output{font:800 18px var(--gt3-font);font-variant-numeric:tabular-nums;color:#fff;white-space:nowrap}
+  .field output i{font-style:normal;font-size:10px;font-weight:700;color:#8d99a5;margin-left:3px}
+  .field output.chg{color:#ffab83}
+  .field .track{grid-column:1/-1;position:relative;height:5px;border-radius:3px;margin:5px 0 1px;
+    background:linear-gradient(to right,var(--gt3-accent) 0 var(--pct),#2f353f var(--pct) 100%)}
+  .field .track b{position:absolute;top:50%;left:var(--pct);width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;
+    background:var(--gt3-accent);border:2px solid #ffbd9d;box-shadow:0 0 0 2px #15191f}
+  .group{padding:7px 10px 9px;border:1px solid var(--line);border-radius:3px;background:var(--card-2)}
+  .group .gh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;
+    font:800 9.5px var(--gt3-font);letter-spacing:.1em;text-transform:uppercase;color:#93a0ad}
+  .group .gh span{letter-spacing:0;text-transform:none;color:#6e7a86;font-weight:600}
+  .group .field+.field{margin-top:9px}
+  .note{font:600 10.5px var(--gt3-font);color:#aebac5}
+  .stamp{display:flex;align-items:center;gap:7px;font:700 9.5px var(--gt3-font);letter-spacing:.06em;color:#93a0ad}
+  .stamp i{width:7px;height:7px;border-radius:50%;background:#54db94;box-shadow:0 0 8px rgba(84,219,148,.6)}
+  .foot{position:sticky;bottom:0;background:#14181e;border-top:1px solid #2b323b;padding:13px 18px 14px}
+  .foot .act{display:grid;grid-template-columns:1fr 1.5fr;gap:9px}
+  .foot .stamp{margin-top:10px;justify-content:flex-end}
+
+  /* ================= A - tiered single column ================= */
+  .a{width:470px;padding:0}
+  .a .hd{padding:20px 22px 15px;border-bottom:1px solid var(--line-2);background:linear-gradient(115deg,#20252d,#13171d 68%)}
+  .a .hd h2{font:800 34px/1.04 var(--gt3-font);letter-spacing:-.04em;margin:5px 0 0}
+  .a .brief{display:flex;align-items:center;gap:13px;padding:12px 22px;border-bottom:1px solid var(--line-2)}
+  .a .brief svg{width:46px;height:46px;flex:none}
+  .a .brief .txt{min-width:0}
+  .a .brief strong{display:block;font:800 11.5px var(--gt3-font);letter-spacing:.06em;text-transform:uppercase}
+  .a .brief span{display:block;font:600 10.5px var(--gt3-font);color:#b6c1cc;margin-top:2px}
+  .a .brief .spark{display:block;width:100%;height:16px;margin-top:5px}
+  .a .spark path{fill:rgba(255,90,20,.16);stroke:var(--gt3-accent);stroke-width:1.2}
+  .a .body{padding:14px 22px 12px}
+  .a .preset{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:7px;align-items:center;margin:9px 0 11px}
+  .a .preset .sel{display:flex;align-items:center;justify-content:space-between;min-height:26px;padding:2px 7px;
+    border:1px solid #414854;border-radius:3px;background:#1b2027;font:700 11px var(--gt3-font);color:#eef2f6}
+  .a .preset .lb{font:700 9.5px var(--gt3-font);letter-spacing:.12em;color:#93a0ad;text-transform:uppercase}
+  .a .switch{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;margin:11px 0 0;padding:2px;
+    background:#12161c;border:1px solid var(--line-2);border-radius:3px}
+  .a .switch span{padding:6px 2px;text-align:center;font:700 9px var(--gt3-font);letter-spacing:.05em;
+    text-transform:uppercase;color:#8d99a5;border-radius:2px}
+  .a .switch span.on{background:#2b333d;color:#fff;box-shadow:inset 0 -2px 0 var(--gt3-accent)}
+  .a .note{margin-top:9px}
+  .a .rowbtn{display:flex;align-items:center;gap:9px;width:100%;padding:11px 22px;border:0;border-top:1px solid var(--line-2);
+    background:none;color:#f4f6f8;text-align:left;font-family:var(--gt3-font)}
+  .a .rowbtn .lb{font:800 9.5px var(--gt3-font);letter-spacing:.12em;color:#93a0ad}
+  .a .rowbtn b{font:800 11.5px var(--gt3-font);color:#ffab83}
+  .a .rowbtn .dim{font:600 10.5px var(--gt3-font);color:#aebac5;font-variant-numeric:tabular-nums}
+  .a .rowbtn .chev{margin-left:auto;color:#8d99a5;font-size:15px;line-height:1}
+  .a .split{display:grid;grid-template-columns:1fr 1fr;border-top:1px solid var(--line-2)}
+  .a .split div{padding:10px 22px 12px}
+  .a .split div+div{border-left:1px solid var(--line-2)}
+  .a .split .lb{display:block;font:800 9.5px var(--gt3-font);letter-spacing:.12em;color:#93a0ad}
+  .a .split b{display:block;margin-top:3px;font:800 13px var(--gt3-font)}
+  .a .split b em{font-style:normal;font-size:9.5px;letter-spacing:.1em;color:var(--gt3-accent);margin-left:6px}
+  .a .foot .act{grid-template-columns:1fr 1.6fr}
+
+  /* ================= B - two panes ================= */
+  .b{width:680px;display:grid;grid-template-columns:264px minmax(0,1fr);grid-template-rows:auto auto}
+  .b .rail{border-right:1px solid var(--line-2);padding:20px 18px 16px;display:flex;flex-direction:column;gap:0}
+  .b .rail h2{font:800 28px/1.02 var(--gt3-font);letter-spacing:-.04em;margin:5px 0 0;white-space:nowrap}
+  .b .track{display:flex;gap:11px;align-items:center;margin:15px 0 0;padding-bottom:13px;border-bottom:1px solid var(--line-2)}
+  .b .track svg{width:62px;height:62px;flex:none}
+  .b .track strong{display:block;font:800 10.5px var(--gt3-font);letter-spacing:.06em;text-transform:uppercase}
+  .b .track span{display:block;font:600 10px var(--gt3-font);color:#b6c1cc;margin-top:2px;line-height:1.45}
+  .b .blk{padding:12px 0;border-bottom:1px solid var(--line-2)}
+  .b .blk h4{font:800 9.5px var(--gt3-font);letter-spacing:.12em;text-transform:uppercase;color:#93a0ad;margin-bottom:7px}
+  .b .run{display:flex;align-items:baseline;gap:6px}
+  .b .run b{font:800 17px var(--gt3-font);color:#ffab83}
+  .b .run span{font:600 10.5px var(--gt3-font);color:#c5cdd7}
+  .b .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font:600 10px var(--gt3-font);margin-top:6px}
+  .b .kv dt{color:#93a0ad}
+  .b .kv dd{color:#e6ebef;font-variant-numeric:tabular-nums;text-align:right}
+  .b .chips{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+  .b .chips button{min-height:30px;padding:3px 8px;border:1px solid #414854;border-radius:3px;background:#1b2027;
+    color:#cbd4df;font:800 11px var(--gt3-font);display:flex;justify-content:space-between;align-items:center}
+  .b .chips button em{font-style:normal;font-size:8.5px;letter-spacing:.1em;color:#8d99a5}
+  .b .chips button.on{border-color:var(--gt3-accent);background:#39231a;color:#ffd7c4}
+  .b .chips button.on em{color:var(--gt3-accent)}
+  .b .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .b .grid3 button{min-height:28px;padding:3px 6px;border:1px solid #414854;border-radius:3px;background:#1b2027;
+    color:#cbd4df;font:800 11px var(--gt3-font);display:flex;justify-content:space-between;align-items:center}
+  .b .grid3 button em{font-style:normal;font-size:8.5px;letter-spacing:.08em;color:#8d99a5}
+  .b .grid3 button.on{border-color:var(--gt3-accent);background:#39231a;color:#ffd7c4}
+  .b .grid3 button.on em{color:var(--gt3-accent)}
+  .b .rail .stamp{margin-top:auto;padding-top:12px}
+  .b .sheet{padding:18px 18px 14px;display:flex;flex-direction:column;min-width:0}
+  .b .sheet .sec h3{font-size:11px}
+  .b .preset{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px;align-items:center;margin:9px 0 13px}
+  .b .preset .sel{display:flex;align-items:center;justify-content:space-between;min-height:28px;padding:2px 8px;
+    border:1px solid #414854;border-radius:3px;background:#1b2027;font:700 11.5px var(--gt3-font)}
+  .b .preset .lb{font:700 9.5px var(--gt3-font);letter-spacing:.12em;color:#93a0ad;text-transform:uppercase}
+  .b .groups{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .b .group .field output{font-size:17px}
+  .b .fuelplan{margin-top:11px;padding:9px 11px;border:1px solid var(--line-2);background:#12161c;display:grid;gap:4px}
+  .b .fuelplan .bar{height:4px;background:#2f353f;border-radius:2px;position:relative;overflow:hidden}
+  .b .fuelplan .bar i{position:absolute;inset:0 auto 0 0;width:64%;background:var(--gt3-accent)}
+  .b .fuelplan span{font:600 10px var(--gt3-font);color:#b6c1cc}
+  .b .fuelplan b{font:800 11px var(--gt3-font)}
+  .b .foot{grid-column:1/-1;position:static}
+  .b .foot .act{grid-template-columns:1fr 1.7fr}
+
+  /* ================= C - three acts ================= */
+  .c{width:474px;padding:0}
+  .c .hd{padding:19px 22px 14px;border-bottom:1px solid var(--line-2);background:linear-gradient(115deg,#20252d,#13171d 68%)}
+  .c .steps{display:flex;align-items:center;gap:5px;margin-top:12px}
+  .c .steps i{height:3px;flex:1;background:#2f353f;border-radius:2px}
+  .c .steps i.on{background:var(--gt3-accent)}
+  .c .hd h2{font:800 36px/1.02 var(--gt3-font);letter-spacing:-.045em;margin:5px 0 0}
+  .c .brief{display:flex;gap:14px;align-items:center;padding:15px 22px;border-bottom:1px solid var(--line-2)}
+  .c .brief svg{width:96px;height:96px;flex:none}
+  .c .brief strong{display:block;font:800 12px var(--gt3-font);letter-spacing:.05em;text-transform:uppercase}
+  .c .brief p{font:600 10.5px var(--gt3-font);color:#b6c1cc;margin-top:3px;line-height:1.5}
+  .c .brief .spark{display:block;width:100%;height:20px;margin-top:6px}
+  .c .spark path{fill:rgba(255,90,20,.16);stroke:var(--gt3-accent);stroke-width:1.2}
+  .c .body{padding:14px 22px 16px;display:grid;gap:12px}
+  .c .sec{flex-direction:column;align-items:stretch;gap:6px}
+  .c .sec .row{display:flex;align-items:center;justify-content:space-between}
+  .c .sec .row span{font:800 10.5px var(--gt3-font);color:#ffab83}
+  .c .pick{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .c .pick button{min-height:42px;padding:6px 12px;border:1px solid #414854;border-radius:3px;background:#1b2027;
+    color:#cbd4df;font:800 13px var(--gt3-font);display:flex;justify-content:space-between;align-items:center}
+  .c .pick button em{font-style:normal;font-size:9px;letter-spacing:.1em;color:#8d99a5}
+  .c .pick button.on{border-color:var(--gt3-accent);background:#39231a;color:#ffd7c4}
+  .c .pick button.on em{color:var(--gt3-accent)}
+  .c .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
+  .c .grid3 button{min-height:40px;padding:5px 10px;border:1px solid #414854;border-radius:3px;background:#1b2027;
+    color:#cbd4df;font:800 13px var(--gt3-font);display:flex;justify-content:space-between;align-items:center}
+  .c .grid3 button em{font-style:normal;font-size:9px;letter-spacing:.08em;color:#8d99a5}
+  .c .grid3 button.on{border-color:var(--gt3-accent);background:#39231a;color:#ffd7c4}
+  .c .grid3 button.on em{color:var(--gt3-accent)}
+  .c .runrow{display:flex;align-items:center;gap:8px;padding:11px 0 0;border-top:1px solid var(--line-2)}
+  .c .runrow b{font:800 12px var(--gt3-font);color:#ffab83}
+  .c .runrow span{font:600 10.5px var(--gt3-font);color:#aebac5}
+  .c .runrow .v{margin-left:auto;font:700 10px var(--gt3-font);color:#c5cdd7;text-decoration:underline}
+  .c .foot{position:static}
+  .c .foot .act{grid-template-columns:1fr 1.3fr}
+  .c .foot .act .next{border-color:#606c78;background:#242a33;color:#f1f4f7;font:800 13px var(--gt3-font)}
+  .c2{position:absolute;left:566px;top:50%;transform:translateY(-50%) scale(.74);transform-origin:0 50%;width:508px;
+    border:1px solid #343940;border-top:3px solid var(--gt3-accent);background:var(--card);box-shadow:0 18px 60px rgba(0,0,0,.6)}
+  .c2 .hd{padding:16px 20px 13px;border-bottom:1px solid var(--line-2);display:flex;align-items:flex-end;justify-content:space-between}
+  .c2 .hd h2{font:800 25px/1 var(--gt3-font);letter-spacing:-.04em;margin-top:4px}
+  .c2 .body{padding:14px 20px 16px;display:grid;gap:10px}
+  .c2 .sec{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+  .c2 .group .field output{font-size:20px}
+  .c2 .group .field+.field{margin-top:11px}
+  .c2 .groups{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .c2 .foot{border-top:1px solid #2b323b;padding:11px 20px;display:flex;gap:8px;justify-content:flex-end;background:#14181e}
+  .tag{position:absolute;padding:4px 9px;background:#0b0e12;border:1px solid var(--gt3-accent);color:#ffd7c4;
+    font:800 9px var(--gt3-font);letter-spacing:.12em}
+
+  /* ---- camera rail: identical in all three so only the card differs ---- */
+  .side{position:absolute;right:54px;top:42px;width:280px;display:grid;gap:9px}
+  .side .preview{justify-self:end;padding:7px 12px;border:1px solid #414854;border-radius:3px;background:#242a33;
+    color:#f1f4f7;font:700 11px var(--gt3-font)}
+  .side .cam{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;background:#0f1216;border:1px solid #353c45}
+  .side .cam span{padding:7px 2px;text-align:center;font:700 10.5px var(--gt3-font);background:#1c2129;color:#cbd4df}
+  .side .cam span.on{background:#343c48;border:1px solid #727d8b}
+  .side .feed{padding:10px 12px;border:1px solid #434b54;background:rgba(13,17,21,.94)}
+  .side .feed h3{font:800 10px var(--gt3-font);letter-spacing:.1em;text-transform:uppercase;color:#aebac5;margin-bottom:5px}
+  .side .feed h3 small{float:right;font-weight:600;letter-spacing:0;text-transform:none;color:#b5c1cf}
+  .side .car{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;
+    padding:5px 0;border-top:1px solid #2b3138;font:700 11px var(--gt3-font);color:#e6ebef}
+  .side .car b{color:#ff9968}
+  .side .car strong{font:700 10.5px var(--gt3-font);color:#e6ebef;font-variant-numeric:tabular-nums}
+  .side .car strong small{font-weight:600;color:#abb5c0}
+
+  /* ================= D - B's structure, researched controls ================= */
+  /* Stepper rows, a value-in-range tick, inline delta vs the loaded setup, and
+     post-run readings attached to the row they inform (ACC's last-readings box).
+     Accent discipline: the start button and the selection pip are the only
+     orange; values are white, deltas follow --gt3-gain / --gt3-loss. */
+  .notes-row{grid-column:1/-1;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;
+    border:1px solid #222a31;background:#0b0f13;padding:11px 14px}
+  .notes-row div b{display:block;font:800 10px var(--gt3-font);letter-spacing:.12em;color:#ffab83;margin-bottom:4px}
+  .notes-row div p{margin:0;font:600 11px/1.42 var(--gt3-font);color:#c5cdd7}
+  .d{width:680px;display:grid;grid-template-columns:238px minmax(0,1fr);grid-template-rows:auto auto}
+  .d .rail{border-right:1px solid var(--line-2);padding:19px 16px 14px;display:flex;flex-direction:column}
+  .d .rail h2{font:800 27px/1.02 var(--gt3-font);letter-spacing:-.04em;margin:5px 0 0;white-space:nowrap}
+  .d .kicker{font-size:9px}
+  .d .status{margin-top:9px;font-size:11px}
+  .d .track{display:flex;gap:10px;align-items:center;margin:13px 0 0;padding-bottom:12px;border-bottom:1px solid var(--line-2)}
+  .d .track svg{width:56px;height:56px;flex:none}
+  .d .track strong{display:block;font:800 10px var(--gt3-font);letter-spacing:.06em;text-transform:uppercase}
+  .d .track span{display:block;font:600 9.5px var(--gt3-font);color:#b6c1cc;margin-top:2px;line-height:1.45}
+  .d .blk{padding:11px 0;border-bottom:1px solid var(--line-2)}
+  .d .blk h4{font:800 9px var(--gt3-font);letter-spacing:.12em;text-transform:uppercase;color:#93a0ad;margin-bottom:6px}
+  .d .run{display:flex;align-items:baseline;gap:6px}
+  .d .run b{font:800 16px var(--gt3-font);color:#ffab83}
+  .d .run span{font:600 10px var(--gt3-font);color:#c5cdd7}
+  .d .kv{display:grid;grid-template-columns:auto 1fr;gap:2px 8px;font:600 10px var(--gt3-font);margin:6px 0 0}
+  .d .kv dt{color:#93a0ad}
+  .d .kv dd{margin:0;color:#e6ebef;font-variant-numeric:tabular-nums;text-align:right}
+  .d .kv dd i{font-style:normal;color:var(--gt3-accent)}
+  .d .chips{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+  .d .chips button{min-height:28px;padding:3px 8px;border:1px solid #3a424c;border-radius:2px;background:#1a1f25;
+    color:#cbd4df;font:700 11px var(--gt3-font);display:flex;justify-content:space-between;align-items:center}
+  .d .chips button em{font-style:normal;font-size:8.5px;letter-spacing:.1em;color:#6e7a86}
+  .d .chips button.on{border-color:#c9d3dd;background:#232a33;color:#fff}
+  .d .chips button.on em{color:var(--gt3-accent)}
+  .d .grid3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px}
+  .d .grid3 button{min-height:26px;padding:3px 6px;border:1px solid #3a424c;border-radius:2px;background:#1a1f25;
+    color:#cbd4df;font:700 11px var(--gt3-font);display:flex;justify-content:space-between;align-items:center}
+  .d .grid3 button em{font-style:normal;font-size:8.5px;letter-spacing:.08em;color:#6e7a86}
+  .d .grid3 button.on{border-color:#c9d3dd;background:#232a33;color:#fff}
+  .d .grid3 button.on em{color:var(--gt3-accent)}
+  .d .rail .stamp{margin-top:auto;padding-top:11px}
+  .d .sheet{padding:16px 16px 12px;display:flex;flex-direction:column;min-width:0}
+  .d .sheet .sec h3{font:800 11px var(--gt3-font);letter-spacing:.12em;text-transform:uppercase;color:#f4f6f8}
+  .d .sheet .sec .applied{font:600 9.5px var(--gt3-font);color:#6e7a86;letter-spacing:.02em}
+  .d .preset{display:grid;grid-template-columns:auto minmax(0,1fr) auto auto;gap:6px;align-items:center;margin:8px 0 12px}
+  .d .preset .lb{font:700 9px var(--gt3-font);letter-spacing:.12em;color:#93a0ad;text-transform:uppercase}
+  .d .preset .sel{display:flex;align-items:center;justify-content:space-between;min-height:26px;padding:2px 8px;
+    border:1px solid #3a424c;border-radius:2px;background:#10141a;font:700 11px var(--gt3-font);color:#eef2f6}
+  .d .preset .sel em{font-style:normal;color:var(--gt3-accent);font-size:9px;letter-spacing:.06em;margin-left:5px}
+  .d .groups{display:grid;grid-template-columns:1fr 1fr;gap:7px}
+  .d .group{padding:7px 9px 9px;border:1px solid var(--line);border-radius:2px;background:#161b21}
+  .d .group .gh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:7px;
+    font:800 9px var(--gt3-font);letter-spacing:.1em;text-transform:uppercase;color:#93a0ad}
+  .d .group .gh span{letter-spacing:0;text-transform:none;color:#6e7a86;font-weight:600;font-size:9px}
+  .d .srow{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 7px;align-items:center}
+  .d .srow+.srow{margin-top:9px}
+  .d .sl{min-width:0}
+  .d .sl label{display:flex;align-items:baseline;gap:5px;font:700 9.5px var(--gt3-font);letter-spacing:.05em;text-transform:uppercase;color:#c3ccd4}
+  .d .sl .was{display:block;font:600 9px var(--gt3-font);color:#7d8b98;margin-top:1px;letter-spacing:0;text-transform:none}
+  .d .sl .was b{font-weight:700;color:#ffab83}
+  .d .sv{display:flex;align-items:center;gap:3px}
+  .d .step{width:22px;height:22px;padding:0;display:grid;place-items:center;border:1px solid #414854;border-radius:2px;
+    background:#1e242b;color:#e6ebef;font:800 13px var(--gt3-font);line-height:1}
+  .d .delta{min-width:17px;text-align:right;font:800 9.5px var(--gt3-font);font-variant-numeric:tabular-nums;letter-spacing:0}
+  .d .delta.gain{color:var(--gt3-gain)}
+  .d .delta.loss{color:var(--gt3-loss)}
+  .d .step:hover{border-color:#8d99a5;background:#2a323b}
+  .d .sv output{min-width:46px;text-align:right;font:800 18px var(--gt3-font);font-variant-numeric:tabular-nums;color:#fff}
+  .d .sv output i{font-style:normal;font-size:9.5px;font-weight:700;color:#8d99a5;margin-left:2px;letter-spacing:0}
+  .d .bar{grid-column:1/-1;position:relative;height:3px;background:#242a32;border-radius:2px;margin-top:1px}
+  .d .bar b{position:absolute;left:0;top:0;bottom:0;width:var(--pct);background:#3c454f;border-radius:2px}
+  .d .bar i{position:absolute;left:var(--pct);top:-3px;width:2px;height:9px;background:#f4f6f8}
+  .d .rng{grid-column:1/-1;display:flex;justify-content:space-between;font:600 8.5px var(--gt3-font);color:#68737f;margin-top:-1px}
+  .d .read{grid-column:1/-1;margin:1px 0 0;font:600 9px/1.35 var(--gt3-font);color:#93a0ad}
+  .d .spark{height:12px;margin-top:4px}
+  .d .spark path{fill:none;stroke:#4e5965;stroke-width:1}
+  .d .diff{margin-top:10px;padding:8px 10px;border:1px solid var(--line-2);border-left:2px solid #3c454f;background:#13171d}
+  .d .diff h5{font:800 8.5px var(--gt3-font);letter-spacing:.12em;text-transform:uppercase;color:#93a0ad;margin-bottom:5px}
+  .d .diff p{display:flex;justify-content:space-between;font:600 9.5px var(--gt3-font);color:#b6c1cc;padding:1px 0}
+  .d .diff p b{color:#f4f6f8;font-weight:700;font-variant-numeric:tabular-nums}
+  .d .diff p i{font-style:normal;color:#7d8b98}
+  .d .read b{color:#c5cdd7;font-weight:700}
+  .d .fuelplan{margin-top:10px;padding:8px 10px;border:1px solid var(--line-2);background:#10141a;display:flex;gap:10px;align-items:center}
+  .d .fuelplan b{font:800 10.5px var(--gt3-font)}
+  .d .fuelplan span{font:600 9.5px var(--gt3-font);color:#93a0ad}
+  .d .foot{grid-column:1/-1;position:static;padding:11px 16px 12px}
+  .d .foot .act{grid-template-columns:1fr 1.7fr;gap:8px}
+  .d .foot .meta{display:flex;justify-content:space-between;align-items:center;margin-top:8px;font:600 9.5px var(--gt3-font);color:#7d8b98}
+  .d .foot .meta b{color:#c5cdd7;font-weight:700}
+</style>
+</head>
+<body>
+
+<header class="bar">
+  <b>GARAGE OVERHAUL</b>
+  <a href="?dir=a" data-nav="a">A · tiered</a>
+  <a href="?dir=b" data-nav="b">B · two-pane</a>
+  <a href="?dir=c" data-nav="c">C · three-act</a>
+  <a href="?dir=d" data-nav="d">D · researched</a>
+  <a href="?" data-nav="compare">Compare</a>
+  <a href="?h=720" data-nav="720">720p</a>
+  <a href="garage.html">NOW · real card</a>
+  <a href="garage-overhaul-e.html">E · craft pass</a>
+  <span class="sp">throwaway mock · static markup · click a direction to see it at full size</span>
+</header>
+
+<template id="railTpl">
+  <div class="side">
+    <div class="preview">Fullscreen preview</div>
+    <div class="cam">
+      <span class="on">Pit box</span><span>Trackside</span><span>AI chase</span>
+      <span>Gantry</span><span>Detail</span><span>Drone</span>
+    </div>
+    <div class="feed">
+      <h3>AI warm-up <small>2 / 2 rolling</small></h3>
+      <div class="car"><b>#2</b><span>L. Weber</span><strong>120 <small>km/h · moving</small></strong></div>
+      <div class="car"><b>#9</b><span>M. Jager</span><strong>110 <small>km/h · moving</small></strong></div>
+    </div>
+  </div>
+</template>
+
+<main class="cols" id="cols"></main>
+
+<script>
+(function () {
+  'use strict';
+  var q = new URLSearchParams(location.search);
+  var dir = q.get('dir') || 'compare';
+  var h = q.get('h') === '720' ? 720 : 1080;
+  var w = h === 720 ? 1280 : 1920;
+  document.documentElement.style.setProperty('--sh', h + 'px');
+  document.documentElement.style.setProperty('--sw', w + 'px');
+
+  var TRACK = 'M 75.7 170.3 L 73.5 171.1 L 71.5 170.9 L 69.6 169.3 L 68.1 167.4 L 66.4 166.0 L 65.0 167.9 L 63.8 169.9 L 61.9 171.4 L 59.7 172.4 L 57.4 172.2 L 55.2 171.1 L 53.0 170.1 L 50.7 169.7 L 48.3 169.6 L 46.0 169.9 L 44.4 168.2 L 43.1 166.2 L 41.5 164.5 L 40.0 162.9 L 37.6 162.5 L 35.5 161.6 L 35.0 159.3 L 33.3 157.6 L 31.3 156.2 L 29.4 154.8 L 27.5 153.3 L 25.7 151.8 L 24.2 149.9 L 22.7 148.0 L 21.2 146.1 L 19.8 144.2 L 19.4 141.8 L 19.5 139.5 L 20.6 137.3 L 21.3 135.1 L 21.8 132.7 L 22.1 130.3 L 22.0 127.9 L 21.8 125.5 L 21.5 123.1 L 20.8 120.8 L 19.9 118.6 L 18.9 116.4 L 18.1 114.2 L 17.2 111.9 L 16.4 109.6 L 15.0 107.6 L 13.2 106.1 L 11.1 105.0 L 8.9 103.9 L 8.0 101.9 L 9.7 100.4 L 11.9 99.5 L 14.2 98.7 L 16.4 97.6 L 18.2 96.1 L 20.2 94.8 L 21.9 93.1 L 23.6 91.5 L 25.5 89.9 L 27.3 88.4 L 28.7 86.5 L 29.8 84.3 L 30.7 82.1 L 30.8 79.7 L 31.3 77.4 L 33.2 76.0 L 33.1 73.8 L 33.4 71.8 L 35.3 70.2 L 37.3 68.8 L 39.0 67.2 L 40.6 65.5 L 42.4 63.9 L 44.2 62.2 L 45.7 60.3 L 47.0 58.3 L 46.9 55.9 L 46.4 53.6 L 45.2 51.7 L 42.8 51.5 L 40.7 50.2 L 38.9 48.7 L 39.3 46.7 L 41.5 45.6 L 43.6 44.4 L 45.3 42.7 L 45.8 40.4 L 47.1 38.4 L 48.9 36.8 L 51.2 36.6 L 53.4 37.6 L 55.3 39.0 L 57.3 40.5 L 58.4 42.5 L 60.2 41.3 L 62.5 40.7 L 64.8 40.6 L 67.3 40.5 L 69.6 40.8 L 72.0 41.5 L 73.9 40.5 L 74.8 38.3 L 74.9 35.9 L 76.9 34.7 L 79.2 33.9 L 81.5 33.2 L 83.8 32.7 L 86.2 32.2 L 88.6 31.8 L 90.8 31.1 L 92.8 29.7 L 94.8 28.3 L 97.0 27.6 L 98.3 29.5 L 98.4 31.8 L 98.1 34.2 L 98.1 36.6 L 98.2 39.0 L 98.7 41.4 L 99.7 43.5 L 101.3 45.3 L 103.3 46.8 L 105.4 47.8 L 107.7 48.8 L 109.9 49.6 L 112.3 49.6 L 114.7 49.6 L 117.1 49.9 L 119.5 50.2 L 121.8 50.6 L 124.2 51.1 L 126.4 51.9 L 128.6 52.8 L 130.5 54.3 L 132.4 55.8 L 134.5 56.9 L 136.8 57.7 L 139.1 57.4 L 141.3 56.3 L 143.3 55.1 L 145.3 53.7 L 147.1 52.1 L 149.4 51.3 L 151.7 51.0 L 154.1 50.7 L 156.5 50.2 L 157.7 51.9 L 156.3 53.7 L 154.4 55.1 L 152.5 56.6 L 150.5 58.0 L 149.8 59.8 L 151.6 59.0 L 153.1 57.5 L 155.2 56.9 L 157.8 57.2 L 160.2 58.1 L 162.0 59.7 L 163.5 61.7 L 165.1 63.6 L 167.1 65.1 L 169.4 66.1 L 171.8 66.7 L 174.2 67.6 L 176.2 69.1 L 177.9 71.0 L 179.1 73.2 L 179.8 75.6 L 180.1 78.1 L 179.9 80.6 L 179.1 83.0 L 177.9 85.2 L 176.4 87.2 L 174.7 89.0 L 172.9 90.7 L 171.1 92.4 L 169.4 94.3 L 167.9 96.3 L 166.6 98.5 L 165.4 100.8 L 164.2 103.1 L 162.9 105.3 L 161.4 107.4 L 159.7 109.3 L 157.8 111.0 L 155.8 112.5 L 153.8 114.0 L 151.9 115.6 L 150.2 117.4 L 148.6 119.4 L 147.1 121.4 L 145.7 123.5 L 144.4 125.7 L 143.0 127.9 L 141.4 129.9 L 139.6 131.7 L 137.6 133.2 L 135.5 134.6 L 133.4 135.9 L 131.3 137.2 L 129.3 138.6 L 127.4 140.1 L 125.6 141.8 L 123.9 143.6 L 122.4 145.6 L 121.1 147.7 L 120.0 149.9 L 119.0 152.1 L 118.0 154.3 L 116.9 156.5 L 115.7 158.6 L 114.2 160.6 L 112.6 162.5 L 110.8 164.1 L 108.9 165.6 L 106.9 166.9 L 104.8 168.1 L 102.6 169.1 L 100.3 169.9 L 98.0 170.5 L 95.7 171.0 L 93.3 171.3 L 90.9 171.4 L 88.5 171.3 L 86.2 171.0 L 83.9 170.6 L 81.7 170.1 L 79.5 169.6 L 77.6 169.9 L 75.7 170.3 Z';
+  var SPARK = 'M0 27 L7 25 L14 26 L21 22 L28 23 L35 19 L42 20 L49 16 L56 17 L63 13 L70 14 L77 10 L84 11 L91 7 L96 8 L100 6';
+
+  function trackSvg(cls, extra) {
+    return '<svg class="' + cls + '" viewBox="0 0 200 200" aria-hidden="true">' +
+      '<path class="tp" d="' + TRACK + '"></path>' +
+      '<circle class="start" cx="75.7" cy="170.3" r="3.6"></circle>' +
+      '<path class="start" d="M68.2 173 L73.9 174.1 L71.9 168.5 Z"></path>' + (extra || '') + '</svg>';
+  }
+  function spark(cls) {
+    return '<svg class="spark ' + (cls || '') + '" viewBox="0 0 100 34" preserveAspectRatio="none" aria-hidden="true">' +
+      '<path d="' + SPARK + ' L100 34 L0 34 Z"></path></svg>';
+  }
+
+  function field(label, value, unit, pct, changed) {
+    return '<div class="field"><label>' + label + '</label>' +
+      '<output' + (changed ? ' class="chg"' : '') + '>' + value + '<i>' + unit + '</i></output>' +
+      '<div class="track" style="--pct:' + pct + '%"><b></b></div></div>';
+  }
+
+  /* ---------- A: tiered single column ---------- */
+  var A =
+    '<article class="card a">' +
+      '<header class="hd"><span class="kicker">N\u00dcRBURGRING NORDSCHLEIFE</span>' +
+        '<h2>GT3 Garage</h2><p class="status"><i></i>Ready to start</p></header>' +
+      '<section class="brief">' + trackSvg('') +
+        '<div class="txt"><strong>Nordschleife</strong>' +
+          '<span>20.76 km \u00b7 48 sections \u00b7 293 m climb</span>' +
+          '<span class="note" style="font-size:10px;color:#93a0ad">Asphalt \u00b7 elevation 113\u2013400 m</span>' +
+          spark() + '</div></section>' +
+      '<div class="body">' +
+        '<div class="sec"><h3>Setup</h3><div class="acts">' +
+          '<button class="btn-text">Undo</button><button class="btn-text">Reset</button>' +
+          '<button class="btn-text" style="border:1px solid #414854;border-radius:3px;padding:2px 6px">psi</button>' +
+          '<button class="btn-text" style="border:1px solid #414854;border-radius:3px;padding:2px 6px">L</button>' +
+        '</div></div>' +
+        '<div class="preset"><span class="lb">Preset</span><span class="sel">Default <span style="color:#8d99a5">\u25be</span></span>' +
+          '<button class="btn-text">Save</button><button class="btn-text">Delete</button></div>' +
+        '<div class="group"><div class="gh">Fuel &amp; brakes <span>1 of 4</span></div>' +
+          field('Fuel', '37', 'L', 30) + field('Front brake bias', '60', '%', 55) + '</div>' +
+        '<nav class="switch"><span class="on">Fuel \u00b7 brakes</span><span>Driver aids</span><span>Pressures</span><span>Aero</span></nav>' +
+        '<p class="note" style="margin-top:10px">4.9 laps estimated \u00b7 38 L for race distance</p>' +
+      '</div>' +
+      '<button class="rowbtn"><span class="lb">LAST RUN</span><b>YOU \u00b7 DNF</b>' +
+        '<span class="dim">Best \u2014:\u2014.\u2014\u2014\u2014</span><span class="chev">\u203a</span></button>' +
+      '<div class="split">' +
+        '<div><span class="lb">Who drives</span><b>You<em>DRIVE</em></b></div>' +
+        '<div><span class="lb">Starting position</span><b>P1<em>OF 3</em></b></div></div>' +
+      '<div class="foot"><div class="act"><button class="btn">Native tuning</button>' +
+        '<button class="btn btn-primary">Begin rolling start</button></div>' +
+        '<div class="stamp"><i></i>GT3 HUD v4 \u00b7 2026-12-05-debrief2</div></div>' +
+    '</article>';
+
+  /* ---------- B: two panes ---------- */
+  var B =
+    '<article class="card b">' +
+      '<div class="rail">' +
+        '<span class="kicker">N\u00dcRBURGRING NORDSCHLEIFE</span>' +
+        '<h2>GT3 Garage</h2><p class="status"><i></i>Ready to start</p>' +
+        '<div class="track">' + trackSvg('') +
+          '<div><strong>Nordschleife</strong><span>20.76 km \u00b7 48 sections</span>' +
+            '<span>293 m climb \u00b7 asphalt</span>' + spark() + '</div></div>' +
+        '<div class="blk"><h4>Last run</h4>' +
+          '<div class="run"><b>DNF</b><span>You \u00b7 grid P1 of 3</span></div>' +
+          '<dl class="kv"><dt>Best lap</dt><dd>\u2014</dd><dt>Gap to field</dt><dd>S1 +0.700</dd>' +
+            '<dt></dt><dd>S2 +0.000</dd><dt>Fuel used</dt><dd>\u2014</dd></dl></div>' +
+        '<div class="blk"><h4>Who drives</h4><div class="chips">' +
+          '<button class="on">You<em>DRIVE</em></button><button>AI<em></em></button></div></div>' +
+        '<div class="blk" style="border-bottom:0"><h4>Starting position</h4><div class="grid3">' +
+          '<button class="on">P1<em>YOU</em></button><button>P2<em></em></button><button>P3<em></em></button></div></div>' +
+        '<div class="stamp"><i></i>GT3 HUD v4 \u00b7 2026-12-05-debrief2</div>' +
+      '</div>' +
+      '<div class="sheet">' +
+        '<div class="sec"><h3>Setup</h3><div class="acts">' +
+          '<button class="btn-text">Undo</button><button class="btn-text">Reset</button>' +
+          '<button class="btn-text" style="border:1px solid #414854;border-radius:3px;padding:2px 6px">psi</button>' +
+          '<button class="btn-text" style="border:1px solid #414854;border-radius:3px;padding:2px 6px">L</button>' +
+        '</div></div>' +
+        '<div class="preset"><span class="lb">Preset</span><span class="sel">Default <span style="color:#8d99a5">\u25be</span></span>' +
+          '<button class="btn-text">Save</button><button class="btn-text">Delete</button></div>' +
+        '<div class="groups">' +
+          '<div class="group"><div class="gh">Fuel &amp; brakes</div>' + field('Fuel', '37', 'L', 30) +
+            field('Brake bias', '60', '%', 55) + '</div>' +
+          '<div class="group"><div class="gh">Driver aids</div>' + field('Traction control', '7', '', 70) +
+            field('ABS', '3', '', 25) + '</div>' +
+          '<div class="group"><div class="gh">Cold pressures</div>' + field('Front', '29', 'psi', 61) +
+            field('Rear', '28', 'psi', 55) + '</div>' +
+          '<div class="group"><div class="gh">Aero</div>' + field('Rear wing', '8', '\u00b0', 60) +
+            '<div class="field" style="margin-top:9px;grid-template-columns:1fr"><label style="color:#6e7a86">' +
+              'Front splitter fixed</label></div></div>' +
+        '</div>' +
+        '<div class="fuelplan"><b>4.9 laps estimated</b><span>38 L needed for the race distance \u00b7 2.6 L/lap</span>' +
+          '<div class="bar"><i></i></div></div>' +
+      '</div>' +
+      '<div class="foot"><div class="act"><button class="btn">Native tuning</button>' +
+        '<button class="btn btn-primary">Begin rolling start</button></div>' +
+        '<div style="display:flex;justify-content:space-between;align-items:center;margin-top:9px">' +
+          '<span style="font:600 10px var(--gt3-font);color:#7d8b98">All six values visible \u00b7 no scroll</span>' +
+          '<span class="stamp" style="margin:0"><i></i>Lua link live</span></div></div>' +
+    '</article>';
+
+  /* ---------- C: three acts ---------- */
+  var C2 =
+    '<section class="c2"><div class="tag" style="left:0;top:-24px">STEP 2 \u00b7 ONE CLICK AHEAD</div>' +
+      '<div class="hd"><div><span class="kicker">SETUP</span><h2>Default</h2></div>' +
+        '<div style="display:flex;gap:6px"><button class="btn btn-sm">Save</button>' +
+          '<button class="btn btn-sm">Reset</button></div></div>' +
+      '<div class="body"><div class="groups">' +
+        '<div class="group"><div class="gh">Fuel &amp; brakes</div>' + field('Fuel', '37', 'L', 30) +
+          field('Brake bias', '60', '%', 55) + '</div>' +
+        '<div class="group"><div class="gh">Driver aids</div>' + field('Traction control', '7', '', 70) +
+          field('ABS', '3', '', 25) + '</div>' +
+        '<div class="group"><div class="gh">Cold pressures</div>' + field('Front', '29', 'psi', 61) +
+          field('Rear', '28', 'psi', 55) + '</div>' +
+        '<div class="group"><div class="gh">Aero</div>' + field('Rear wing', '8', '\u00b0', 60) + '</div>' +
+      '</div></div>' +
+      '<div class="foot"><button class="btn">Back to brief</button>' +
+        '<button class="btn btn-primary">To the grid \u203a</button></div></section>';
+
+  var C =
+    '<article class="card c">' +
+      '<header class="hd"><span class="kicker">N\u00dcRBURGRING NORDSCHLEIFE</span>' +
+        '<h2>GT3 Garage</h2><div class="steps"><i class="on"></i><i></i></div>' +
+        '<p class="status"><i></i>Ready to start</p></header>' +
+      '<section class="brief">' + trackSvg('') +
+        '<div><strong>Nordschleife</strong><p>20.76 km \u00b7 48 sections</p>' +
+          '<p>293 m climb \u00b7 asphalt</p>' + spark() + '</div></section>' +
+      '<div class="body">' +
+        '<div class="sec"><div class="row"><h3>Who drives</h3><span>You</span></div>' +
+          '<div class="pick"><button class="on">You<em>DRIVE</em></button><button>AI<em></em></button></div></div>' +
+        '<div class="sec"><div class="row"><h3>Starting position</h3><span>P1 / 3</span></div>' +
+          '<div class="grid3"><button class="on">P1<em>YOU</em></button><button>P2<em></em></button>' +
+            '<button>P3<em></em></button></div></div>' +
+        '<div class="runrow"><b>DNF</b><span>Last run \u00b7 Best \u2014</span><span class="v">Details</span></div>' +
+      '</div>' +
+      '<div class="foot"><div class="act"><button class="btn">Native tuning</button>' +
+        '<button class="btn next">Set up the car \u203a</button></div>' +
+        '<div class="stamp"><i></i>GT3 HUD v4 \u00b7 2026-12-05-debrief2</div></div>' +
+    '</article>';
+
+  /* ---------- D: B's panes, controls chosen from the research ---------- */
+  /* One value per row: label, then a stepper with the number and unit, then a
+     signed delta against the loaded setup (rF2/irSetupDiffer's inline diff),
+     the value's position in its allowed range, and the range itself. */
+  function srow(label, value, unit, pct, o) {
+    o = o || {};
+    var delta = '';
+    if (o.delta) {
+      delta = ' <span class="delta ' + (o.delta < 0 ? 'loss' : 'gain') + '">' +
+        (o.delta > 0 ? '+' : '\u2212') + Math.abs(o.delta) + '</span>';
+    }
+    return '<div class="srow"><div class="sl"><label>' + label + delta + '</label></div>' +
+      '<div class="sv"><button class="step" type="button">\u2212</button>' +
+        '<output>' + value + '<i>' + unit + '</i></output>' +
+        '<button class="step" type="button">+</button></div>' +
+      '<div class="bar" style="--pct:' + pct + '%"><b></b><i></i></div>' +
+      '<div class="rng"><span>' + o.min + '</span><span>' + o.max + '</span></div>' +
+      (o.read ? '<p class="read">' + o.read + '</p>' : '') + '</div>';
+  }
+
+  var D =
+    '<article class="card d">' +
+      '<div class="rail">' +
+        '<span class="kicker">N\u00dcRBURGRING NORDSCHLEIFE</span>' +
+        '<h2>GT3 Garage</h2><p class="status"><i></i>Ready to start</p>' +
+        '<div class="track">' + trackSvg('') +
+          '<div><strong>Nordschleife</strong><span>20.76 km \u00b7 48 sections</span>' +
+            '<span>293 m climb \u00b7 asphalt</span>' + spark() + '</div></div>' +
+        '<div class="blk"><h4>Last run</h4>' +
+          '<div class="run"><b>DNF</b><span>You \u00b7 grid P1 of 3</span></div>' +
+          '<dl class="kv"><dt>Best lap</dt><dd>\u2014</dd><dt>Gap to field</dt><dd>S1 +0.700</dd>' +
+            '<dt></dt><dd>S2 +0.000</dd><dt>Fuel used</dt><dd>\u2014</dd>' +
+            '<dt>Setup</dt><dd><i>2 of 6</i> changed</dd></dl></div>' +
+        '<div class="blk"><h4>Who drives</h4><div class="chips">' +
+          '<button class="on">You<em>DRIVE</em></button><button>AI<em></em></button></div></div>' +
+        '<div class="blk" style="border-bottom:0"><h4>Starting position</h4><div class="grid3">' +
+          '<button class="on">P1<em>YOU</em></button><button>P2<em></em></button><button>P3<em></em></button></div></div>' +
+        '<div class="stamp"><i></i>GT3 HUD v4 \u00b7 2026-12-05</div>' +
+      '</div>' +
+      '<div class="sheet">' +
+        '<div class="sec"><h3>Setup</h3><span class="applied">All changes applied</span></div>' +
+        '<div class="preset"><span class="lb">Preset</span>' +
+          '<span class="sel">Default<em>EDITED</em><span style="color:#8d99a5">\u25be</span></span>' +
+          '<button class="btn-text">Revert</button><button class="btn-text">Save as\u2026</button></div>' +
+        '<div class="groups">' +
+          '<div class="group"><div class="gh">Fuel &amp; brakes</div>' +
+            srow('Fuel', '37', 'L', 30, {min: 18, max: 120, read: 'Last run <b>58.4 L</b> used \u00b7 2.6 L/lap'}) +
+            srow('Bias', '60', '%', 55, {min: 50, max: 68, delta: -2}) + '</div>' +
+          '<div class="group"><div class="gh">Driver aids</div>' +
+            srow('Traction', '7', '', 70, {min: 0, max: 10}) +
+            srow('ABS', '3', '', 25, {min: 0, max: 12}) + '</div>' +
+          '<div class="group"><div class="gh">Cold pressures</div>' +
+            srow('Front', '29', 'psi', 61, {min: 18, max: 36}) +
+            srow('Rear', '28', 'psi', 55, {min: 18, max: 36, delta: 1}) + '</div>' +
+          '<div class="group"><div class="gh">Aero</div>' +
+            srow('Wing', '8', '\u00b0', 60, {min: 2, max: 12}) +
+            '<p class="read" style="margin-top:9px">Front splitter fixed by the car</p></div>' +
+        '</div>' +
+        '<div class="fuelplan"><b>38 L for the race</b>' +
+          '<span>4.9 laps at 2.6 L/lap \u00b7 1 L spare</span></div>' +
+        '<div class="diff"><h5>Changed since Default</h5>' +
+          '<p>Brake bias <b>60 %</b> <i>was 62 %</i></p>' +
+          '<p>Rear pressure <b>28 psi</b> <i>was 27 psi</i></p></div>' +
+      '</div>' +
+      '<div class="foot"><div class="act"><button class="btn">Native tuning</button>' +
+        '<button class="btn btn-primary">Begin rolling start</button></div>' +
+        '<div class="meta"><span><b>2</b> values changed vs loaded Default</span>' +
+          '<span class="stamp" style="margin:0"><i></i>Lua link live</span></div></div>' +
+    '</article>';
+
+  var titles = {
+    a: 'A \u00b7 Tiered single column',
+    b: 'B \u00b7 Two-pane card',
+    c: 'C \u00b7 Three-act flow',
+    d: 'D \u00b7 B with researched controls'
+  };
+  var mocks = {a: A, b: B, c: C, d: D};
+
+  var cols = document.getElementById('cols');
+  if (dir !== 'compare') cols.className = 'cols solo';
+  var rail = document.getElementById('railTpl').content;
+  var order = dir === 'compare' ? ['a', 'b', 'c', 'd'] : [dir];
+  var made = [];
+
+  order.forEach(function (key) {
+    var col = document.createElement('div');
+    col.className = 'col' + (dir === 'compare' ? '' : ' solo');
+    col.setAttribute('data-dir', key);
+    col.innerHTML = '<div class="cap"><b>' + (titles[key] || key) + '</b>' +
+      '<span class="fit">measuring\u2026</span></div>' +
+      '<div class="vp ' + (dir === 'compare' ? 'compare' : 'single') + '"><div class="mk"></div></div>';
+    var mk = col.querySelector('.mk');
+    mk.style.width = w + 'px';
+    mk.style.height = h + 'px';
+    mk.innerHTML = mocks[key] + (key === 'c' ? C2 : '');
+    mk.appendChild(rail.cloneNode(true));
+    cols.appendChild(col);
+    made.push({col: col, mk: mk, key: key});
+  });
+
+  if (dir === 'compare') {
+    var notes = document.createElement('div');
+    notes.className = 'notes-row';
+    notes.innerHTML =
+      '<div><b>A \u00b7 HIERARCHY BY HIDING</b><p>Two of six values on screen. NN/g warns tabs hurt exactly when people cross-reference groups, so it buys calm by removing the comparison a setup sheet exists for.</p></div>' +
+      '<div><b>B \u00b7 WIDTH, BUT SLIDERS</b><p>All six visible, yet a slider makes 29 psi or 60 % fiddly to hit. NN/g, Apple and Microsoft all favour a visible number plus a stepper for values people already know.</p></div>' +
+      '<div><b>D \u00b7 SAME PANES, REAL CONTROLS</b><p>Steppers with the value and its allowed range, <i>was 62</i> inline, last-run fuel on the fuel row, one accent. Same width cost as B.</p></div>' +
+      '<div><b>C \u00b7 STEPS</b><p>Best hierarchy and biggest type, but two extra clicks on the race \u2192 tweak \u2192 race loop, and the setup hides behind a step. iRacing keeps a garage as a single sheet for this reason.</p></div>';
+    cols.appendChild(notes);
+  }
+
+  function layout() {
+    made.forEach(function (m) {
+      var vp = m.col.querySelector('.vp');
+      var s = Math.min(vp.clientWidth / w, vp.clientHeight / h);
+      m.mk.style.setProperty('--s', String(s));
+    });
+    // The honest number behind "too much scrolling": the card's height against
+    // the height the real card may use (the stage minus its 32 px margin).
+    made.forEach(function (m) {
+      var card = m.mk.querySelector('.card');
+      var badge = m.col.querySelector('.fit');
+      if (!card || !badge) return;
+      var avail = h - 32;
+      var need = card.scrollHeight;
+      var over = need > avail;
+      badge.textContent = need + ' of ' + avail + ' px' + (over ? ' \u00b7 scrolls' : ' \u00b7 fits');
+      badge.classList.toggle('over', over);
+    });
+    document.querySelectorAll('.bar a[data-nav]').forEach(function (a) {
+      var target = a.getAttribute('data-nav');
+      a.classList.toggle('on', target === dir || (target === '720' && h === 720));
+    });
+  }
+
+  window.addEventListener('resize', layout);
+  layout();
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(layout);
+  window.addEventListener('load', layout);
+})();
+</script>
+</body>
+</html>

@@ -130,6 +130,8 @@ stillAhead.forward,stillAhead.longitudinal,stillAhead.vel.x=7,9.25,0
 out.openingWithBlocker=b.update(surface,ego,{yielding,stillAhead},{gt3SoloBattlePathEnabled=true},.04,9)
 b.reset()
 out.yellow=b.update(surface,ego,{}, {gt3SoloBattlePathEnabled=true,gt3RacecraftLocalYellow=true},.04,9)
+out.yellowApproach=b.update(surface,ego,{}, {gt3SoloBattlePathEnabled=true,gt3RacecraftLocalYellow=true,
+  gt3RacecraftYellowDistanceM=165},.04,9)
 out.blue=b.update(surface,ego,{ahead({})},{gt3SoloBattlePathEnabled=true,gt3RacecraftBlueFlag=true},.04,9)
 local approachingFromRear=ahead({forward=-21.25,longitudinal=-19,closing=1.5,vel={x=17.5,y=0,z=0}})
 b.reset()
@@ -155,6 +157,12 @@ assert(firstHold.mode=='hold_lane' and firstHold.offsetM==2.70,
 ego.pos.y=2.55
 local holdWithDrift=b.update(surface,ego,{alongside},jointOptions,.04,10)
 assert(holdWithDrift.offsetM==2.70,'keep the lane target when the car drifts towards its neighbor')
+b.reset()
+local rollingNeighbor=ahead({id=10,forward=2.2,longitudinal=4.45,lateral=-4.4,closing=0,vel={x=30,y=0,z=0}})
+ego.pos.y=2.2
+local rollingHold=b.update(surface,ego,{rollingNeighbor},jointOptions,.04,10,nil,true)
+assert(rollingHold.mode=='hold_lane' and rollingHold.offsetM==2.2 and not rollingHold.brakeDemandMps2,
+  'hold the staggered rolling lane before the cars converge on the racing line')
 ego.pos.y=0
 local function jointPullOut(gap,extra)
   b.reset()
@@ -177,6 +185,32 @@ assert(jointBlocked.speedCap<30 and jointBlocked.trafficPaceSource=='following_g
   and jointBlocked.followingVehicleId==9)
 local jointEmergency=jointPullOut(3)
 assert(jointEmergency.speedCap<30 and jointEmergency.collisionVehicleId==8 and jointEmergency.brakeDemandMps2>0)
+b.reset()
+ego.speed,ego.vel.x,ego.pos.y,ego.vel.y=33.94,33.94,2.89,-.39
+local passingRival=ahead({id=8,forward=7.55,longitudinal=9.80,lateral=-2.89,
+  posMiddle={x=47.55,y=0,z=0},length=4.76,width=2.29,vel={x=27.96,y=.03,z=0}})
+function surface.project(pos)
+  local frame=surface.sampleAtStation(pos.x)
+  frame.tangent={1,0,0}
+  return frame
+end
+local settledPass={station=0,trackLength=1000,transition=28,initial=0,target=3,slope=0,commitment=8}
+b.pass={id=8,phase='pass',path=settledPass}
+b.pathCheckIn=.24
+local steadyPass=b.update(surface,ego,{passingRival},jointOptions,.04,11)
+assert(steadyPass.releasedFollowingVehicleId==8 and not steadyPass.brakeDemandMps2,
+  'a small measured correction on a checked pass lane should not trigger full braking')
+passingRival.hasVelocity=false
+local missingVelocity=b.update(surface,ego,{passingRival},jointOptions,.04,11)
+assert(missingVelocity.collisionVehicleId==8,
+  'keep collision braking when the rival has no measured velocity')
+passingRival.hasVelocity=true
+passingRival.vel.y=.7
+local movingIntoLane=b.update(surface,ego,{passingRival},jointOptions,.04,11)
+assert(movingIntoLane.collisionVehicleId==8 and movingIntoLane.brakeDemandMps2>0,
+  'retain emergency braking if the rival moves into the passing lane')
+ego.speed,ego.vel.x,ego.pos.y,ego.vel.y=30,30,0,0
+surface.project=nil
 b.reset()
 b.pass={id=8,phase='pass',path={station=0,trackLength=1000,transition=25,initial=0,target=.45,slope=0,commitment=8}}
 out.activeBlocker=b.update(surface,ego,{departing,blocker},options,.04,10)
@@ -491,6 +525,21 @@ assert(not blockedRetry.path and blockedRetry.pathCandidates[1].rejection=='entr
   and blockedRetry.pathCandidates[1].entryRetryRejection=='traffic_clearance',
   'discard a gentler pull-out when a second car blocks its extended trajectory')
 pathModule.check=realCheck
+local brakeZoneOptions={gt3SoloBattlePathEnabled=true,gt3SoloBattleJointEnabled=true,gt3ValidationPassSide=-1}
+pathModule.check=function(_,_,_,_,_,_,_,allowSlow)
+  if allowSlow then return 1.2,nil,26 end
+  return nil,'transition_grip'
+end
+package.loaded['gt3/raceSoloPlanner']={passEntrySpeed=function() return 26 end}
+b.reset()
+local brakingForRoad=b.update(surface,ego,{slowCornerLeader},brakeZoneOptions,.04,10,{condition=1,clearAirPaceMps=26})
+assert(brakingForRoad.path and brakingForRoad.pathSpeedLimit==26,
+  'a checked pass can use the braking already needed for the road and carries its cap at commitment')
+b.reset()
+local brakingForPath=b.update(surface,ego,{slowCornerLeader},brakeZoneOptions,.04,10,{condition=1,clearAirPaceMps=27})
+assert(not brakingForPath.path and brakingForPath.pathRejection=='entry_speed_loss',
+  'reject a pass that needs substantially more braking than the road does')
+pathModule.check=realCheck
 package.loaded['gt3/raceSoloPlanner']=loadedPlanner
 
 b.reset()
@@ -579,6 +628,15 @@ nearLane.posMiddle.y,nearLane.vel.y=2.34,0
 local clearOverlap=b.update(surface,ego,{nearLane},jointFollow,.04,10)
 assert(clearOverlap.followingGap<0 and not clearOverlap.brakeDemandMps2,
   'use the surveyed side gap even when the bodies overlap longitudinally')
+b.reset()
+local separated=b.update(surface,ego,{nearLane},jointOptions,.04,10,nil,true)
+assert(separated.mode=='hold_lane' and separated.releasedFollowingVehicleId==nearLane.id and not separated.speedCap,
+  'two cars holding separate lanes can race side by side without a following cap')
+local inLane=ahead({id=34,forward=8,longitudinal=10.25,lateral=0,
+  posMiddle={x=48,y=0,z=0},vel={x=6,y=0,z=0}})
+local boxed=b.update(surface,ego,{nearLane,inLane},jointOptions,.04,10,nil,true)
+assert(boxed.followingVehicleId==inLane.id and boxed.speedCap<ego.speed,
+  'a car still in the driven lane keeps its own cap')
 nearLane.vel.y=-1
 local unsafeOverlap=b.update(surface,ego,{nearLane},jointFollow,.04,10)
 assert(unsafeOverlap.collisionVehicleId==33 and unsafeOverlap.brakeDemandMps2>0,
@@ -932,6 +990,7 @@ assert results["openingLane"]["releasedFollowingVehicleId"] == 6
 assert results["openingLane"]["followingVehicleId"] == 7
 assert results["openingWithBlocker"]["collisionVehicleId"] == 7
 assert results["yellow"]["raceFlag"] == 'local_yellow' and results["yellow"]["speedCap"] == 24
+assert abs(results["yellowApproach"]["speedCap"]**2 - (24**2 + 12*100)) < 1e-6
 assert results["blue"]["raceFlag"] == 'blue' and results["blue"]["path"] is None
 assert results["earlyDefense"]["rearThreatDistanceM"] == 19
 
@@ -1017,6 +1076,9 @@ assert(outsideReason=='unreachable_offset','wide pavement does not defeat the tr
 assert(paths.advance(left,5)==20 and paths.advance(left,980)==-5)
 assert(paths.offsetAt(left,0)==0 and paths.offsetAt(left,90)==2.9)
 assert(paths.check(track,left,ego,{leader},10) and paths.check(track,right,ego,{leader},10))
+outsideTracking.offsetLimit=paths.RACE_OFFSET
+assert(paths.check(track,outsideTracking,ego,{},10),
+  'a race pass can use more width when its complete footprint fits the surveyed road')
 local faster={speed=34,width=2.2,length=4.7}
 local feasible,_,curvatureLimit=paths.check(track,left,faster,{},10,0,30,true)
 assert(feasible and curvatureLimit and curvatureLimit<faster.speed,
@@ -1044,11 +1106,12 @@ local _,occupied,_,blockedBy=paths.check(track,left,ego,{leader,crossing},10,nil
 assert(occupied=='traffic_clearance' and blockedBy==12, 'the check identifies which car occupies the opening')
 assert(paths.check(track,right,ego,{leader,crossing},10))
 local sample=track.sampleAtStation
-local junctionMargin=5
+local junctionMargin,junctionCurve=5,0
 function track.sampleAtStation(s)
   local row=sample(s)
   row.tangent={1,0,0}
   row.junction=s>=150 and s<=175
+  if row.junction then row.kL=junctionCurve end
   row.roadHigh=row.junction and 12 or junctionMargin
   return row
 end
@@ -1056,6 +1119,16 @@ local junctionPath=paths.build(track,track.sampleAtStation(50),0,2.9,0,ego.speed
 junctionPath.settledJunction=true
 assert(paths.check(track,junctionPath,ego,{},10,100,35,true),
   'a settled commitment can use the verified road width through a short straight junction')
+local throughJunction=paths.build(track,track.sampleAtStation(135),0,2.9,0,ego.speed,3)
+local _,unverified=paths.check(track,throughJunction,ego,{},10,0,55,true,1)
+assert(unverified=='surface','an ordinary lane change still needs verified junction width')
+throughJunction.verifiedStraightJunctions=true
+assert(paths.check(track,throughJunction,ego,{},10,0,55,true,1),
+  'a checked lane change can use the width shared by both sides of a short straight junction')
+junctionCurve=.004
+local _,curvedJunction=paths.check(track,throughJunction,ego,{},10,0,55,true,1)
+assert(curvedJunction=='surface','do not infer junction width through a turn')
+junctionCurve=0
 junctionMargin=4.2
 local _,junctionRejection=paths.check(track,junctionPath,ego,{},10,100,10,true)
 assert(junctionRejection=='road_clearance','the junction cannot borrow width from the intersecting road')
@@ -1090,6 +1163,20 @@ local reachable,_,immediateLimit=paths.check(track,turn,approaching,{},10,nil,ni
 assert(reachable and not immediateLimit, 'a downstream turn with braking room allows the present speed')
 local _,tooLate=paths.check(track,turn,approaching,{},10,44,20,false,.80)
 assert(tooLate=='transition_grip', 'current speed over the immediate force limit still blocks commitment')
+local forceBudget=track.forceBudget
+function track.forceBudget(speedSq,row)
+  local _,normal,lateral,mu=forceBudget(speedSq,row)
+  return 11,normal,lateral,mu
+end
+local highSpeed={speed=44,width=2.2,length=4.7}
+local _,_,conservative=paths.check(track,turn,highSpeed,{},10,22,40,true,.80)
+turn.joint=true
+local _,_,supported=paths.check(track,turn,highSpeed,{},10,22,40,true,.80)
+assert(conservative and supported and supported>conservative,
+  'a checked lane uses its available braking grip instead of slowing prematurely')
+local _,_,atBend=paths.check(track,turn,highSpeed,{},10,44,20,true,.80)
+assert(atBend and atBend<highSpeed.speed,'the lane still slows for a binding lateral limit')
+track.forceBudget=forceBudget
 track.sampleAtStation=sample
 local steering={wheelbaseM=2.65,points={
   {input=1,wheelAngleRad=.25},{input=0,wheelAngleRad=0},{input=-1,wheelAngleRad=-.25},
@@ -1278,6 +1365,11 @@ assert(b.backoff and b.backoff.id==77,
   'drop back to the gap a corner line needs instead of following nose to tail')
 assert(tightResult.speedCap and tightResult.speedCap<29.5,
   'the backoff has to slow the car to open the gap')
+tightLead.forward,tightLead.longitudinal=11,13.25
+local tacticalGap=b.update(pinchCorner,tightEgo,{tightLead},cornerOn,.05,9,observations)
+assert(tacticalGap.speedCap and tacticalGap.speedCap>=30-1.2 and tacticalGap.speedCap<30,
+  'opening room for a pass should only trim pace when the normal following gap is clear')
+tightLead.forward,tightLead.longitudinal=8,10.25
 b.reset()
 function pinchCorner.sampleAtStation(station)
   return {s=station,kL=0,kN=0,lateral={0,1,0},left={0,1,0},tangent={1,0,0},up={0,0,1},
@@ -1301,6 +1393,10 @@ local wreck={id=88,forward=28,longitudinal=30.25,lateral=0,bodyLength=4.5,width=
 local wreckResult
 for _=1,3 do wreckResult=b.update(pinchCorner,tightEgo,{wreck},yellowOptions,.05,9,observations) end
 assert(wreckResult.path,'pass a stopped car under a local yellow')
+local wreckPath=wreckResult.path
+for _=1,6 do wreckResult=b.update(pinchCorner,tightEgo,{wreck},yellowOptions,.05,9,observations) end
+assert(wreckResult.path==wreckPath and wreckResult.passPhase=='pass',
+  'the yellow permits the checked escape to continue through the next path validation')
 b.reset()
 local mover={id=89,forward=28,longitudinal=30.25,lateral=0,bodyLength=4.5,width=2,
   closing=5,threat=1,vel={x=25,y=0,z=0},speed=25}
@@ -1352,6 +1448,21 @@ local crawlClear=crawlFrom(options)
 assert(crawlClear.path and crawlClear.speedCap and crawlClear.speedCap>0 and not crawlClear.stopHold,
   'the same standstill escape works without a local yellow')
 b.reset()
+local jointYellow={gt3SoloBattlePathEnabled=true,gt3SoloBattleJointEnabled=true,gt3RacecraftLocalYellow=true}
+local withoutPace
+for _=1,3 do withoutPace=b.update(crawlSurface,stuckEgo,{spunRival},jointYellow,.05,9) end
+assert(withoutPace.path and withoutPace.speedCap and withoutPace.speedCap>0,
+  'a stopped driver can find a checked escape with no clear-air pace forecast')
+
+-- Traffic can enter the approach while the last checked path is still cached.
+local secondCar={id=53,forward=9,longitudinal=11.25,lateral=1.23,
+  pos={x=9,y=0,z=0},width=2,length=4.5,vel={x=0,y=0,z=0},
+  dirVec={x=1,y=0,z=0}}
+local twoWrecks=b.update(crawlSurface,stuckEgo,{spunRival,secondCar},jointYellow,.05,9)
+assert(twoWrecks.path==withoutPace.path,'exercise the cap before the scheduled path recheck')
+assert(twoWrecks.followingVehicleId==secondCar.id and twoWrecks.speedCap<withoutPace.speedCap,
+  'releasing the first wreck hold preserves a tighter cap from the second obstacle')
+b.reset()
 -- The exception must stay narrow: a rival still rolling under a local yellow
 -- is not overtaken, and neither is one that is merely slow rather than unable
 -- to move.
@@ -1364,4 +1475,38 @@ b.reset()
 b.reset()
 """)
 
-print("PASS following, stop and release, standstill crawl round a stopped car, isolated opponent caps and both surveyed pass paths")
+lua.execute(r"""
+local b,surface,ego=TEST_BATTLE,TEST_SURFACE,TEST_EGO
+local followOnly={gt3SoloBattleFollowOnly=true,gt3SoloBattleJointEnabled=true}
+local attack={paceProfile='attack'}
+local function observe(car,profile,options)
+  b.reset()
+  return b.update(surface,ego,{car},options or followOnly,.04,9,profile)
+end
+ego.speed,ego.vel.x,ego.vel.y=36,36,0
+local matched=TEST_AHEAD({forward=8,longitudinal=10.25,vel={x=36,y=0,z=0},closing=0})
+assert(observe(matched).speedCap<36,'legacy retains its normal gap cap at matched speed')
+assert(observe(matched,attack).speedCap==nil,'matched speed does not consume clear-air pace')
+local adjacent=TEST_AHEAD({forward=31,longitudinal=33.25,lateral=4,vel={x=24,y=0,z=0},closing=12})
+assert(observe(adjacent,attack).speedCap==nil,'closing in a separate lane does not impose a gap cap')
+adjacent.vel.y=-1.5
+assert(observe(adjacent,attack).followingVehicleId==adjacent.id,
+  'closing toward the occupied lane invokes the normal gap cap beyond the immediate sweep')
+local crossing=TEST_AHEAD({forward=42,longitudinal=44.25,lateral=1,vel={x=27,y=2,z=0},closing=9})
+assert(observe(crossing).speedCap and observe(crossing,attack).speedCap==nil,
+  'an opponent leaving the lane before the cars meet does not cap the approach')
+local immediate=TEST_AHEAD({forward=3,longitudinal=5.25,vel={x=34,y=0,z=0},closing=2})
+local legacy,aware=observe(immediate),observe(immediate,attack)
+assert(aware.brakeDemandMps2==legacy.brakeDemandMps2 and aware.brakeDemandMps2>0,
+  'the closing filter preserves the immediate collision demand')
+local wreck=TEST_AHEAD({forward=8,longitudinal=10.25,vel={x=0,y=0,z=0},closing=36})
+local protected=observe(wreck,attack)
+assert(protected.stopHold and protected.speedCap==0 and protected.brakeDemandMps2>0,
+  'a stopped obstacle keeps stop room and independent emergency braking')
+local yellow={gt3SoloBattleFollowOnly=true,gt3SoloBattleJointEnabled=true,gt3RacecraftLocalYellow=true}
+assert(observe(adjacent,attack,yellow).speedCap<=24,
+  'the footprint forecast leaves the local yellow pace authority in place')
+b.reset()
+""")
+
+print("PASS following, closing and footprint overlap, stop and release, standstill crawl, isolated opponent caps and surveyed pass paths")

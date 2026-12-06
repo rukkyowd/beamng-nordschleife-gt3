@@ -1,0 +1,608 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GT3 garage - E, pit-wall sheet</title>
+<link rel="stylesheet" href="/ui/modules/apps/GT3Shared/gt3-theme.css">
+<style>
+  /* Throwaway craft pass on direction D: a pit-wall timing sheet / race
+     engineer's setup sheet. No nested boxes, no widget chrome: ruled rows, one
+     shared numeric column, one hero figure, changed values marked in the gutter
+     like a diff.
+
+     Two widths, both measured against the real layouts rather than guessed:
+     690 at 1920x1080, 636 at 1280x720 (636 is the widest that clears the stock
+     brake-thermals slot at x 690; the camera rail starts at 946 either way).
+     State colours are the ones session.css already uses: ok #54db94,
+     wait #ffb64d, bad #ff7260. */
+  :root{
+    --mono:ui-monospace,"Cascadia Mono","Consolas","SF Mono","DejaVu Sans Mono",monospace;
+    --ink:#f6f8fa; --ink2:#98a3ae; --mut:#69747f; --dim:#54606b;
+    --rule:rgba(255,255,255,.075); --rule2:rgba(255,255,255,.045);
+    --ok:#54db94; --wait:#ffb64d; --bad:#ff7260;
+    --s1:6px; --s2:10px; --s3:14px; --s4:18px; --s5:24px; --s6:32px;
+  }
+  html,body{margin:0;height:100%;background:#05070a;color:var(--ink);font-family:var(--gt3-font)}
+  [hidden]{display:none!important}
+
+  .top{position:fixed;left:0;right:0;top:0;height:44px;display:flex;align-items:center;gap:var(--s4);
+    padding:0 var(--s3);background:#080b0e;border-bottom:1px solid #1a2128;overflow:hidden;
+    font:600 10.5px var(--gt3-font);letter-spacing:.07em;color:#8d98a3;z-index:9}
+  .top b{color:var(--ink);font-weight:800;letter-spacing:.11em;white-space:nowrap}
+  .top .seg-top{display:flex;gap:2px;padding:2px;background:#0f1216;border:1px solid #1e262e;flex:none}
+  .top .seg-top button{border:0;background:none;color:#7d8893;font:700 10px var(--gt3-font);
+    letter-spacing:.05em;padding:5px 8px;cursor:pointer;white-space:nowrap}
+  .top .seg-top button:hover{color:var(--ink)}
+  .top .seg-top button.on{background:#242c35;color:var(--ink)}
+  .top .sp{margin-left:auto}
+  .top a{color:#8d98a3;text-decoration:none;border-bottom:1px solid #2a333d;padding-bottom:1px;white-space:nowrap}
+  .top a:hover{color:var(--ink)}
+
+  #stage{position:absolute;left:0;top:44px;width:1920px;height:1080px;transform-origin:0 0;overflow:hidden;
+    background:url('bg1.jpg') center/cover no-repeat;
+    --card-w:690px; --rail:262px; --pad:var(--s5)}
+  #stage[data-w="636"]{width:1280px;height:720px;
+    --card-w:636px; --rail:236px; --pad:var(--s4)}
+
+  /* ---------- card ---------- */
+  .card{position:absolute;left:54px;top:50%;transform:translateY(-50%);width:var(--card-w);box-sizing:border-box;
+    display:grid;grid-template-columns:var(--rail) minmax(0,1fr);
+    background:rgba(9,11,14,.975);border:1px solid rgba(255,255,255,.11);
+    box-shadow:0 26px 80px rgba(0,0,0,.62)}
+  .card *{box-sizing:border-box;margin:0;padding:0}
+  .kick{display:block;font:700 9px var(--gt3-font);letter-spacing:.15em;text-transform:uppercase;color:var(--mut);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  h1{font:800 29px/1.03 var(--gt3-font);letter-spacing:-.035em;margin-top:8px;color:var(--ink)}
+  .status{display:flex;align-items:center;gap:8px;margin-top:12px;font:600 11.5px var(--gt3-font);color:#a8c9b6}
+  .status i{width:6px;height:6px;flex:none;border-radius:50%;background:var(--ok);box-shadow:0 0 8px rgba(84,219,148,.55)}
+  .status.busy{color:#d6b487}.status.busy i{background:var(--wait);box-shadow:none}
+  .status.fault{color:#e3b3ab}.status.fault i{background:var(--bad);box-shadow:none}
+
+  .brief{padding:var(--pad) var(--s5) calc(var(--pad) - 6px);border-right:1px solid var(--rule);
+    display:flex;flex-direction:column;min-width:0}
+  .brief section{margin-top:var(--s5)}
+  .brief h2{font:700 9.5px var(--gt3-font);letter-spacing:.16em;text-transform:uppercase;color:var(--mut);margin-bottom:var(--s2)}
+
+  .track{display:flex;gap:var(--s3);align-items:flex-start;margin-top:var(--s5);
+    padding-bottom:var(--s4);border-bottom:1px solid var(--rule2)}
+  .track svg{width:66px;height:66px;flex:none;margin-top:-3px}
+  .track dl{flex:1;min-width:0;display:grid;gap:6px;margin-top:3px}
+  .track dl div{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .track dt{font:600 10px var(--gt3-font);color:var(--mut)}
+  .track dd{font:700 11px var(--mono);color:#dfe4e9;letter-spacing:-.01em}
+
+  .verdict{font:800 21px/1 var(--gt3-font);letter-spacing:-.01em;color:var(--ink);margin-bottom:var(--s2)}
+  .rows{display:grid;gap:7px}
+  .rows div{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .rows dt{font:600 11px var(--gt3-font);color:#8d98a3}
+  .rows dd{font:700 11px var(--mono);color:#dfe4e9;letter-spacing:-.01em}
+  .rows dd.mut{color:#87929d}
+  .rows dd.hot{color:var(--gt3-accent-2)}
+
+  .seg{display:flex;gap:var(--s3);border-bottom:1px solid var(--rule2)}
+  .seg button{position:relative;padding:0 0 7px;border:0;background:none;color:#7d8893;
+    font:700 12px var(--gt3-font);letter-spacing:.01em;cursor:pointer}
+  .seg button.on{color:var(--ink)}
+  .seg button.on:after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:2px;background:var(--gt3-accent)}
+  .stamp{margin-top:auto;padding-top:var(--s5);font:600 9.5px var(--gt3-font);letter-spacing:.07em;color:#5f6a75}
+
+  /* ---------- sheet ---------- */
+  .sheet{padding:var(--pad) var(--s5);display:flex;flex-direction:column;min-width:0}
+  .sheettop{display:flex;justify-content:space-between;align-items:flex-start;gap:var(--s4)}
+  .preset{display:flex;align-items:baseline;gap:8px;margin-top:7px;min-width:0}
+  .preset b{font:800 19px/1 var(--gt3-font);letter-spacing:-.015em;color:var(--ink);
+    white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .edited{font:700 8.5px var(--gt3-font);letter-spacing:.14em;text-transform:uppercase;color:var(--gt3-accent)}
+  .chev{font-size:11px;color:#5f6a75}
+  .hero{text-align:right;line-height:1;flex:none}
+  .hero b{display:block;font:700 30px/1 var(--mono);letter-spacing:-.05em;color:var(--ink)}
+  .hero span{display:block;margin-top:7px;font:700 8.5px var(--gt3-font);letter-spacing:.16em;
+    text-transform:uppercase;color:var(--mut)}
+
+  .presetrow{display:flex;align-items:center;gap:var(--s2);margin-top:var(--s3);padding:8px 10px;
+    background:rgba(255,255,255,.035);border-left:2px solid var(--gt3-accent)}
+  .presetrow input{flex:1;min-width:0;border:0;background:none;color:var(--ink);outline:0;
+    font:700 12.5px var(--mono);letter-spacing:-.01em}
+  .presetrow .hint{font:600 9px var(--gt3-font);color:#7d8893;letter-spacing:.04em;white-space:nowrap}
+  .presetrow button{border:0;background:none;padding:0 2px;color:var(--ink2);
+    font:700 10px var(--gt3-font);letter-spacing:.04em;cursor:pointer}
+  .presetrow button:hover{color:var(--ink)}
+
+  .sheetacts{display:flex;align-items:center;gap:var(--s4);margin-top:var(--s4);
+    padding-bottom:var(--s2);border-bottom:1px solid var(--rule)}
+  .sheetacts button{border:0;background:none;padding:0;color:var(--ink2);
+    font:700 10.5px var(--gt3-font);letter-spacing:.02em;cursor:pointer}
+  .sheetacts button:hover{color:var(--ink)}
+  .sheetacts .note{margin-left:auto;font:600 9.5px var(--gt3-font);letter-spacing:.03em;color:#a8c9b6}
+
+  .grp{padding-top:var(--s4);border-top:1px solid var(--rule2)}
+  .grp:first-child{border-top:0;padding-top:var(--s2)}
+  .grp h2{font:700 9.5px var(--gt3-font);letter-spacing:.16em;text-transform:uppercase;color:var(--mut);margin-bottom:2px}
+
+  .vrow{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto 54px 30px;
+    align-items:baseline;gap:var(--s3);padding:9px 0 9px 10px}
+  .vrow+.vrow{border-top:1px solid var(--rule2)}
+  .vrow.chg:before{content:"";position:absolute;left:0;top:8px;bottom:8px;width:2px;background:var(--gt3-accent)}
+  .lb{font:600 12px var(--gt3-font);color:var(--ink2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .ctl{display:flex;align-items:baseline;gap:4px}
+  .ctl button{width:16px;border:0;background:none;padding:0;color:#515e6b;font:800 15px/1 var(--gt3-font);cursor:pointer}
+  .vrow:hover .ctl button{color:#7d8893}
+  .ctl button:hover{color:var(--ink)}
+  .ctl b{min-width:38px;text-align:right;font:700 17px/1 var(--mono);color:var(--ink);letter-spacing:-.03em}
+  .ctl i{font-style:normal;min-width:18px;font:700 9.5px var(--gt3-font);color:var(--mut);letter-spacing:.02em}
+  .rng{text-align:right;font:600 9px var(--mono);color:#4f5a65;letter-spacing:-.02em;white-space:nowrap}
+  .dl{text-align:right;font:700 10px var(--mono);color:var(--gt3-accent);letter-spacing:-.02em}
+  .read{margin:5px 0 9px 10px;font:600 9.5px var(--gt3-font);color:var(--mut);letter-spacing:.01em}
+  .read b{color:#a8c9b6;font-weight:700}
+
+  .diffline{margin-top:auto;padding-top:var(--s3);border-top:1px solid var(--rule2);
+    font:600 9.5px/1.55 var(--gt3-font);color:var(--mut);letter-spacing:.01em}
+  .diffline b{display:block;margin-bottom:3px;color:var(--gt3-accent);font-weight:700;
+    letter-spacing:.1em;text-transform:uppercase;font-size:9px}
+  .diffline del{color:#7b8794;text-decoration:line-through;margin-right:3px}
+  .diffline em{font-style:normal;font:700 10px var(--mono);color:var(--ink)}
+
+  /* ---------- loading ---------- */
+  .skeleton{display:grid;gap:var(--s3);padding:var(--pad) 0 var(--s5)}
+  .skeleton i{display:block;height:9px;border-radius:2px;
+    background:linear-gradient(90deg,#161b21,#242b33,#161b21);background-size:220% 100%;
+    animation:shim 1.2s linear infinite}
+  .skeleton i:nth-child(2){width:84%}
+  .skeleton i:nth-child(3){width:66%}
+  @keyframes shim{from{background-position:120% 0}to{background-position:-120% 0}}
+  .loadnote{font:600 10px var(--gt3-font);color:#5f6a75;letter-spacing:.04em}
+  body[data-state="loading"] .sheettop,
+  body[data-state="loading"] .sheetacts,
+  body[data-state="loading"] .grps,
+  body[data-state="loading"] .diffline,
+  body[data-state="loading"] .track,
+  body[data-state="loading"] .brief .last,
+  body[data-state="loading"] .brief .drive,
+  body[data-state="loading"] .brief .pos,
+  body[data-state="loading"] .brief .stamp{display:none}
+
+  /* ---------- footer ---------- */
+  .foot{grid-column:1/-1;border-top:1px solid rgba(255,255,255,.09)}
+  .err{display:flex;align-items:flex-start;gap:var(--s3);padding:var(--s3) var(--s5);
+    border-top:1px solid rgba(255,114,96,.3);background:rgba(255,114,96,.06)}
+  .err p{flex:1;min-width:0;font:600 10.5px/1.45 var(--gt3-font);color:#f0c6bf}
+  .err p b{display:block;margin-bottom:3px;font:700 9px var(--gt3-font);
+    letter-spacing:.14em;text-transform:uppercase;color:var(--bad)}
+  .err button{border:1px solid #5a4a48;background:none;color:#f0c6bf;
+    font:700 10.5px var(--gt3-font);padding:6px 11px;white-space:nowrap;cursor:pointer}
+  .err button:hover{border-color:#a2706a;color:#fff}
+
+  .checks{list-style:none;display:flex;flex-wrap:wrap;gap:6px 20px;padding:9px var(--s5);
+    border-top:1px solid var(--rule);background:rgba(255,255,255,.022)}
+  .checks li{display:flex;align-items:center;gap:7px;font:600 9.5px var(--gt3-font);
+    color:#c7d0da;letter-spacing:.02em}
+  .checks i{width:6px;height:6px;flex:none;border-radius:50%;background:#6d7783}
+  .checks .ok i{background:var(--ok)}
+  .checks .wait i{background:var(--wait)}
+  .checks .bad i{background:var(--bad)}
+  .checks small{font:600 9px var(--gt3-font);color:#87929d;letter-spacing:0}
+
+  .diag{border-top:1px solid var(--rule);padding:var(--s3) var(--s5) var(--s4);background:#0b0e12}
+  .diag header{display:flex;align-items:center;gap:var(--s3);margin-bottom:var(--s2)}
+  .diag h4{font:700 9.5px var(--gt3-font);letter-spacing:.16em;text-transform:uppercase;color:var(--mut);margin-right:auto}
+  .diag header button{border:0;background:none;padding:0;color:#87929d;font:700 10px var(--gt3-font);cursor:pointer}
+  .diag header button:hover{color:var(--ink)}
+  .diag dl{display:grid;grid-template-columns:74px minmax(0,1fr);gap:4px var(--s3);margin-bottom:var(--s2)}
+  .diag dt{font:600 10px var(--gt3-font);color:var(--mut);white-space:nowrap}
+  .diag dd{font:600 9.5px var(--mono);color:#dce2e8;letter-spacing:-.01em;overflow-wrap:anywhere}
+  .diag pre{max-height:96px;overflow:auto;padding:7px 9px;border:1px solid #1e262e;background:#0f1317;
+    color:#aebac5;font:500 9.5px/1.4 var(--mono);white-space:pre-wrap;overflow-wrap:anywhere}
+
+  .meta{display:flex;align-items:center;gap:var(--s3);padding:10px var(--s5)}
+  .meta button{border:0;background:none;padding:0;color:#87929d;font:700 10.5px var(--gt3-font);cursor:pointer}
+  .meta button:hover{color:var(--ink)}
+  .meta .stamp{margin:0 0 0 auto;padding:0;display:flex;align-items:center;gap:7px;
+    font:600 9.5px var(--gt3-font);letter-spacing:.05em}
+  .meta .stamp i{width:6px;height:6px;border-radius:50%;background:var(--ok);flex:none}
+  .padprompt{display:flex;align-items:center;gap:6px;font:600 9.5px var(--gt3-font);
+    letter-spacing:.04em;color:#87929d}
+  .padprompt b{color:var(--gt3-accent-2);font-weight:800}
+
+  .start{position:relative;display:flex;align-items:center;justify-content:space-between;width:100%;
+    height:54px;padding:0 var(--s5);border:0;background:var(--gt3-accent);color:#160905;
+    font:800 15px var(--gt3-font);letter-spacing:.005em;cursor:pointer;overflow:hidden}
+  .start .label,.start .key{position:relative;z-index:1}
+  .start .key{font:700 9.5px var(--gt3-font);letter-spacing:.16em;text-transform:uppercase;color:rgba(22,9,5,.6)}
+  .start .hold{position:absolute;left:0;top:0;bottom:0;background:rgba(22,9,5,.24)}
+  .start[disabled]{background:#242b33;color:#8b96a1;cursor:not-allowed}
+  .start[disabled] .key{color:#5f6a75}
+
+  /* ---------- states ---------- */
+  /* Applying / blocked: every control in the real card carries ng-disabled
+     while the session is busy, so the mock dims the whole sheet, not one row. */
+  body[data-state="applying"] .vrow,
+  body[data-state="blocked"] .vrow{opacity:.45}
+  body[data-state="applying"] .vrow.chg{opacity:.7}
+  body[data-state="applying"] .seg button,
+  body[data-state="blocked"] .seg button{opacity:.5}
+
+  body[data-state="pad"] .vrow[data-key="brake"]{background:rgba(255,255,255,.04);
+    box-shadow:inset 0 0 0 1px rgba(246,248,250,.5)}
+  body[data-state="pad"] .vrow[data-key="brake"] .ctl button{color:#c7d0da}
+  /* The start button is full-bleed, so pad focus is drawn inside it rather than
+     outside the card edge: a dark ring 4 px in, visible on the accent. */
+  body[data-state="pad"] .start{outline:2px solid #160905;outline-offset:-5px}
+
+  /* ---------- camera rail, unchanged ---------- */
+  .side{position:absolute;right:54px;top:42px;width:280px;display:grid;gap:9px}
+  .side .preview{justify-self:end;padding:7px 12px;border:1px solid #414854;border-radius:3px;
+    background:#242a33;color:#f1f4f7;font:700 11px var(--gt3-font)}
+  .side .cam{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:4px;
+    background:#0f1216;border:1px solid #353c45}
+  .side .cam span{padding:7px 2px;text-align:center;font:700 10.5px var(--gt3-font);background:#1c2129;color:#cbd4df}
+  .side .cam span.on{background:#343c48;border:1px solid #727d8b}
+  .side .feed{padding:10px 12px;border:1px solid #434b54;background:rgba(13,17,21,.94)}
+  .side .feed h3{font:800 10px var(--gt3-font);letter-spacing:.1em;text-transform:uppercase;color:#aebac5;margin:0 0 5px}
+  .side .feed h3 small{float:right;font-weight:600;letter-spacing:0;text-transform:none;color:#b5c1cf}
+  .side .car{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:8px;align-items:center;
+    padding:5px 0;border-top:1px solid #2b3138;font:700 11px var(--gt3-font);color:#e6ebef}
+  .side .car b{color:#ff9968}
+  .side .car strong{font:700 10.5px var(--gt3-font);font-variant-numeric:tabular-nums}
+  .side .car strong small{font-weight:600;color:#abb5c0}
+
+  /* ---------- 1280x720 reflow ---------- */
+  /* 720p: the rail is 236 wide, so the circuit name loses its prefix rather than
+     ending in an ellipsis. The map and the facts say which track it is. */
+  #stage[data-w="636"] .kick .reg{display:none}
+  #stage[data-w="636"] h1{font-size:25px;margin-top:7px}
+  #stage[data-w="636"] .status{margin-top:9px;font-size:11px}
+  #stage[data-w="636"] .brief{padding:18px 20px 12px}
+  #stage[data-w="636"] .track{margin-top:16px;padding-bottom:14px}
+  #stage[data-w="636"] .track svg{width:56px;height:56px;margin-top:-1px}
+  #stage[data-w="636"] .track dl{gap:4px;margin-top:0}
+  #stage[data-w="636"] .brief section{margin-top:17px}
+  #stage[data-w="636"] .brief h2{margin-bottom:7px}
+  #stage[data-w="636"] .verdict{font-size:18px;margin-bottom:7px}
+  #stage[data-w="636"] .rows{gap:5px}
+  #stage[data-w="636"] .seg{gap:12px}
+  #stage[data-w="636"] .seg button{font-size:11.5px;padding-bottom:6px}
+  #stage[data-w="636"] .stamp{padding-top:16px;font-size:9px}
+  #stage[data-w="636"] .sheet{padding:18px 20px 16px}
+  #stage[data-w="636"] .preset b{font-size:17px}
+  #stage[data-w="636"] .hero b{font-size:26px}
+  #stage[data-w="636"] .hero span{margin-top:5px;font-size:8px}
+  #stage[data-w="636"] .sheetacts{margin-top:14px;gap:14px}
+  #stage[data-w="636"] .grp{padding-top:14px}
+  #stage[data-w="636"] .grp h2{margin-bottom:1px}
+  #stage[data-w="636"] .vrow{grid-template-columns:minmax(0,1fr) auto 50px 28px;gap:11px;padding:7px 0 7px 9px}
+  #stage[data-w="636"] .ctl b{font-size:16px;min-width:34px}
+  #stage[data-w="636"] .ctl button{width:14px;font-size:14px}
+  #stage[data-w="636"] .ctl i{min-width:16px;font-size:9px}
+  #stage[data-w="636"] .lb{font-size:11.5px}
+  #stage[data-w="636"] .rng{font-size:8.5px}
+  #stage[data-w="636"] .read{font-size:9px;margin:4px 0 8px 9px}
+  #stage[data-w="636"] .diffline{font-size:9px;padding-top:10px}
+  #stage[data-w="636"] .meta{padding:8px 20px}
+  #stage[data-w="636"] .checks{padding:7px 20px;gap:5px 16px}
+  #stage[data-w="636"] .checks li{font-size:9px}
+  /* 720p: the drawer must not push the card past the frame, so the pairs go two
+     across and the JSON block is not rendered (Copy JSON still is). */
+  #stage[data-w="636"] .diag{padding:10px 20px 11px;max-height:124px;overflow:auto}
+  #stage[data-w="636"] .diag pre{display:none}
+  #stage[data-w="636"] .diag dl{grid-template-columns:70px minmax(0,1fr) 70px minmax(0,1fr);gap:3px 10px;margin-bottom:0}
+  /* While the drawer is open the explanatory lines step aside: on a 720p frame
+     the debug table and the prose cannot both be worth their height. */
+  body[data-state="diag"] #stage[data-w="636"] .read,
+  body[data-state="diag"] #stage[data-w="636"] .diffline{display:none}
+  #stage[data-w="636"] .start{height:50px;padding:0 20px;font-size:14px}
+  #stage[data-w="636"] .side{right:20px;top:26px;width:240px;gap:7px}
+  #stage[data-w="636"] .side .preview{padding:6px 10px;font-size:10px}
+  #stage[data-w="636"] .side .cam span{padding:6px 2px;font-size:9.5px}
+  #stage[data-w="636"] .side .feed{padding:8px 10px}
+  #stage[data-w="636"] .side .feed h3{font-size:9px;margin-bottom:4px}
+  #stage[data-w="636"] .side .car{font-size:10px;padding:4px 0}
+</style>
+</head>
+<body data-state="ready">
+<div class="top">
+  <b>E &middot; PIT-WALL SHEET</b>
+  <div class="seg-top" role="group" aria-label="Card state">
+    <button data-s="ready" class="on">Ready</button>
+    <button data-s="applying">Applying</button>
+    <button data-s="blocked">Blocked</button>
+    <button data-s="error">Error</button>
+    <button data-s="loading">Loading</button>
+    <button data-s="preset">Preset save</button>
+    <button data-s="diag">Diagnostics</button>
+    <button data-s="pad">Pad focus</button>
+  </div>
+  <div class="seg-top" role="group" aria-label="Stage size">
+    <button data-w="690" class="on">1920&times;1080 &middot; 690</button>
+    <button data-w="636">1280&times;720 &middot; 636</button>
+  </div>
+  <a class="sp" href="garage-overhaul.html">A&ndash;D compare</a>
+</div>
+
+<div id="stage" data-w="690">
+  <article class="card">
+    <aside class="brief">
+      <span class="kick"><span class="reg">N&uuml;rburgring </span>Nordschleife</span>
+      <h1>GT3 Garage</h1>
+      <p class="status" id="status"><i></i><span id="statusText">Ready to start</span></p>
+
+      <div class="track">
+        <svg viewBox="0 0 200 200" aria-hidden="true">
+          <path id="tp" fill="none" stroke="#4b5560" stroke-width="5" stroke-linejoin="round"></path>
+          <circle cx="75.7" cy="170.3" r="3.6" fill="#ff5a14"></circle>
+        </svg>
+        <dl>
+          <div><dt>Length</dt><dd>20.76 km</dd></div>
+          <div><dt>Sections</dt><dd>48</dd></div>
+          <div><dt>Climb</dt><dd>293 m</dd></div>
+          <div><dt>Surface</dt><dd>Asphalt</dd></div>
+        </dl>
+      </div>
+
+      <section class="last">
+        <h2>Last run</h2>
+        <p class="verdict">DNF</p>
+        <dl class="rows">
+          <div><dt>Grid</dt><dd>P1 / 3</dd></div>
+          <div><dt>Best lap</dt><dd class="mut">&mdash;</dd></div>
+          <div><dt>Gap S1</dt><dd class="hot">+0.700</dd></div>
+          <div><dt>Gap S2</dt><dd>+0.000</dd></div>
+        </dl>
+      </section>
+
+      <section class="drive">
+        <h2>Who drives</h2>
+        <div class="seg" role="group" aria-label="Who drives">
+          <button class="on">You</button><button>AI</button>
+        </div>
+      </section>
+
+      <section class="pos">
+        <h2>Starting position</h2>
+        <div class="seg" role="group" aria-label="Starting position">
+          <button class="on">P1</button><button>P2</button><button>P3</button>
+        </div>
+      </section>
+
+      <p class="stamp">GT3 HUD v4 &middot; 2026-12-05</p>
+    </aside>
+
+    <div class="sheet">
+      <div class="sheettop">
+        <div>
+          <span class="kick">Setup</span>
+          <p class="preset"><b>Default</b><span class="edited">edited</span><span class="chev">&#9662;</span></p>
+        </div>
+        <p class="hero"><b>4.9</b><span>laps of fuel</span></p>
+      </div>
+
+      <div class="presetrow" id="presetRow" hidden>
+        <input id="presetInput" value="Nordschleife dry" maxlength="24" aria-label="Preset name">
+        <span class="hint">Enter to save</span>
+        <button>Save</button><button>Cancel</button>
+      </div>
+
+      <div class="sheetacts">
+        <button>Revert</button>
+        <button>Save as&hellip;</button>
+        <span class="note" id="note"></span>
+      </div>
+
+      <div class="grps">
+        <div class="grp">
+          <h2>Fuel &amp; brakes</h2>
+          <div class="vrow" data-key="fuel">
+            <span class="lb">Fuel</span>
+            <span class="ctl"><button aria-label="Less fuel">&#8249;</button><b>37</b><i>L</i><button aria-label="More fuel">&#8250;</button></span>
+            <span class="rng">18&ndash;120</span><span class="dl"></span>
+          </div>
+          <p class="read">58.4 L used last run &middot; <b>2.6 L/lap</b> &middot; 38 L for the race</p>
+          <div class="vrow chg" data-key="brake">
+            <span class="lb">Brake bias</span>
+            <span class="ctl"><button aria-label="Less brake bias">&#8249;</button><b>60</b><i>%</i><button aria-label="More brake bias">&#8250;</button></span>
+            <span class="rng">50&ndash;68</span><span class="dl">&minus;2</span>
+          </div>
+        </div>
+
+        <div class="grp">
+          <h2>Driver aids</h2>
+          <div class="vrow" data-key="tc">
+            <span class="lb">Traction</span>
+            <span class="ctl"><button aria-label="Less traction control">&#8249;</button><b>7</b><i></i><button aria-label="More traction control">&#8250;</button></span>
+            <span class="rng">0&ndash;10</span><span class="dl"></span>
+          </div>
+          <div class="vrow" data-key="abs">
+            <span class="lb">ABS</span>
+            <span class="ctl"><button aria-label="Less ABS">&#8249;</button><b>3</b><i></i><button aria-label="More ABS">&#8250;</button></span>
+            <span class="rng">0&ndash;12</span><span class="dl"></span>
+          </div>
+        </div>
+
+        <div class="grp">
+          <h2>Cold pressures</h2>
+          <div class="vrow" data-key="pfront">
+            <span class="lb">Front</span>
+            <span class="ctl"><button aria-label="Lower front pressure">&#8249;</button><b>29</b><i>psi</i><button aria-label="Raise front pressure">&#8250;</button></span>
+            <span class="rng">18&ndash;36</span><span class="dl"></span>
+          </div>
+          <div class="vrow chg" data-key="prear">
+            <span class="lb">Rear</span>
+            <span class="ctl"><button aria-label="Lower rear pressure">&#8249;</button><b>28</b><i>psi</i><button aria-label="Raise rear pressure">&#8250;</button></span>
+            <span class="rng">18&ndash;36</span><span class="dl">+1</span>
+          </div>
+        </div>
+
+        <div class="grp">
+          <h2>Aero</h2>
+          <div class="vrow" data-key="wing">
+            <span class="lb">Rear wing</span>
+            <span class="ctl"><button aria-label="Less rear wing">&#8249;</button><b>8</b><i>&deg;</i><button aria-label="More rear wing">&#8250;</button></span>
+            <span class="rng">2&ndash;12</span><span class="dl"></span>
+          </div>
+          <p class="read">Front splitter fixed by the car</p>
+        </div>
+      </div>
+
+      <div class="skeleton" id="skeleton" hidden aria-hidden="true"><i></i><i></i><i></i></div>
+      <p class="loadnote" id="loadnote" hidden>Waiting for the session handshake</p>
+
+      <p class="diffline"><b>Changed since loaded</b>Brake bias <del>62</del><em>60</em> &middot; Rear pressure <del>27</del><em>28</em></p>
+    </div>
+
+    <footer class="foot" id="foot">
+      <!-- The list comes first: it says what is wrong, the row under it offers the
+           only action. Keeping the strip above the alert stopped the error state
+           reading as two unrelated notices. -->
+      <ul class="checks" id="checks" role="status" aria-label="Start race readiness" hidden></ul>
+
+      <div class="err" id="errRow" hidden>
+        <p role="alert"><b>Setup not applied</b><span id="errText">The Nordschleife scenery did not load in 90 s, so the setup was never sent to the car.</span></p>
+        <button>Restart session</button>
+      </div>
+
+      <div class="meta" id="meta">
+        <button>Native tuning</button>
+        <span class="padprompt" id="padPrompt" hidden><b>A</b> hold &middot; start race</span>
+        <button class="stamp"><i></i>GT3 HUD v4 &middot; Lua live</button>
+      </div>
+
+      <section class="diag" id="diag" role="dialog" aria-label="GT3 diagnostics" hidden>
+        <header>
+          <h4>Diagnostics</h4>
+          <button>Dump log</button><button>Copy JSON</button><button>Close</button>
+        </header>
+        <dl>
+          <dt>Lua link</dt><dd>live &middot; 42 ms ago</dd>
+          <dt>Build</dt><dd>GT3 HUD v4 &middot; 8121b9e</dd>
+          <dt>Payload</dt><dd>session.state &middot; GARAGE_WARMUP</dd>
+          <dt>Frame</dt><dd>41288</dd>
+          <dt>Element</dt><dd>bng-app-slot_15</dd>
+          <dt>Engine calls</dt><dd>128</dd>
+          <dt>Last call</dt><dd>changeSetup &quot;brakeBias&quot; 60</dd>
+          <dt>Last error</dt><dd>none</dd>
+        </dl>
+        <pre>{"ready":true,"waiting":false,"grid":3,"slot":1,"setup":{"fuel":37,"brakeBias":60,"tc":7,"abs":3,"pFront":29,"pRear":28,"wing":8},"lastRun":{"result":"DNF","bestLap":null}}</pre>
+      </section>
+
+      <button class="start" id="start">
+        <span class="hold" id="hold" hidden></span>
+        <span class="label" id="startLabel">Begin rolling start</span>
+        <span class="key" id="startKey">hold A</span>
+      </button>
+    </footer>
+  </article>
+
+  <div class="side">
+    <div class="preview">Fullscreen preview</div>
+    <div class="cam">
+      <span class="on">Pit box</span><span>Trackside</span><span>AI chase</span>
+      <span>Gantry</span><span>Detail</span><span>Drone</span>
+    </div>
+    <div class="feed">
+      <h3>AI warm-up <small>2 / 2 rolling</small></h3>
+      <div class="car"><b>#2</b><span>L. Weber</span><strong>120 <small>km/h</small></strong></div>
+      <div class="car"><b>#9</b><span>M. Jager</span><strong>110 <small>km/h</small></strong></div>
+    </div>
+  </div>
+</div>
+
+<script src="garage-track.js"></script>
+<script>
+(function () {
+  var stage = document.getElementById('stage');
+  document.getElementById('tp').setAttribute('d', window.GT3_TRACK || '');
+
+  /* One entry per card state. Everything the states change is a label, a class
+     or a block being present; no state adds a modal or a new region. */
+  var STATES = {
+    ready: {status: 'Ready to start', tone: 'ok', start: 'Begin rolling start', key: 'hold A'},
+    applying: {
+      status: 'Applying setup\u2026', tone: 'busy', start: 'Applying setup\u2026', key: '', off: true,
+      checks: [['ok', 'Garage ready'], ['wait', 'Setup applied'], ['ok', 'Route loaded']]
+    },
+    blocked: {
+      status: 'Waiting on scenery', tone: 'busy', start: 'Begin rolling start', key: '', off: true,
+      checks: [['ok', 'Garage ready'], ['ok', 'Setup applied'], ['bad', 'Route loaded', 'no scenery']]
+    },
+    error: {
+      status: 'Session error', tone: 'fault', error: true,
+      checks: [['ok', 'Garage ready'], ['bad', 'Setup applied'], ['bad', 'Route loaded']]
+    },
+    loading: {status: 'Connecting\u2026', tone: 'busy', loading: true},
+    preset: {status: 'Ready to start', tone: 'ok', preset: true, note: 'Saved Nordschleife dry'},
+    diag: {status: 'Ready to start', tone: 'ok', diag: true},
+    pad: {status: 'Ready to start', tone: 'ok', pad: true, hold: 38, start: 'Hold\u2026', key: ''}
+  };
+
+  function apply(name) {
+    var s = STATES[name] || STATES.ready;
+    document.body.setAttribute('data-state', name);
+
+    var status = document.getElementById('status');
+    status.className = 'status' + (s.tone === 'busy' ? ' busy' : s.tone === 'fault' ? ' fault' : '');
+    document.getElementById('statusText').textContent = s.status;
+
+    var checks = document.getElementById('checks');
+    if (s.checks) {
+      checks.innerHTML = s.checks.map(function (c) {
+        return '<li class="' + c[0] + '"><i aria-hidden="true"></i>' + c[1] +
+          (c[2] ? '<small>' + c[2] + '</small>' : '') + '</li>';
+      }).join('');
+      checks.hidden = false;
+    } else {
+      checks.hidden = true;
+    }
+
+    document.getElementById('errRow').hidden = !s.error;
+    var start = document.getElementById('start');
+    start.hidden = !!s.error || !!s.loading;
+    start.disabled = !!s.off;
+    document.getElementById('startLabel').textContent = s.start || 'Begin rolling start';
+    document.getElementById('startKey').textContent = s.key === undefined ? 'hold A' : s.key;
+    var hold = document.getElementById('hold');
+    hold.hidden = !s.hold;
+    hold.style.width = (s.hold || 0) + '%';
+
+    document.getElementById('presetRow').hidden = !s.preset;
+    document.getElementById('note').textContent = s.note || '';
+    document.getElementById('diag').hidden = !s.diag;
+    document.getElementById('padPrompt').hidden = !s.pad;
+    document.getElementById('skeleton').hidden = !s.loading;
+    document.getElementById('loadnote').hidden = !s.loading;
+    document.getElementById('foot').hidden = !!s.loading;
+
+    Array.prototype.forEach.call(document.querySelectorAll('[data-s]'), function (b) {
+      b.classList.toggle('on', b.getAttribute('data-s') === name);
+    });
+  }
+
+  function fit() {
+    var compact = stage.getAttribute('data-w') === '636';
+    var w = compact ? 1280 : 1920, h = compact ? 720 : 1080;
+    var s = Math.min((window.innerWidth - 24) / w, (window.innerHeight - 44 - 24) / h);
+    stage.style.transform = 'scale(' + s + ')';
+  }
+
+  Array.prototype.forEach.call(document.querySelectorAll('[data-s]'), function (b) {
+    b.addEventListener('click', function () { apply(b.getAttribute('data-s')); });
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-w]'), function (b) {
+    b.addEventListener('click', function () {
+      stage.setAttribute('data-w', b.getAttribute('data-w'));
+      Array.prototype.forEach.call(document.querySelectorAll('[data-w]'), function (o) {
+        o.classList.toggle('on', o === b);
+      });
+      fit();
+    });
+  });
+
+  var q = new URLSearchParams(window.location.search);
+  stage.setAttribute('data-w', q.get('w') === '636' ? '636' : '690');
+  Array.prototype.forEach.call(document.querySelectorAll('[data-w]'), function (o) {
+    o.classList.toggle('on', o.getAttribute('data-w') === stage.getAttribute('data-w'));
+  });
+  apply(STATES[q.get('s')] ? q.get('s') : 'ready');
+  window.addEventListener('resize', fit);
+  fit();
+})();
+</script>
+</body>
+</html>

@@ -64,6 +64,7 @@ REQUIRED = (
     "gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/script.lua",
     "gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/preview.jpg",
     "lua/ge/extensions/gt3SessionFlow.lua",
+    "lua/ge/extensions/gt3RaceDiag.lua",
     "lua/ge/extensions/gt3RaceControl.lua",
     "lua/ge/extensions/gt3CrewChief.lua",
     "lua/common/gt3/nativeSurface650.lua",

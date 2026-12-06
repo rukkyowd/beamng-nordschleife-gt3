@@ -1,8 +1,11 @@
 local M={}
 M.MAX_OFFSET=3.0
+M.RACE_OFFSET=3.7
 local MAX_RECOVERY_OFFSET=3.85
 M.MIN_ROAD_MARGIN=.30
 M.CORNER_ROAD_MARGIN=.20
+M.PACE_ROAD_MARGIN=.15
+local PACE_TRACKING_RESERVE=.30
 local abs,min,max,sqrt=math.abs,math.min,math.max,math.sqrt
 
 local function clamp(x,lo,hi) return max(lo,min(hi,x)) end
@@ -37,6 +40,15 @@ function M.offsetAt(path,distance)
   return blendOffset(path.initial,path.target,path.slope,path.transition,distance)
 end
 
+function M.laneChangeLoad(path,distance)
+  if path.recovery then return 1 end
+  if distance>path.transition+4 then return 0 end
+  local before=M.offsetAt(path,distance-4)
+  local middle=M.offsetAt(path,distance)
+  local after=M.offsetAt(path,distance+4)
+  return clamp((max(before,middle,after)-min(before,middle,after))/.32,0,1)
+end
+
 function M.setAnchors(path,anchors)
   local previous=0
   for _,anchor in ipairs(anchors) do
@@ -61,11 +73,19 @@ end
 function M.sample(surface,path,station)
   local position,row,offset=point(surface,path,station)
   if not position then return nil end
-  if path.gripLimited and M.advance(path,station)>=path.transition+.5 then
+  local distance=M.advance(path,station)
+  if path.paceLine and (distance < -2.5 or distance > path.transition+2.5) then return row,0 end
+  if path.paceLine then
+    local baseline=dot(row.left,sub(row.preferred,row.center))
+    row.paceBaseClearance=min(row.high-baseline,baseline-row.low)
+  end
+  local parallel=path.paceLine and offset==M.offsetAt(path,distance-2.5) and offset==M.offsetAt(path,distance+2.5)
+  if path.gripLimited and (parallel or distance>=path.transition+.5) then
     -- A settled lane is a parallel curve. Second differences of the offset
     -- spline across survey knots can invent lateral load on a straight.
     local scale=1-row.kL*offset
     if scale<=.2 then return nil end
+    if path.paceLine then row.pathDistanceScale=scale end
     row.kL,row.kN=row.kL/scale,row.kN/scale
     row.preferred=position
     return row,offset
@@ -78,6 +98,10 @@ function M.sample(surface,path,station)
   local lengthSq=dot(tangent,tangent)
   if lengthSq<1e-6 then return nil end
   local length=sqrt(lengthSq)
+  if path.paceLine then
+    local base=sub(afterRow.preferred,beforeRow.preferred)
+    row.pathDistanceScale=length/max(.1,sqrt(dot(base,base)))
+  end
   local current=position
   local baseL,baseN=0,0
   if path.gripLimited then
@@ -97,6 +121,58 @@ function M.sample(surface,path,station)
   row.tangent={tangent[1]/length,tangent[2]/length,tangent[3]/length}
   row.preferred=position
   return row,offset
+end
+
+local function paceRoadMargin(row,position,right,halfWidth,kerbs)
+  if not row or row.junction or not row.roadLow or not row.roadHigh then return nil end
+  local low,high=row.roadLow,row.roadHigh
+  if kerbs then
+    low=low-(row.exitKerbRightM or 0)
+    high=high+(row.exitKerbLeftM or 0)
+  end
+  local offset=dot(row.left,sub(position,row.center))
+  local width=right and halfWidth*abs(dot(row.left,right)) or halfWidth
+  local left,starboard=high-offset-width,offset-low-width
+  return min(left,starboard),left<starboard and 1 or -1
+end
+
+function M.paceBodyMargin(surface,row,front,direction,right,width,length,kerbs)
+  local margin,side=paceRoadMargin(row,front,right,width*.5,kerbs)
+  if not margin then return nil end
+  local rear={front[1]-direction[1]*length,front[2]-direction[2]*length,front[3]-direction[3]*length}
+  local rearStation=row.s-dot(row.tangent,direction)*length/max(.5,row.parameterSpeed or 1)
+  local rearMargin,rearSide=paceRoadMargin(surface.sampleAtStation(rearStation),rear,right,width*.5,kerbs)
+  if not rearMargin then return nil end
+  if rearMargin<margin then return rearMargin,rearSide end
+  return margin,side
+end
+
+function M.pacePathMargin(surface,path,station,width,length,error,checkFootprint)
+  local row=M.sample(surface,path,station)
+  if not row then return nil end
+  local lever=surface.profile.steeringCalibration.frontReferenceToRearAxleM
+  local direction,right=surface.frontBodyFrame(row.tangent,row.up,row.kL,lever)
+  local p,l=row.preferred,row.lateral
+  local front={p[1]+error*l[1],p[2]+error*l[2],p[3]+error*l[3]}
+  local margin,side=M.paceBodyMargin(surface,row,front,direction,right,width,length,path.exitKerbs)
+  if checkFootprint and margin and surface.footprint then
+    local footprint=surface.footprint(front,direction,right,width,length,path.exitKerbs,true)
+    if not footprint.complete then return nil end
+    margin=min(margin,footprint.minClearanceL,footprint.minClearanceR)
+  end
+  return margin,side
+end
+
+function M.checkPaceLine(surface,path,width,length,step)
+  local clearance=math.huge
+  local segments=math.ceil(path.transition/step)
+  for i=0,segments do
+    local station=path.station+path.transition*i/segments
+    local margin=M.pacePathMargin(surface,path,station,width,length,0,step<=.5)
+    if not margin or margin<M.PACE_ROAD_MARGIN+PACE_TRACKING_RESERVE then return nil end
+    clearance=min(clearance,margin)
+  end
+  return clearance
 end
 
 function M.build(surface,reference,initial,target,slope,speed,commitment)
@@ -140,13 +216,11 @@ end
 
 -- Use the same bank, load, aero and tire condition as the trajectory
 -- planner, with more lateral reserve for a path shared with traffic.
-local function lateralSpeedLimit(surface,row,speed,condition,aeroScale)
-  local forceRow={kL=row.kL,kN=row.kN,up=row.up,lateral=row.lateral,
-    conditionScale=condition,frictionMult=1,gripReserve=.93,maximumCompression=.25*9.80665,aeroScale=aeroScale}
+local function lateralSpeedLimit(surface,forceRow,speed,laneChangeLoad)
   local function feasible(testSpeed)
     local _,normal,lateral,mu=surface.forceBudget(testSpeed*testSpeed,forceRow)
     return normal>=(surface.profile.minimumNormalLoadG or .50)*9.80665
-      and abs(lateral)<=.84*mu*normal
+      and abs(lateral)<=(1-.16*laneChangeLoad)*mu*normal
   end
   if feasible(speed) then return nil end
   local low,high=0,speed
@@ -185,15 +259,16 @@ function M.earliestArrival(distance,speed,departure)
   return (maxSpeed-speed)/accel+(distance-accelerationDistance)/maxSpeed
 end
 
-local function settledJunctionBounds(surface,station,row,offset)
-  if abs(row.kL)>.0015 then return nil end
-  local base=dot(row.left,sub(row.preferred,row.center))-offset*dot(row.left,row.lateral)
-  local low,high=row.roadLow-base,row.roadHigh-base
+function M.straightJunctionBounds(surface,station)
+  local route=surface.sampleAtStation(station)
+  if not route or abs(route.kL)>.0015 or not route.roadLow or not route.roadHigh then return nil end
+  local base=dot(route.left,sub(route.preferred,route.center))
+  local low,high=route.roadLow-base,route.roadHigh-base
   for _,direction in ipairs({-1,1}) do
     local edge
     for distance=5,40,5 do
       local sample=surface.sampleAtStation(station+direction*distance)
-      if not sample or abs(sample.kL)>.0015 or dot(sample.tangent,row.tangent)<.999 then return nil end
+      if not sample or abs(sample.kL)>.0015 or dot(sample.tangent,route.tangent)<.999 then return nil end
       if not sample.junction then edge=sample;break end
     end
     if not edge or not edge.roadLow or not edge.roadHigh then return nil end
@@ -212,7 +287,7 @@ function M.check(surface,path,ego,traffic,braking,progress,horizon,allowSlow,con
   local width,halfLength=ego.width*.5,ego.length*.5
   local minimumClearance=math.huge
   local speedLimit=math.huge
-  local maxOffset=max(path.recovery and MAX_RECOVERY_OFFSET or M.MAX_OFFSET,abs(path.initial))
+  local maxOffset=max(path.recovery and MAX_RECOVERY_OFFSET or path.offsetLimit or M.MAX_OFFSET,abs(path.initial))
   local roadReserve=M.MIN_ROAD_MARGIN
   if path.kind=='late_apex' or path.kind=='inside_brake' or path.kind=='switchback' then
     -- A corner attack line runs closer to the edge than a settled lane does.
@@ -234,13 +309,12 @@ function M.check(surface,path,ego,traffic,braking,progress,horizon,allowSlow,con
     if not row.roadLow then M.surfaceReason='no_roadLow';return nil,'surface' end
     local roadLow,roadHigh=row.roadLow,row.roadHigh
     if row.junction then
-      -- A settled lane can continue through a short straight junction using
-      -- only the road width shared by both neighboring verified sections.
-      if path.settledJunction and not path.recovery and not path.kind and progress>=path.transition
-        and abs(path.target)>=.5 then
-        roadLow,roadHigh=settledJunctionBounds(surface,station,row,offset)
-      else
-        roadLow=nil
+      -- Use only width shared by the verified straight on both sides.
+      -- Recovery and corner-specific paths need verified geometry throughout.
+      local settled=path.settledJunction and progress>=path.transition and abs(path.target)>=.5
+      roadLow=nil
+      if not path.recovery and not path.kind and (settled or path.verifiedStraightJunctions) then
+        roadLow,roadHigh=M.straightJunctionBounds(surface,station)
       end
       if not roadLow then M.surfaceReason='junction';return nil,'surface' end
     end
@@ -275,8 +349,11 @@ function M.check(surface,path,ego,traffic,braking,progress,horizon,allowSlow,con
     end
     -- Corner tactics use the planner's combined tyre-force solve on the
     -- sampled path. Remaining longitudinal braking is not a lateral limit.
+    local forceRow
     if modeledGrip then
-      local lateralLimit=lateralSpeedLimit(surface,row,speed,condition,aeroScale)
+      forceRow={kL=row.kL,kN=row.kN,up=row.up,lateral=row.lateral,
+        conditionScale=condition,frictionMult=1,gripReserve=.93,maximumCompression=.25*9.80665,aeroScale=aeroScale}
+      local lateralLimit=lateralSpeedLimit(surface,forceRow,speed,M.laneChangeLoad(path,progress+travel))
       if lateralLimit then localLimit=min(localLimit,lateralLimit) end
       if localLimit<5 then return nil,'transition_grip' end
     elseif not path.kind and abs(row.kL)*speed*speed>braking*.73 then
@@ -285,7 +362,8 @@ function M.check(surface,path,ego,traffic,braking,progress,horizon,allowSlow,con
     end
     previousCurvature=row.kL
     if modeledGrip then
-      samples[#samples+1]={travel=travel,offset=offset,speed=localLimit}
+      samples[#samples+1]={travel=travel,offset=offset,speed=localLimit,forceRow=forceRow,
+        supported=path.joint and not row.junction and edge>=.45 and abs(row.kN)<.0015}
     else
       local elapsed=travel/speed
       local clearance,obstacle=trafficClearance(traffic,travel,offset,M.earliestArrival(travel,speed,departure),elapsed,width,halfLength)
@@ -299,8 +377,17 @@ function M.check(surface,path,ego,traffic,braking,progress,horizon,allowSlow,con
     -- Test whether the measured speed can reach a downstream bend at the
     -- required speed. Occupancy includes both arrival estimates.
     for i=#samples-1,1,-1 do
-      local faster=sqrt(samples[i+1].speed^2+2*step*braking*.65)
-      samples[i].speed=min(samples[i].speed,faster)
+      local entry,exit=samples[i],samples[i+1]
+      local decel=braking*.65
+      if entry.supported and exit.supported and entry.speed^2>exit.speed^2+2*step*decel then
+        -- Avoid scheduling another early brake just for changing lanes.
+        -- Credit the additional braking only when both ends have spare grip
+        -- at their planned speeds, and keep the traffic and steering checks.
+        local entryGrip=surface.forceBudget(entry.speed^2,entry.forceRow)
+        local exitGrip=surface.forceBudget(exit.speed^2,exit.forceRow)
+        decel=max(decel,min(braking*.88,entryGrip*.87,exitGrip*.87))
+      end
+      entry.speed=min(entry.speed,sqrt(exit.speed^2+2*step*decel))
     end
     if samples[1].speed+1e-4<ego.speed then
       if not allowSlow then return nil,'transition_grip' end

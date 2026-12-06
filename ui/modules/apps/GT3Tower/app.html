@@ -94,7 +94,7 @@
       <div class="trow" ng-repeat="c in hud.field track by c.id"
            ng-class="{alt: c.slot % 2 === 1, leader: c.index === 0, podium: c.index < 3, 'is-me': c.isMe, rowflash: c.flash}"
            ng-style="{top: c.top + 'px', opacity: c.slot >= 0 ? 1 : 0}">
-        <div class="r-pos">{{c.index + 1}}<i class="delta" ng-class="c.deltaCls" ng-if="c.delta">{{c.delta}}</i></div>
+        <div class="r-pos">{{c.dnf ? "—" : c.index + 1}}<i class="delta" ng-class="c.deltaCls" ng-if="c.delta && !c.dnf">{{c.delta}}</i></div>
         <div class="r-num">{{c.no != null ? c.no : '&middot;'}}</div>
         <div class="r-name"><span class="r-nm">{{c.name || ('CAR ' + c.id)}}</span><span class="state-tag pit" ng-if="c.inPit">PIT</span><span class="state-tag blue" ng-if="c.blueFlag">BLUE</span><span class="you-tag" ng-if="c.isMe">YOU</span><span class="fl-mark" ng-if="hud.fl && hud.fl.id === c.id"></span></div>
         <div class="r-gap" ng-class="{leader: c.index === 0, lapped: c.lapDeficit}">{{c.gapText}}</div>

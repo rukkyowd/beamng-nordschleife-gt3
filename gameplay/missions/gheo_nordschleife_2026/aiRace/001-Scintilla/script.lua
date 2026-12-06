@@ -107,11 +107,24 @@ function C:getStandaloneDriverProfile(rosterEntry)
   if #self.aiVehIds>1 and rosterEntry then return RACE_DRIVER_PROFILES[rosterEntry.driverStyle] end
 end
 
+-- stable is the shipped pace. attack is opt-in per start: it has not survived
+-- Hatzenbach in a solo car, so it must be requested and cannot be inherited
+-- from a stored value. The marker is cleared and the resolved value written
+-- back, so a leftover from an earlier session cannot override the default.
+local function resolveSoloPaceProfile(settings)
+  local requested = settings.gt3SoloPaceProfileRequested == true and settings.gt3SoloPaceProfile or 'stable'
+  settings.gt3SoloPaceProfileRequested = nil
+  settings.gt3SoloPaceProfile = requested == 'attack' and 'attack' or 'stable'
+  return settings.gt3SoloPaceProfile
+end
+
 local function getStandaloneSettings(mission, surfaceContext, rosterEntry)
 
   if mission.productionStandaloneDefaults==false or not STANDALONE_SOLO_ENABLED then return '' end
 
-  local parts={'gt3StandaloneSoloEnabled=true'}
+  -- Spend more of the calibrated tire budget on supported race approaches.
+  local parts={'gt3StandaloneSoloEnabled=true','gt3SoloGripReserve=1.04',
+    'gt3SoloPaceProfile=' .. serialize(mission.gt3SoloPaceProfile or 'stable')}
 
   if STANDALONE_MEASURE_COST then parts[#parts+1]='gt3MeasureStandaloneCost=true' end
 
@@ -124,7 +137,10 @@ local function getStandaloneSettings(mission, surfaceContext, rosterEntry)
     local driverProfile=C.getStandaloneDriverProfile(mission,rosterEntry)
     parts[#parts+1]='gt3RaceDriverProfile='..(driverProfile and serialize(driverProfile) or 'false')
 
-    if STANDALONE_BATTLE_PATH_ENABLED then parts[#parts+1]='gt3SoloBattlePathEnabled=true' end
+    if STANDALONE_BATTLE_PATH_ENABLED then
+      parts[#parts+1]='gt3SoloBattlePathEnabled=true'
+      parts[#parts+1]='gt3SoloBattleJointEnabled=true'
+    end
 
     if STANDALONE_BATTLE_CORNER_ENABLED then parts[#parts+1]='gt3SoloBattleCornerEnabled=true' end
 
@@ -457,7 +473,7 @@ local NATIVE_BOOTSTRAP = [[
 
   -- Flugplatz a third time.
 
-  if ai.gt3NativeRaceVersion ~= 650101 then
+  if ai.gt3NativeRaceVersion ~= 650108 then
 
     if ai.endGt3TireSession then ai.endGt3TireSession() end
 
@@ -471,7 +487,7 @@ local NATIVE_BOOTSTRAP = [[
 
     local ok, native = pcall(require, 'gt3/nativeAi')
 
-    if not ok or type(native) ~= 'table' or native.gt3NativeRaceVersion ~= 650101 then
+    if not ok or type(native) ~= 'table' or native.gt3NativeRaceVersion ~= 650108 then
 
       controller.setFreeze(1)
 
@@ -578,15 +594,17 @@ function C:resetState()
 
   self.playerVehicleId = nil
 
-  self.aiVehIds = nil
+  self.aiVehIds = self.soloSession and {} or nil
 
   self.lastNode = {}
 
   self.stuckState = {}
+  self.retirements = {}
 
   self.watchdogTimer = 0
 
   self.launchError = nil
+  self.launchPackets, self.cachedPathPayload = nil, nil
 
   self.activeAggression = {}
 
@@ -620,7 +638,8 @@ function C:resetState()
 
   self.surfaceModelContext=nil
 
-  self.playerStartIndex = math.max(1, math.floor(tonumber(self.mission and self.mission.missionTypeData and self.mission.missionTypeData.playerStartIndex) or 1))
+  self.playerStartIndex = self.soloSession and 1 or
+    math.max(1, math.floor(tonumber(self.mission and self.mission.missionTypeData and self.mission.missionTypeData.playerStartIndex) or 1))
 
   self.vehicleRosterMap = {}
 
@@ -729,9 +748,15 @@ function C:startFullTelemetry()
 
   local fullCount = 0
 
+  -- A recorded baseline can lower this so the field keeps a usable frame rate:
+
+  -- the cars beyond the limit still log, at 5 Hz.
+
+  local fullHzLimit = self.gt3FullHzLimit or 6
+
   for _,id in ipairs(self.aiVehIds or {}) do
 
-    if id~=self.playerVehicleId and fullCount < 6 then
+    if id~=self.playerVehicleId and fullCount < fullHzLimit then
 
       fullHzCars[id]=true; fullCount=fullCount+1
 
@@ -1143,6 +1168,7 @@ function C:stageGrid(transData)
   self:stopFullTelemetry('staged_or_finished')
 
   self.raceActive = false
+  self.retirements = {}
 
   -- A restart must not inherit the previous attempt's clock. getRaceState()
 
@@ -1258,6 +1284,33 @@ function C:seatGridSlots(ids)
   return seated
 end
 
+-- The formation launch boots a full native-AI stack and a 20 km path in each
+-- car. Spread over frames it is one vehicle VM per tick instead of six in the
+-- frame the pack is released, which is what stalled the countdown.
+function C:queueLaunchPacket(veh, commands)
+
+  self.launchPackets = self.launchPackets or {}
+
+  self.launchPackets[#self.launchPackets+1] = {id=veh:getID(), veh=veh, commands=commands}
+
+end
+
+-- The garage's formation hold has to travel with its car's launch, or it would
+-- reach a car that has no AI path yet.
+function C:queueLaunchCommand(id, command)
+
+  if not self.launchPackets then return false end
+
+  for _, packet in ipairs(self.launchPackets) do
+
+    if packet.id == id then packet.commands[#packet.commands+1] = command; return true end
+
+  end
+
+  return false
+
+end
+
 function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
   self:updateVehicleIds(transData)
@@ -1297,6 +1350,17 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
   end
   if sessionMode == 'warmup' then self:seatGridSlots(ids) end
 
+  if sessionMode == 'warmup' then
+
+    -- The player is parked during the warm-up, so it is not in ids: warm its
+    -- AI stack now or the formation launch has to boot it in the countdown
+    -- frame, which is exactly the stall this avoids.
+    local player = be:getObjectByID(self.playerVehicleId)
+
+    if player then player:queueLuaCommand(NATIVE_BOOTSTRAP) end
+
+  end
+
   for _,id in ipairs(sessionMode == 'formation' and {} or ids) do
 
     local veh=assert(be:getObjectByID(id),'Grid participant missing: '..tostring(id))
@@ -1327,13 +1391,60 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
   local aiPath = self:getRaceAiPath()
 
-  local pathPayload = aiPath and serialize(aiPath) or nil
+  if self.cachedPathPayload == nil then self.cachedPathPayload = aiPath and serialize(aiPath) or nil end
+
+  local pathPayload = self.cachedPathPayload
 
   local totalLaps = (self.mission and self.mission.missionTypeData and self.mission.missionTypeData.lapCount) or 3
 
+  -- Built once for the whole field: these payloads are identical for every car,
+  -- and the preview track is a 1039-node list that used to be rebuilt and
+  -- re-serialised six times inside the launch loop.
+  self:loadNodes()
+
+  local coastCalibration = serialize(COAST_CALIBRATION)
+
+  local surfaceModelPath = serialize(SURFACE_MODEL_PATH)
+
+  local previewPayload
+
+  do
+
+    local previewNodes = {}
+
+    for _, node in ipairs(self.cachedNodes or {}) do previewNodes[#previewNodes+1] = {node.pos.x, node.pos.y, node.pos.z} end
+
+    previewPayload = serialize(previewNodes)
+
+  end
+
+  local kinkPayload
+
+  do
+
+    local zoneSpecs = {{id=119,r=280,pace=1.48},{id=552,r=180,pace=1.45},{id=315,r=160,pace=1.18},{id=366,r=85,pace=1.18},{id=266,r=155,pace=1.32}}
+
+    local zones = {}
+
+    for _, zs in ipairs(zoneSpecs) do
+
+      local cn = self.cachedNodes and self.cachedNodes[zs.id+1]
+
+      if cn then zones[#zones+1] = {x=cn.pos.x,y=cn.pos.y,r=zs.r,pace=zs.pace} end
+
+    end
+
+    kinkPayload = serialize(zones)
+
+  end
+
+  local packet = {}
+
+  local queue = function(text) packet[#packet+1] = text end
 
 
-  for _, id in ipairs(ids) do
+
+  for index, id in ipairs(ids) do
 
     local veh = be:getObjectByID(id)
 
@@ -1359,7 +1470,7 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
       -- 1. Unfreeze gearbox, release all brakes, configure GT3 powertrain & safety assists
 
-      veh:queueLuaCommand(NATIVE_BOOTSTRAP .. [[
+      queue(NATIVE_BOOTSTRAP .. '\n' .. [[
 
         controller.setFreeze(0)
 
@@ -1373,33 +1484,19 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
         if ai.beginGt3TireSession then ai.beginGt3TireSession() end
 
-        -- GT3 tire blankets at the green flag. The tire mod's applied grip is
-
-        -- ~0.605 cold vs ~0.944 at operating temperature, and the physics
-
-        -- friction getter does not reflect it, so the first corner would
-
-        -- otherwise be driven on cold-tire grip. This uses only the tire
-
-        -- mod's supported per-wheel preheat; no grip settings are altered.
-
-        local okKts, kts = pcall(function() return extensions and rawget(extensions,'luukstyrethermalsandwear') end)
-
-        if okKts and kts and kts.preheatTyres then
-
+        -- Grid placement resets every car, including the opponents that
+        -- drove the warm-up. Bring the whole field back up to temperature.
+        local kts=extensions and rawget(extensions,'luukstyrethermalsandwear')
+        if kts and kts.preheatTyres then
           -- The front axle has no drive torque and no brake heat path in KTS
-          -- (race profile brakeConductance is 0), so it only cools from the
-          -- launch soak: -0.028 C/s at 97 percent reserve. Start the fronts
-          -- above the working window; unlisted corners keep the per-profile
-          -- soak, so the rears are unchanged.
+          -- (race profile brakeConductance is 0), so from the launch soak it
+          -- only cools: -0.028 C/s at 97 percent reserve. Start the fronts
+          -- above the working window so the lap is spent inside it instead of
+          -- below it; the rears keep the default per-profile soak.
           kts.preheatTyres('soaked', nil, {cornerTargets={FL=120,FR=120}})
-
-          log('I', 'GT3-Governor', 'Tire preheat applied at launch (fronts 120 C, rears default)')
-
+          log('I','GT3-Governor','Tire preheat applied at launch (fronts 120 C, rears default)')
         else
-
-          log('W', 'GT3-Governor', 'Tire preheat unavailable; launching on cold tires')
-
+          log('W','GT3-Governor','Tire preheat unavailable; launching on cold tires')
         end
 
 
@@ -1417,7 +1514,7 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
       -- 2. Unleash Peregrinus-enhanced racing AI engine
 
       if self:isAllAi() or id ~= self.playerVehicleId or not sessionMode then
-        veh:queueLuaCommand([[local tc=controller.getController('gt3TractionControl'); if tc then tc.setLevel(1) end]])
+        queue([[local tc=controller.getController('gt3TractionControl'); if tc then tc.setLevel(1) end]])
       end
 
       local launchCmd
@@ -1536,13 +1633,13 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
       end
 
-      veh:queueLuaCommand(NATIVE_BOOTSTRAP .. launchCmd .. clearanceCommand(initTuning,nil,nil,self.vehicleRosterMap[id]))
+      queue(NATIVE_BOOTSTRAP .. launchCmd .. clearanceCommand(initTuning,nil,nil,self.vehicleRosterMap[id]))
 
       local coastModel=veh.getJBeamFilename and veh:getJBeamFilename() or ''
 
       local coastConfig=veh.getField and veh:getField('partConfig','') or ''
 
-      veh:queueLuaCommand('if ai.setGt3CoastCalibration then ai.setGt3CoastCalibration('..serialize(COAST_CALIBRATION)..','..serialize(coastModel)..','..serialize(coastConfig)..') end')
+      queue('if ai.setGt3CoastCalibration then ai.setGt3CoastCalibration('..coastCalibration..','..serialize(coastModel)..','..serialize(coastConfig)..') end')
 
       local surfaceConfig=coastConfig
       if sessionMode and coastModel == 'scintilla' then
@@ -1561,28 +1658,28 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
       surfaceContext.widthM=veh.getInitialWidth and veh:getInitialWidth();surfaceContext.lengthM=veh.getInitialLength and veh:getInitialLength()
 
-      veh:queueLuaCommand('if ai.loadGt3SurfaceModel then local ok=ai.loadGt3SurfaceModel('..serialize(SURFACE_MODEL_PATH)..','..serialize(coastModel)..','..serialize(surfaceConfig)..','..serialize(surfaceContext)..'); ai.setParameters({gt3SurfaceLineEnabled=ok and '..tostring(SURFACE_LINE_ENABLED)..',gt3SurfaceForceEnabled=ok and '..tostring(SURFACE_FORCE_ENABLED)..',gt3OpeningLineRepairEnabled=ok and '..tostring(OPENING_LINE_REPAIR_ENABLED)..',gt3LineTrackingEnabled='..tostring(LINE_TRACKING_ENABLED)..',gt3SurfaceCornerBudgetEnabled='..tostring(SURFACE_CORNER_BUDGET_ENABLED)..',gt3FrontVelocityConnectionEnabled='..tostring(FRONT_VELOCITY_CONNECTION_ENABLED)..',gt3TirePeakBudgetEnabled='..tostring(TIRE_PEAK_BUDGET_ENABLED)..',gt3NativePowerPaceEnabled='..tostring(NATIVE_POWER_PACE_ENABLED)..',gt3ClearAirPaceEnabled='..tostring(CLEAR_AIR_PACE_ENABLED)..',gt3BrakeSlewEnabled='..tostring(BRAKE_SLEW_ENABLED)..',gt3BrakeTorqueScalingEnabled='..tostring(BRAKE_TORQUE_SCALING_ENABLED)..',gt3BrakeTrailFadeEnabled='..tostring(BRAKE_TRAIL_FADE_ENABLED)..',gt3BrakeTorquePaceEnabled='..tostring(BRAKE_TORQUE_PACE_ENABLED)..',gt3PhysicalApproachPaceEnabled='..tostring(PHYSICAL_APPROACH_PACE_ENABLED)..',gt3StabilitySlipDeg=6.2,gt3StabilitySeverityRad=8.0,gt3SurfaceGripReserve=1.00}) end')
+      queue('if ai.loadGt3SurfaceModel then local ok=ai.loadGt3SurfaceModel('..surfaceModelPath..','..serialize(coastModel)..','..serialize(surfaceConfig)..','..serialize(surfaceContext)..'); ai.setParameters({gt3SurfaceLineEnabled=ok and '..tostring(SURFACE_LINE_ENABLED)..',gt3SurfaceForceEnabled=ok and '..tostring(SURFACE_FORCE_ENABLED)..',gt3OpeningLineRepairEnabled=ok and '..tostring(OPENING_LINE_REPAIR_ENABLED)..',gt3LineTrackingEnabled='..tostring(LINE_TRACKING_ENABLED)..',gt3SurfaceCornerBudgetEnabled='..tostring(SURFACE_CORNER_BUDGET_ENABLED)..',gt3FrontVelocityConnectionEnabled='..tostring(FRONT_VELOCITY_CONNECTION_ENABLED)..',gt3TirePeakBudgetEnabled='..tostring(TIRE_PEAK_BUDGET_ENABLED)..',gt3NativePowerPaceEnabled='..tostring(NATIVE_POWER_PACE_ENABLED)..',gt3ClearAirPaceEnabled='..tostring(CLEAR_AIR_PACE_ENABLED)..',gt3BrakeSlewEnabled='..tostring(BRAKE_SLEW_ENABLED)..',gt3BrakeTorqueScalingEnabled='..tostring(BRAKE_TORQUE_SCALING_ENABLED)..',gt3BrakeTrailFadeEnabled='..tostring(BRAKE_TRAIL_FADE_ENABLED)..',gt3BrakeTorquePaceEnabled='..tostring(BRAKE_TORQUE_PACE_ENABLED)..',gt3PhysicalApproachPaceEnabled='..tostring(PHYSICAL_APPROACH_PACE_ENABLED)..',gt3StabilitySlipDeg=6.2,gt3StabilitySeverityRad=8.0,gt3SurfaceGripReserve=1.00}) end')
 
       local standaloneSettings=getStandaloneSettings(self,surfaceContext,self.vehicleRosterMap[id])
 
       if standaloneSettings~='' then
 
-        veh:queueLuaCommand('if ai and ai.setParameters then ai.setParameters({'..standaloneSettings..'}) end')
+        queue('if ai and ai.setParameters then ai.setParameters({'..standaloneSettings..'}) end')
 
       end
 
       -- Solo telemetry validated this heading correction through Kesselchen.
       -- A multi-car grid has its own lane transitions and uses the prior join.
       local headingZone=#self.aiVehIds==1 and '{9300,11300}' or 'false'
-      veh:queueLuaCommand('if ai and ai.setParameters then ai.setParameters({gt3HeadingTransportZone='..headingZone..'}) end')
+      queue('if ai and ai.setParameters then ai.setParameters({gt3HeadingTransportZone='..headingZone..'}) end')
 
       local previewNodes={}
 
       self:loadNodes()
 
-      for _,node in ipairs(self.cachedNodes or {}) do previewNodes[#previewNodes+1]={node.pos.x,node.pos.y,node.pos.z} end
+      -- The preview track is serialised once, before the loop.
 
-      veh:queueLuaCommand('if ai and ai.setGt3Track then ai.setGt3Track('..serialize(previewNodes)..') end')
+      queue('if ai and ai.setGt3Track then ai.setGt3Track('..previewPayload..') end')
 
       -- v3.4.12: declare the proven-crash kink zones by world position so
 
@@ -1652,11 +1749,26 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
       end
 
-      veh:queueLuaCommand('if ai and ai.setParameters then ai.setParameters({gt3KinkZones='..serialize(zones)..'}) end')
+      queue('if ai and ai.setParameters then ai.setParameters({gt3KinkZones='..kinkPayload..'}) end')
 
       if sessionMode == 'warmup' then
-        veh:queueLuaCommand('if ai.setGt3SessionPace then ai.setParameters({gt3SoloBattleFollowOnly=true}); ai.setGt3SessionPace("warmup", 120/3.6) end')
+        queue(string.format('if ai.setGt3SessionPace then ai.setParameters({gt3SoloBattleFollowOnly=true,gt3SoloBattleJointEnabled=false}); ai.setGt3SessionPace("warmup", 120/3.6,nil,nil,nil,%.2f) end',
+          (index-1)*.55))
+
       end
+
+      if sessionMode == 'formation' then
+
+        self:queueLaunchPacket(veh, packet)
+
+      else
+
+        for _, command in ipairs(packet) do veh:queueLuaCommand(command) end
+
+      end
+
+      packet = {}
+
     end
 
   end
@@ -1675,13 +1787,11 @@ local garageStates = {
   ['Spawn Vehicles']=true, ['Fade Transition']=true
 }
 
--- Drops the previous attempt's session (parked AI, timers, flowgraph wrappers)
--- and opens a fresh garage warm-up for the restart. A garage that is already
--- open is left alone; the Race state opens the warm-up, as on first load.
-function C:openGarage()
+-- Restore the stock graph methods before installing a new session's wrappers.
+function C:openGarage(restart)
   local session = self.sessionFlow
   if session then
-    if session.phase == 'GARAGE_WARMUP' then return end
+    if session.phase == 'GARAGE_WARMUP' and not restart then return end
     session:stop()
     self.sessionFlow = nil
   end
@@ -1726,14 +1836,14 @@ function C:onFlowgraphStateStarted(stateName, state, transData)
   transData = transData or (state and state.transitionStack)
   self:updateVehicleIds(transData)
 
-  -- Only a session that already ran can be a restart. A countdown that belongs
-  -- to the running launch is not one either.
   local session = self.sessionFlow
-  local previous = session and (session.phase == 'FINISHED' or session.phase == 'RACING')
 
   if session then
+    -- A restart can begin while the garage is still open or while the field
+    -- is forming. A standalone stock Countdown callback leaves it alone.
+    local restart = session.enterRequested or session.phase == 'FINISHED' or session.phase == 'RACING'
     if stateName == 'Race' then
-      if previous then self:openGarage() end
+      if restart then self:openGarage(true) end
       -- The garage session reads the cached route, which a restart cleared.
       self:loadNodes()
       if self.sessionFlow then
@@ -1749,14 +1859,11 @@ function C:onFlowgraphStateStarted(stateName, state, transData)
       session.finishedState.raceActive=false
       session:finish()
       self:stageGrid(transData)
-    elseif previous and garageStates[stateName] then
+    elseif restart and garageStates[stateName] and stateName ~= 'Countdown' then
       self.launchError = nil
-      self:openGarage()
+      self:openGarage(true)
       self:loadNodes()
       self:stageGrid(transData)
-    elseif stateName == 'Setup' and session.ids then
-      self:openGarage()
-      self:loadNodes()
     end
     return
   end
@@ -1799,19 +1906,27 @@ function C:useMatchedValidationGrid()
 end
 
 function C:onStart()
-  local gridSize = self.mission and self.mission.gt3ValidationGridSize
-  local variables = gridSize and self.mission.mgr and self.mission.mgr.variables
+  local mission = self.mission
+  local gridSize = mission and mission.gt3ValidationGridSize
+  local settings = mission and mission.lastUserSettings or {}
+  self.soloSession = not gridSize and settings.gt3SoloSession == true
+  -- stable is the shipped pace; attack must be requested for this start.
+  self.gt3SoloPaceProfile = resolveSoloPaceProfile(settings)
+  local variables = mission and mission.mgr and mission.mgr.variables
   if variables then
-    variables:changeInstant('racerCount',gridSize-1)
-    variables:changeInstant('playerStartIndex',gridSize)
-    self:useMatchedValidationGrid()
+    -- Reset both values when a reused flowgraph changes session type.
+    local fieldSlot = mission.fgVariables and mission.fgVariables.playerStartIndex or
+      mission.missionTypeData.playerStartIndex
+    variables:changeInstant('racerCount',gridSize and gridSize-1 or (self.soloSession and 0 or 2))
+    variables:changeInstant('playerStartIndex',gridSize or (self.soloSession and 1) or fieldSlot)
+    if gridSize then self:useMatchedValidationGrid() end
   end
 
   self:stopFullTelemetry('mission_start_reset')
   self:resetState()
   -- A restart must drop the previous attempt's session before the new one
   -- opens, otherwise its graph wrappers and parked grid leak into the run.
-  self:openGarage()
+  self:openGarage(true)
   self:updateVehicleIds()
   self:loadNodes()
   self:getRaceAiPath()
@@ -1938,6 +2053,16 @@ function C:startRollingTiming()
 end
 
 function C:onUpdate(dtReal, dtSim, dtRaw)
+
+  -- One car's launch packet per frame: each one boots an AI stack and builds
+  -- its path in that vehicle's VM, so six in one frame froze the countdown.
+  if self.launchPackets and #self.launchPackets > 0 then
+
+    local packet = table.remove(self.launchPackets, 1)
+
+    for _, command in ipairs(packet.commands) do packet.veh:queueLuaCommand(command) end
+
+  end
 
   if self.sessionFlow then
     self.sessionFlow:update(dtSim or 0,dtReal)
@@ -2176,7 +2301,7 @@ function C:onUpdate(dtReal, dtSim, dtRaw)
 
       local veh = be:getObjectByID(id)
 
-      if veh then
+      if veh and not self.retirements[id] then
 
         local p = veh:getPosition()
 
@@ -2218,11 +2343,9 @@ function C:onUpdate(dtReal, dtSim, dtRaw)
 
             elseif s.everMoved and s.still > 16 and (s.attempts or 0) >= 2 then
 
-              -- keep nudging every 7s so a permanent wedge can at least wake
-
+              -- Give the vehicle controller the final say if traffic is holding it.
               s.still = 9
-
-              relaunch = 2
+              veh:queueLuaCommand('if ai and ai.requestGt3RecoveryRetirement then ai.requestGt3RecoveryRetirement() end')
 
             end
 
@@ -2683,6 +2806,36 @@ end
 
 -- gaps, driver names and car numbers for every competing vehicle.
 
+function C:retireAi(id, reason)
+  if not self.raceActive or not self.retirements or self.retirements[id] then return end
+  if id==self.playerVehicleId and not self:isAllAi() then return end
+  local registered=false
+  for _, racer in ipairs(self.aiVehIds or {}) do
+    if racer==id then registered=true;break end
+  end
+  if not registered then return end
+  local veh=be:getObjectByID(id)
+  if not veh then return end
+  local timingNode=self.sessionFlow and self.sessionFlow.timingNode
+  local race=(timingNode and timingNode.race) or (self.mission and self.mission.race)
+  local state=race and race.states and race.states[id]
+  if state and state.complete then return end
+  local progress,lap
+  if self.progressTracker then progress,lap=self.progressTracker:update(id,veh:getPosition()) end
+  local lapCount=self.mission and self.mission.missionTypeData and self.mission.missionTypeData.lapCount
+  if lap and lapCount and lap>lapCount then return end
+  self.retirements[id]={reason=reason,progress=progress,lap=lap}
+  if state then
+    state.isDNF=true
+    state.complete=not timingNode or id~=self.playerVehicleId
+    state.active=false
+    state.requestRecover=nil
+    state.endTime=race.time
+    state.placement=#self.aiVehIds
+  end
+  log('I','GT3-Governor',string.format('AI %d DNF (%s)',id,tostring(reason)))
+end
+
 function C:getRaceState()
   if self.sessionFlow and self.sessionFlow.phase=='FINISHED' and self.sessionFlow.finishedState then
     return self.sessionFlow.finishedState
@@ -2732,7 +2885,10 @@ function C:getRaceState()
 
       local lastN = self.lastNode[id] or 0
 
-      local progress,lap=self.progressTracker:update(id,pos)
+      local retirement=self.retirements and self.retirements[id]
+      local progress,lap
+      if retirement and retirement.progress then progress,lap=retirement.progress,retirement.lap
+      else progress,lap=self.progressTracker:update(id,pos) end
 
       local rawLap = lap                 -- unclamped: > totalLaps means the car took the flag
 
@@ -2769,7 +2925,9 @@ function C:getRaceState()
 
         lapRaw = rawLap,
 
-        finished = rawLap > totalLaps,
+        finished = rawLap > totalLaps and not retirement,
+        dnf = retirement~=nil,
+        retirementReason = retirement and retirement.reason,
 
         lastLap = tm.lastLap,
 
@@ -2830,7 +2988,7 @@ function C:getRaceState()
 
         z = pos and pos.z or 0,
 
-        status = self.raceActive and 'racing' or 'grid',
+        status = retirement and 'dnf' or (self.raceActive and 'racing' or 'grid'),
 
         drafting = rc.drafting or false,
 
@@ -2856,7 +3014,10 @@ function C:getRaceState()
 
   -- Sort by progress (descending = leader first), assign positions
 
-  table.sort(vehicles, function(a, b) return a.progress > b.progress end)
+  table.sort(vehicles, function(a, b)
+    if a.dnf~=b.dnf then return not a.dnf end
+    return a.progress>b.progress
+  end)
 
 
   local leaderProgress = vehicles[1] and vehicles[1].progress or 0
@@ -3225,7 +3386,7 @@ function C:updateRacecraft()
 
     local veh = be:getObjectByID(id)
 
-    if veh then
+    if veh and not self.retirements[id] then
 
       local pos = veh:getPosition()
 
@@ -3260,6 +3421,7 @@ function C:updateRacecraft()
 
   local raceControl=extensions and extensions.gt3RaceControl
   local yellow=raceControl and raceControl.getLocalYellowSector and raceControl.getLocalYellowSector()
+  local yellowPosition=raceControl and raceControl.getLocalYellowPosition and raceControl.getLocalYellowPosition()
   local trackLength=self.progressTracker and self.progressTracker.length or 0
   for i, v in ipairs(vehicles) do
 
@@ -3274,7 +3436,13 @@ function C:updateRacecraft()
     }
     if yellow and trackLength>0 then
       local fraction=math.max(0,math.min(1,v.progress/trackLength-(v.lap-1)))
-      rc.localYellow=math.min(3,math.floor(fraction*3)+1)==yellow
+      if yellowPosition then
+        local distance=((yellowPosition-fraction+.5)%1-.5)*trackLength
+        rc.localYellow=distance>=-60 and distance<=600
+        if rc.localYellow then rc.yellowDistance=math.floor(distance/10)*10 end
+      else
+        rc.localYellow=math.min(3,math.floor(fraction*3)+1)==yellow
+      end
     end
 
 
@@ -3379,8 +3547,9 @@ function C:publishRacecraftIntent()
 
     local blue=rc.blueFlag==true
     local yellow=rc.localYellow==true
+    local distance=rc.yellowDistance
 
-    local key=tostring(attack)..':'..tostring(defend)..':'..tostring(blue)..':'..tostring(yellow)
+    local key=tostring(attack)..':'..tostring(defend)..':'..tostring(blue)..':'..tostring(yellow)..':'..tostring(distance)
 
     if self.activeRcIntent[id]~=key then
 
@@ -3388,8 +3557,8 @@ function C:publishRacecraftIntent()
 
       if veh and veh.queueLuaCommand then
 
-        veh:queueLuaCommand(string.format('if ai and ai.setParameters then ai.setParameters({gt3RacecraftAttack=%s,gt3RacecraftDefend=%s,gt3RacecraftBlueFlag=%s,gt3RacecraftLocalYellow=%s}) end',
-          tostring(attack),tostring(defend),tostring(blue),tostring(yellow)))
+        veh:queueLuaCommand(string.format('if ai and ai.setParameters then ai.setParameters({gt3RacecraftAttack=%s,gt3RacecraftDefend=%s,gt3RacecraftBlueFlag=%s,gt3RacecraftLocalYellow=%s,gt3RacecraftYellowDistanceM=%s}) end',
+          tostring(attack),tostring(defend),tostring(blue),tostring(yellow),tostring(distance or false)))
 
         self.activeRcIntent[id]=key
 

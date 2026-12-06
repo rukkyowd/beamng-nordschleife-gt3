@@ -193,6 +193,7 @@ local function resetYellow()
     active = false,
     stoppedSince = {},   -- id -> race time it first dropped below 8 km/h
     stoppedEp = {},      -- id -> number of separate stop episodes
+    served = {},        -- a timed-out stop must clear before it can trigger again
     watch = {},          -- ids that keep the current yellow alive
     clearSince = nil,
     sector = nil,
@@ -207,6 +208,19 @@ resetYellow()
 function M.getLocalYellowSector()
   local yellow=bridgePrev.yellow
   return yellow.active and yellow.sector or nil
+end
+
+function M.getLocalYellowPosition()
+  local yellow=bridgePrev.yellow
+  return yellow.active and yellow.lapFrac or nil
+end
+
+function M.reportRetirement(id, reason)
+  local missionId=gameplay_missions_missionManager.getForegroundMissionId()
+  if missionId~=targetMission then return end
+  local mission=missionId and gameplay_missions_missions.getMissionById(missionId)
+  local script=mission and mission.script
+  if script and script.retireAi then script:retireAi(id, reason) end
 end
 
 local function pushEvent(list, key, text, kind, lap)
@@ -242,6 +256,7 @@ local function endYellow(events, text, playerLap)
   local episode = y.episode
   y.active = false
   y.sector = nil
+  y.lapFrac = nil
   y.text = nil
   y.watch = {}
   y.clearSince = nil
@@ -263,18 +278,26 @@ local function updateYellow(state, standings, stateName, speedById, playerLap, e
   if canFlag then
     for _, c in ipairs(standings) do
       local speed = speedById[c.id]
-      if speed and c.finished ~= true and speed < YELLOW_STOP_KPH then stopped[c.id] = true end
+      if not speed or speed > YELLOW_CLEAR_KPH then y.served[c.id]=nil end
+      if speed and not c.dnf and not c.finished and not y.served[c.id] and speed < YELLOW_STOP_KPH then
+        stopped[c.id] = true
+      end
     end
   end
 
   local triggered = nil
-  for id in pairs(stopped) do
-    if not y.stoppedSince[id] then
-      y.stoppedSince[id] = raceTime
-      y.stoppedEp[id] = (y.stoppedEp[id] or 0) + 1
-    end
-    if not triggered and raceTime - y.stoppedSince[id] >= YELLOW_STOP_HOLD_S then
-      triggered = id
+  local car
+  for _, row in ipairs(standings) do
+    local id=row.id
+    if stopped[id] then
+      if not y.stoppedSince[id] then
+        y.stoppedSince[id] = raceTime
+        y.stoppedEp[id] = (y.stoppedEp[id] or 0) + 1
+      end
+      if not triggered and raceTime - y.stoppedSince[id] >= YELLOW_STOP_HOLD_S then
+        triggered = id
+        car = row
+      end
     end
   end
   for id in pairs(y.stoppedSince) do
@@ -282,15 +305,14 @@ local function updateYellow(state, standings, stateName, speedById, playerLap, e
   end
 
   if not y.active and triggered then
-    local car
-    for _, c in ipairs(standings) do if c.id == triggered then car = c; break end end
     y.episode = y.episode + 1
     y.active = true
     y.clearSince = nil
     y.startedAt = raceTime
     y.watch = {}
-    for id in pairs(stopped) do y.watch[id] = true end
+    y.watch[triggered] = true
     y.sector = yellowSector(car and car.lapFrac)
+    y.lapFrac = car and car.lapFrac
     y.text = string.format('#%s %s STOPPED', tostring(car and car.no or '--'), (car and car.name) or 'CAR')
     if y.sector then y.text = y.text .. ' \194\183 SECTOR ' .. tostring(y.sector) end
     pushEvent(events, string.format('yellow:%s:%d', tostring(triggered), y.stoppedEp[triggered] or 0),
@@ -306,8 +328,7 @@ local function updateYellow(state, standings, stateName, speedById, playerLap, e
       -- that has taken the flag or left the race cannot: it may be parked at
       -- walking pace in the pits for the rest of the session.
       local finished = {}
-      for _, c in ipairs(standings) do if c.finished == true then finished[c.id] = true end end
-      for id in pairs(stopped) do y.watch[id] = true end
+      for _, c in ipairs(standings) do if c.finished or c.dnf then finished[c.id] = true end end
       local stillSlow = false
       for id in pairs(y.watch) do
         local speed = speedById[id]
@@ -322,8 +343,7 @@ local function updateYellow(state, standings, stateName, speedById, playerLap, e
       if stillSlow and raceTime - (y.startedAt or raceTime) < YELLOW_MAX_S then
         y.clearSince = nil
       elseif stillSlow then
-        -- Somebody is not coming back. Holding the whole field at 24 km/h for
-        -- the rest of the race is worse than passing one stopped car.
+        for id in pairs(y.watch) do y.served[id]=true end
         endYellow(events, 'GREEN FLAG \226\128\148 YELLOW TIME LIMIT', playerLap)
       else
         y.clearSince = y.clearSince or raceTime
@@ -441,7 +461,7 @@ local function buildV4(state)
       or ('GT3 ' .. string.format('%02d', order or 1))
     standings[#standings + 1] = {
       id = v.id,
-      pos = v.position or i,
+      pos = not v.dnf and (v.position or i) or nil,
       no = v2no or no,
       name = name,
       gap = v.gapToLeader or 0,
@@ -460,6 +480,11 @@ local function buildV4(state)
       lapElapsed = v.lapElapsed,
       totalTime = v.totalTime,
       finished = v.finished == true,
+      dnf = v.dnf == true,
+      -- A crash or rollover is a retirement, not a disqualification; only an
+      -- explicit dq from the race state is reported as DSQ.
+      dq = v.dq == true,
+      retirementReason = v.retirementReason,
       -- Fastest-lap trace for the live delta, only attached to the player row
       -- and only when the reference lap changed (see referenceTraceFor).
       referenceTrace = referenceTraceFor(v),
@@ -552,7 +577,7 @@ local function buildV4(state)
     local st = playerV.drafting and 'slipstream' or ((gap and gap > 0 and gap <= DRAFT_WINDOW) and 'approaching' or 'clean air')
     player = {
       id = playerId,
-      pos = playerV.position,
+      pos = not playerV.dnf and playerV.position or nil,
       lap = playerV.lap,
       lastLap = playerV.lastLap,
       bestLap = playerV.bestLap,
@@ -732,10 +757,63 @@ local function emitPayload(state)
   return payload
 end
 
+local retirementLabels = {
+  severe_crash_damage='crash', rollover='rollover',
+}
+
+local function captureClassification(data, startOrder)
+  local finishers, remaining = {}, {}
+  for _, car in ipairs(data.standings) do
+    local status = car.dq and 'DSQ' or car.dnf and 'DNF' or car.finished and 'Finished' or 'Unfinished'
+    local row = {
+      no=car.no, name=car.name, status=status, bestLap=car.bestLap,
+      isPlayer=car.isPlayer or car.id==data.playerId,
+      fastest=data.fastestLap and data.fastestLap.id==car.id or nil,
+      startPos=startOrder and startOrder[car.id] or nil,
+      lap=car.lap, lapFrac=car.lapFrac,
+      ai=car.aiControlled or nil,
+      reason=car.dnf and (retirementLabels[car.retirementReason] or car.retirementReason) or nil,
+    }
+    if status=='Finished' then
+      row.order = car.pos
+      row.time = car.totalTime
+      finishers[#finishers+1] = row
+    else
+      remaining[#remaining+1] = row
+    end
+  end
+  table.sort(finishers,function(a,b)
+    local aTime,bTime = a.time or math.huge,b.time or math.huge
+    if aTime~=bTime then return aTime<bTime end
+    return a.order<b.order
+  end)
+  local leaderTime = finishers[1] and finishers[1].time
+  local playerPosition
+  for position,row in ipairs(finishers) do
+    row.pos = position
+    row.gap = leaderTime and row.time and row.time-leaderTime
+    row.order,row.time = nil,nil
+    if row.isPlayer then playerPosition = position end
+  end
+  -- Cars still running are ordered by how far they got, not by the order the
+  -- race state happened to list them.
+  table.sort(remaining,function(a,b)
+    local aLap,bLap = a.lap or 0,b.lap or 0
+    if aLap ~= bLap then return aLap > bLap end
+    return (a.lapFrac or 0) > (b.lapFrac or 0)
+  end)
+  for _,row in ipairs(remaining) do
+    row.lapFrac=nil
+    finishers[#finishers+1] = row
+  end
+  return finishers,playerPosition
+end
+
 function M.captureRun(script)
   local session=script.sessionFlow
   if not session then return end
   local data=buildV4(script:getRaceState())
+  local classification,playerPosition=captureClassification(data, session.startOrder)
   for _, row in ipairs(data.standings or {}) do
     if row.isPlayer or row.id==data.playerId then
       local deltas={}
@@ -748,7 +826,11 @@ function M.captureRun(script)
         deltas[index]=value-fastest
       end
       extensions.gt3SessionFlow.recordRun({
-        gridSlot=session.gridSlot,finishPos=row.pos,bestLap=row.bestLap,lastLap=row.lastLap,
+        gridSlot=session.gridSlot,finishPos=playerPosition,bestLap=row.bestLap,lastLap=row.lastLap,
+        track=data.session.track,gridSize=#(data.standings or {}),
+        driver=data.session.aiMode and 'ai' or 'human',
+        classification=classification,
+        dq=row.dq,dnf=row.dnf,
         sectors=deltas,laps=row.lap,fuelUsed=session.fuelUsed,setup=deepcopy(session.setup or {})
       })
       return

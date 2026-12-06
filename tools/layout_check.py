@@ -33,7 +33,7 @@ LAYOUTS = (
 
 OVERLAY = 'gt3RaceEvents'
 # Interaction regions of the overlay, in design pixels (x0, y0, x1, y1).
-CARD_REGION = (40, 60, 540, 1040)
+CARD_REGION = (40, 60, 760, 1060)   # garage card at 690 + 16 px slack
 CAMERA_REGION = (1540, 20, 1900, 400)
 REGIONS = (('garage card', CARD_REGION), ('camera/preview', CAMERA_REGION))
 

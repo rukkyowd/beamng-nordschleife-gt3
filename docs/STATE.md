@@ -1013,6 +1013,11 @@ the live standings, timing, and driver state to the HUD.
   | `onVehicleReset` | live ownership |
   | `updateRacecraft` early return | live ownership |
   | `aiControlled` in `GT3RaceState` | live ownership |
+  | `retireAi` player guard | live ownership |
+
+  The `retireAi` guard skips retirement for the player's car unless that car is
+  AI-driven in this session, so a human-driven player is never retired by the
+  mission while an exhibition or AI-driven slot is.
 
 - **Verification.** Offline checks cover driver ownership, setup persistence,
   in-place rollout retry, the finish-to-garage transition, and HUD layout stacking.

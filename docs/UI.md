@@ -132,10 +132,20 @@ size, element id, any captured error and a *Copy* button; Escape closes it.
 
 The garage also publishes `GT3SessionFlow` (4 Hz): `phase`, `setup`, `gridSlot`,
 `driverChoice` (`'human'` / `'ai'`), `intent{gridSlot, camera, driverMode,
- driverProfile}`, `lastRun`, `blockers`, `field[].state` (`moving` / `slow` /
-`stopped`) and the existing readiness fields. `blockers`, `lastRun` and
-`field[].state` are added by plan tasks T6, T8 and T10 and are optional until
-then.
+ driverProfile}`, `lastRun`, `history`, `blockers`, `field[].state` (`moving` /
+`slow` / `stopped`) and the existing readiness fields.
+
+`lastRun` is the debrief record: `track`, `driver` (`'human'` / `'ai'`),
+`gridSlot`, `gridSize`, `finishPos`, `bestLap`, `lastLap`, `fuelUsed`, `laps`,
+`dnf`, `dq`, `sectors{...}` and `setup{...}`. It also carries the full
+`classification[]` (`pos`, `startPos`, `no`, `name`, `status`, `bestLap`,
+`fastest`, `isPlayer`, `ai`, `lap`, `reason`) and the personal-best comparison
+(`personalBest`, `isPersonalBest`). Finishers are ordered by total time; cars
+still running follow, ordered by lap then lap fraction, with `pos` unset. A
+crash or rollover is a `DNF`, never a DSQ: `dq` is only set from an explicit
+race-state flag. `history` keeps the previous 12 runs' track, driver, best lap
+and fuel, and is what the garage uses for the personal best and the
+versus-previous line. Both are optional in older saves.
 
 
 Produced by `lua/ge/extensions/gt3RaceControl.lua` and broadcast with

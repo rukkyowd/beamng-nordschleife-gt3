@@ -61,7 +61,7 @@ local gt3PaceEnvelope=require('gt3/nativePaceEnvelope')
 M.setGt3Track=gt3PaceEnvelope.configure
 M._gt3ObstacleAwareness=require('gt3/nativeObstacleAwareness')
 M._gt3ObstacleTimer=0
-M.gt3NativeRaceVersion = 650101 -- qualifying-limit pace & physical brake/corner model
+M.gt3NativeRaceVersion = 650108
 M.mode = 'disabled' -- this is the main mode
 M.peregrinusAiMarker = "PEREGRINUS_AI_ENHANCEMENT"
 M.manualTargetName = nil
@@ -383,6 +383,7 @@ local function resetInternalStates()
   M.gt3SoloPlanState=nil
   M.gt3SoloReacquire=nil
   M.gt3RetirementReason=nil
+  M.gt3RetirementReported=nil
   trafficStates.block = {timer = 0, coef = 0, timerLimit = 6, block = false}
   trafficStates.side = {timer = 0, cTimer = 0, side = 1, displacement = 0, timerLimit = 6, passLen = 0, passMargin = 0}
   trafficStates.action = {hornTimer = -1, hornTimerLimit = 1, forcedStop = false}
@@ -554,6 +555,13 @@ local function driveCar(steering, throttle, brake, parkingbrake)
       end
     end
     throttle=M._gt3SlidePower.guard(throttle,ego.speed,ego.rightVec:dot(ego.vel),ego.dirVec:dot(ego.vel))
+    if M.mode=='manual' and brake>0 then
+      local main=controller.mainController
+      local gearboxMode=main and (main.gearboxBehavior or electrics.values.gearboxMode)
+      if gearboxMode=='arcade' then
+        throttle,brake,parkingbrake=M._gt3Health.forwardOnlyPedals(ego.speed,throttle,brake,parkingbrake)
+      end
+    end
   end
   input.event("steering", steering, "FILTER_AI", nil, nil, nil, "ai")
   input.event("throttle", throttle, "FILTER_AI", nil, nil, nil, "ai")
@@ -844,7 +852,8 @@ local function driveToTarget(targetPos, throttle, brake, targetSpeed, clearBrake
   if parameters.gt3RaceEnabled then throttle=M._gt3Health.recoveryThrottle(throttle,ego.speed,dirTarget) end
   local dirTargetAxis = ego.rightVec:dot(targetVec)
 
-  if internalState.crash.maneuver == 1 and dirTarget < ego.dirVec:dot(internalState.crash.dir) then
+  local forwardOnlyRace = parameters.gt3RaceEnabled and M.mode=='manual'
+  if not forwardOnlyRace and internalState.crash.maneuver == 1 and dirTarget < ego.dirVec:dot(internalState.crash.dir) then
     driveCar(-sign(dirAngle), brake * brakeCoef, throttle * throttleCoef, 0)
     return
   else
@@ -857,6 +866,11 @@ local function driveToTarget(targetPos, throttle, brake, targetSpeed, clearBrake
   end
 
   local isStuckAgainstWall = internalState.egoCannotMoveTime > 1.5 and ego.speed < 0.5 and (lastCommand.throttle or 0) > 0.4
+  if forwardOnlyRace and (dirTarget < 0 or isStuckAgainstWall) then
+    twt.reset()
+    driveCar(0,0,.65,0)
+    return
+  end
   if isStuckAgainstWall and twt.state == 0 then
     twt.state = 1
     internalState.egoCannotMoveTime = 0
@@ -876,7 +890,7 @@ local function driveToTarget(targetPos, throttle, brake, targetSpeed, clearBrake
     dirAngle = -dirAngle
   end
 
-  if currentRoute and (dirTarget < 0 or (twt.state == 1 and dirTarget < 0.866) or isStuckAgainstWall or twt.state == 1) then   -- TODO: Improve entry condition when twt.state == 1
+  if not forwardOnlyRace and currentRoute and (dirTarget < 0 or (twt.state == 1 and dirTarget < 0.866) or isStuckAgainstWall or twt.state == 1) then   -- TODO: Improve entry condition when twt.state == 1
     -- front right corner pos
     twt.posTable[2]:setAddScaled(ego.pos, ego.upVec, 0.35)
     twt.posTable[2]:setAddScaled(twt.posTable[2], ego.dirVec, -0.05 * ego.length)
@@ -5953,10 +5967,17 @@ local function updateGFX(dtGFX)
     M.gt3RetirementReason=M._gt3Health.update(dt,obj:getPosition(),obj:getVelocity():length(),
       (M.gt3SoloPlanState and M.gt3SoloPlanState.target) or
         (currentRoute and currentRoute.plan and currentRoute.plan.targetSpeed) or 0,
-      lastCommand.throttle,powertrain.getDevicesByCategory('engine'))
+      lastCommand.throttle,powertrain.getDevicesByCategory('engine'),
+      {wheels=wheels.wheels,brokenBreakGroups=beamstate.brokenBreakGroups,impactDamage=beamstate.damage},
+      obj:getDirectionVectorUp().z)
     if M.gt3RetirementReason then
-      M._gt3SoloBattle.reset()
-      if M._gt3SoloPlanner.plan then M._gt3SoloPlanner.reset() end
+      if not M.gt3RetirementReported then
+        M._gt3SoloBattle.reset()
+        if M._gt3SoloPlanner.plan then M._gt3SoloPlanner.reset() end
+        obj:queueGameEngineLua(string.format('if extensions.gt3RaceControl then extensions.gt3RaceControl.reportRetirement(%d,%q) end',
+          objectId,M.gt3RetirementReason))
+        M.gt3RetirementReported=true
+      end
       M.gt3SoloPlanState={active=false,owner='retirement_hold',reason=M.gt3RetirementReason}
       -- In Arcade, service brake at low speed selects reverse instead of
       -- holding all four brakes. A retired car has no further shift task.
@@ -6575,7 +6596,8 @@ local function updateGFX(dtGFX)
       return
     end
 
-    if ego.speed < 0.1 and plan.targetSpeed > 0.5 and (lastCommand.throttle ~= 0 or lastCommand.brake ~= 0) and twt.state == 0 and
+    if not (parameters.gt3RaceEnabled and M.mode=='manual') and ego.speed < 0.1 and plan.targetSpeed > 0.5
+    and (lastCommand.throttle ~= 0 or lastCommand.brake ~= 0) and twt.state == 0 and
     not (controller.isFrozen or electrics.values['transbrake'] or (trafficStates.intersection.action == 3 or trafficStates.intersection.action == 2)) then
 
       if internalState.crash.time == 0 then
@@ -7162,6 +7184,14 @@ M.setSpeedMode = setSpeedMode
 M.setParameters = setParameters
 M.getParameters = getParameters
 M.getGt3Diagnostics = function() return M._gt3Diagnostics end
+M.requestGt3RecoveryRetirement = function()
+  if not parameters.gt3RaceEnabled or obj:getVelocity():length()>=2 then return end
+  local state=M.gt3SoloPlanState
+  local battle=state and state.battle
+  if battle and (battle.stopHold or battle.collisionVehicleId
+    or (battle.followingVehicleId and (battle.speedCap or math.huge)<2)) then return end
+  M._gt3Health.retire('recovery_no_progress')
+end
 -- Small, read-only UI snapshot. Avoid copying the full planner/tyre trace at
 -- broadcast cadence, and show applied controls rather than requested pedals.
 M.getPilotTelemetry = function()

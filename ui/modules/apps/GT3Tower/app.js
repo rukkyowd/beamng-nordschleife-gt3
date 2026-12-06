@@ -90,7 +90,7 @@ angular.module('beamng.apps').directive('gt3Tower', ['$interval', '$timeout', fu
         return {
           id: c.id, pos: c.pos, no: c.no, name: c.name, isPlayer: c.isPlayer,
           gap: c.gap, lap: c.lap, lapFrac: c.lapFrac, node: c.node, bestLap: c.bestLap,
-          inPit: c.inPit, blueFlag: c.blueFlag
+          inPit: c.inPit, blueFlag: c.blueFlag, dnf: c.dnf, dq: c.dq
         };
       }
       function normField(list) {
@@ -123,7 +123,7 @@ angular.module('beamng.apps').directive('gt3Tower', ['$interval', '$timeout', fu
         field.forEach(function (c, i) {
           c.index = i;
           c.lapDeficit = isNum(c.lap) && leaderLap - c.lap > 0 ? leaderLap - c.lap : 0;
-          c.gapText = i === 0 ? 'LEADER' : (c.lapDeficit ? c.lapDeficit + 'L' : fmtGap(c.gap));
+          c.gapText = c.dq ? 'DQ' : c.dnf ? 'DNF' : (i === 0 ? 'LEADER' : (c.lapDeficit ? c.lapDeficit + 'L' : fmtGap(c.gap)));
           if (lapChanged && prev.startPos[c.id] != null) markDelta(c.id, prev.startPos[c.id] - (i + 1));
           else if (prev.pos[c.id] != null && prev.pos[c.id] !== i + 1) {
             markDelta(c.id, prev.pos[c.id] - (i + 1));

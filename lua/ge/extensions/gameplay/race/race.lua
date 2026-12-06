@@ -50,8 +50,13 @@ end
 
 function C:setPath(path)
   self.path = path
-  self.path:autoConfig()
-  self:calcAIPath()
+  local prepared = path.gt3PreparedTimingRoute
+  if prepared then
+    self.aiPath, self.aiDetailedPath = prepared[1], prepared[2]
+  else
+    path:autoConfig()
+    self:calcAIPath()
+  end
 end
 
 function C:setVehicleIds(ids)
@@ -185,7 +190,9 @@ function C:getTrackedData(dt)
   local mapNodes = map.getMap().nodes
   local pathLen = #self.aiDetailedPath
   for id, data in pairs(self.states) do
-    if data.complete then
+    if data.isDNF then
+      data.placement = #self.vehIds
+    elseif data.complete then
       completedCount = completedCount + 1
     else
       local lap = data.currentLap
@@ -479,7 +486,14 @@ function C:startRace()
     end
   end
 
-  if self.useLapTimesApp then
+  -- A GT3 session marks its timing path as owned: the broadcast HUD and the
+  -- native progress tracker are its timing, so it must not load the stock Lap
+  -- Times app or rebuild that app's static stream here. Both are one-off,
+  -- synchronous work for the whole 1039-node route and landed on the green
+  -- flag frame, stalling the race for about a second.
+  local gt3TimingOwned = self.path and self.path.gt3TimingOwned == true
+
+  if self.useLapTimesApp and not gt3TimingOwned then
     -- load lapTimes for the lap times app.
     if not core_lapTimes then
       extensions.load({'core_lapTimes'})
@@ -581,6 +595,49 @@ function C:startRace()
   end
 
 
+end
+
+-- The race start builds everything a race needs in one go: the per-car state
+-- tables and corner frames, the first next-pathnode search and the clock. A GT3
+-- session runs it while the field is rolling (see the race node wrapper in
+-- gt3SessionFlow) so the green flag has nothing left to build. This restores the
+-- clock and every car's start state to the instant right after startRace, so
+-- official timing still begins when the field is released.
+function C:prepareForGreen()
+  self.time = 0
+  self.finishCount = 0
+  self.checkpointTimes = {}
+  local config = self.path and self.path.config
+  local rolling = config and config.rollingStart or false
+  for id, state in pairs(self.states) do
+    -- Only states startRace actually filled; an id whose car had not spawned yet
+    -- is left alone, exactly as the race start leaves it.
+    if type(state) == 'table' and state.nextPathnodes then
+      state.active = true
+      state.waitingForRollingStart = rolling
+      state.currentSegments = {}
+      if not rolling then
+        for _, segId in ipairs(config and config.startSegments or {}) do
+          state.currentSegments[#state.currentSegments + 1] = segId
+        end
+      end
+      state.startTime = 0
+      state.endTime = 0
+      state.currentLap = 0
+      state.placement = 0
+      state.isDNF = nil
+      state.complete = nil
+      state.requestRecover = nil
+      state.currentTimes = {}
+      state.currentHistory = {}
+      state.historicTimes = {}
+      state.historicSegments = {}
+      state.completedPacenotes = {}
+      if type(state.events) == 'table' then table.clear(state.events) else state.events = {} end
+      state.events.raceStarted = true
+      self:findNextPathnodes(id)
+    end
+  end
 end
 
 function C:stopRace()
@@ -946,7 +1003,6 @@ function C:updateVehicle(id, dt)
       segment = finishedSegmentId,
       endTime = self.time + finishedSegmentT * dt
     }
-    print(string.format("T: %0.6f", finishedSegmentT))
     -- get correct startTime for this segment
     if #state.currentTimes > 0 then
       timeInfo.beginTime = state.currentTimes[#state.currentTimes].endTime
@@ -1054,7 +1110,7 @@ function C:digestEvents(id, dt)
   end
 
   --digest lapTimes event exclusively
-  if self.useLapTimesApp and core_lapTimes and id == be:getPlayerVehicleID(0) then -- assumes that the UI should only trigger for the player vehicle
+  if self.useLapTimesApp and not (self.path and self.path.gt3TimingOwned) and core_lapTimes and id == be:getPlayerVehicleID(0) then -- assumes that the UI should only trigger for the player vehicle
     if events.raceStarted  then
       if state.waitingForRollingStart then
         -- Wait for rolling start

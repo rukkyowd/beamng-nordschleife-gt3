@@ -150,6 +150,12 @@ startNode:work()
 assert(startNode.pinOut.flow.value and not startNode.pinOut.build.value)
 countdownNode:work()
 assert(countdownNode.pinOut.finished.value)
+-- The garage opens ready and the pit box frames the car, so the cars need a
+-- pose and a heading before enter() seats that shot.
+for id=1,6 do
+  cars[id].getPosition=function() return vec3(id*10,0,0) end
+  cars[id].getDirectionVector=function() return vec3(0,1,0) end
+end
 session:enter()
 assert(session.ready and script.warmup and session.gridSlot==3 and not script.raceActive)
 getmetatable(vec3(0,0,0)).cross=function(a,b)
@@ -159,14 +165,6 @@ local cam={}
 commands={setFreeCamera=function() cam.free=true; cam.active='free' end,setGameCamera=function() cam.game=true end}
 core_camera={setByName=function(_,name) cam.active=name end,getActiveCamName=function() return cam.active end,setPosRot=function(_,x,y,z) cam.pos=vec3(x,y,z) end}
 castRay=function() return nil end
-cars[1].getPosition=function() return vec3(0,0,0) end
-cars[1].getDirectionVector=function() return vec3(0,1,0) end
--- Every car has a place on the surveyed lap and a heading, so targets can be
--- followed and the leader can be tested.
-for id=1,6 do
-  cars[id].getPosition=function() return vec3(id*10,0,0) end
-  cars[id].getDirectionVector=function() return vec3(0,1,0) end
-end
 sessionModule.setCamera(session.token,true)
 assert(cam.free and session.trackside and sent.trackside,'Trackside must switch to the free camera even with every car parked')
 local parkedShot=cam.pos and (cam.pos-vec3(10,0,0)):length()
@@ -175,7 +173,12 @@ assert(parkedShot and parkedShot>6 and parkedShot<9 and math.abs(cam.pos.z-2.2)<
 assert(session.cameraAim and math.abs(session.cameraAim.x-10)<.01,'the pit box shot must aim at the car')
 session:update(.1)
 sessionModule.setCamera(session.token,false)
-assert(cam.game and not session.trackside and not sent.trackside)
+assert(not session.trackside and not sent.trackside,
+  'the pit box must release the trackside tracker')
+-- The garage pit box is the front three-quarter showcase shot on the free
+-- camera, because the stock orbit centres the car under the card.
+assert(cam.free and cam.pos and math.abs(cam.pos.z-1.35)<.25 and cam.pos.x>12 and cam.pos.x<15,
+  'the garage pit box must frame the car clear of the card')
 sessionModule.setCamera(session.token,'drone')
 assert(session.camera=='drone' and not session.trackside and sent.camera=='drone','Drone selects the FPV Cam chaseDrone mode without the trackside tracker')
 sessionModule.setCamera(session.token,'pit')

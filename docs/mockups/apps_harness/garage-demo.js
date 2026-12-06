@@ -25,8 +25,36 @@
     gridSize: 6,
     setup: {fuel: 62, bias: 60, tc: 7, abs: 3, frontPressure: 29, rearPressure: 28, wing: 8},
     presets: [],
-    field: []
+    field: [],
+    lastRun: null,
+    history: []
   };
+  // The engine's two setups: what the car was built with, and the changes on
+  // top of it. The card diffs, Undo and Revert all work against baseSetup.
+  state.baseSetup = Object.assign({}, state.setup);
+  state.changes = {};
+
+  /* ?results=1 drives the debrief: a finished run with a full classification,
+     one earlier run for the personal-best comparison, and a retirement. */
+  if (flag('results')) {
+    state.lastRun = {
+      gridSlot: 3, finishPos: 2, bestLap: 101.234, lastLap: 102.107, fuelUsed: 58.4, laps: 4,
+      track: 'N\u00dcRBURGRING NORDSCHLEIFE', driver: 'human', at: 1764970000, gridSize: 6,
+      personalBest: 101.234, isPersonalBest: true,
+      sectors: {1: 0.214, 2: 0.052, 3: 0.381},
+      setup: {fuel: 62, bias: 60, tc: 7, abs: 3, frontPressure: 29, rearPressure: 28, wing: 8},
+      classification: [
+        {pos: 1, startPos: 2, no: 9, name: 'M. JAGER', gap: 0, bestLap: 100.512, status: 'Finished'},
+        {pos: 2, startPos: 3, no: 48, name: 'R. VOSS', gap: 1.842, bestLap: 101.234, status: 'Finished', isPlayer: true, fastest: true},
+        {pos: 3, startPos: 1, no: 22, name: 'K. BURTON', gap: 12.4, bestLap: 102.1, status: 'Finished'},
+        {no: 5, startPos: 4, name: 'L. MORETTI', bestLap: 102.93, status: 'DNF', reason: 'crash', lap: 2},
+        {no: 11, startPos: 5, name: 'T. CARTER', bestLap: 103.41, status: 'Unfinished', lap: 3},
+        {no: 24, startPos: 6, name: 'A. MILLER', bestLap: 104.02, status: 'Unfinished', lap: 3, ai: true}
+      ]
+    };
+    state.history = [{track: 'N\u00dcRBURGRING NORDSCHLEIFE', bestLap: 101.652, fuelUsed: 57.1,
+      driver: 'human'}];
+  }
 
   var field = [
     {id: ME, number: 48, name: 'R. VOSS', player: true},
@@ -70,13 +98,16 @@
       driverMode: state.driverChoice,
       setup: state.setup,
       setupDirty: false,
-      edited: false,
+      edited: Object.keys(state.changes).length > 0,
+      changes: state.changes,
+      baseSetup: state.baseSetup,
       presets: state.presets,
       gridSlot: state.gridSlot,
       gridSize: state.gridSize,
       fuelRate: 2.6,
       intent: {gridSlot: state.gridSlot, camera: state.camera, driverMode: state.driverChoice, driverProfile: state.driverProfile},
-      lastRun: null,
+      lastRun: state.lastRun,
+      history: state.history,
       blockers: [],
       field: buildField(),
       staging: {prepared: true, geared: 6, total: 6}
@@ -100,7 +131,12 @@
     else if (method === 'followLeader' || method === 'followNext') state.followCar = 38213;
     else if (method === 'selectGrid' || method === 'setGridSlot') state.gridSlot = value;
     else if (method === 'toggleDriverProfile') state.driverProfile = !state.driverProfile;
-    else if (method === 'changeSetup') state.setup[args[1]] = args[2];
+    else if (method === 'changeSetup') {
+      state.setup[args[1]] = args[2];
+      if (args[2] === state.baseSetup[args[1]]) delete state.changes[args[1]];
+      else state.changes[args[1]] = args[2];
+    }
+    else if (method === 'resetSetup') { state.setup = Object.assign({}, state.baseSetup); state.changes = {}; }
     else if (method === 'setDriverMode') state.driverChoice = value;
     else if (method === 'requestStart') state.phase = 'STAGING_ROLLING';
     var status = document.getElementById('status');

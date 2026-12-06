@@ -84,6 +84,13 @@ check(i.camera == 'pit', 'unknown camera kept: '..tostring(i.camera))
 check(i.driverMode == 'human', 'unknown driver kept: '..tostring(i.driverMode))
 ''')
 
+case('frame camera round trips', '''
+storeClear()
+Flow.writeIntent({camera='frame'})
+local i = Flow.readIntent()
+check(i.camera == 'frame', 'frame camera lost: '..tostring(i.camera))
+''')
+
 case('grid slot is rounded down and rejected below one', '''
 storeClear()
 Flow.writeIntent({gridSlot=3.7})

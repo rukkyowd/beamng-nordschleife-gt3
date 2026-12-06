@@ -1,0 +1,17 @@
+Backup of the uncommitted WP1-WP5 planner/battle work, taken before restoring these files from HEAD.
+
+Source commit: 53382b4
+Backed up at: 2026-12-05T20:33:51-04:00
+
+Files:
+  MANIFEST.txt
+  lua__common__gt3
+  lua__common__gt3__raceSoloBattle.lua
+  lua__common__gt3__raceSoloBattlePath.lua
+  lua__common__gt3__raceSoloPlanner.lua
+  tools
+  tools__test_race_solo_battle.py
+  tools__test_race_solo_planner.py
+  working.diff
+
+Also backed up for the HEAD bisect: nativeAi.lua and nativeRaceHealth.lua.

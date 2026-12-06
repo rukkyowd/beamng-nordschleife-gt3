@@ -181,7 +181,8 @@ test('yellow constants encode 8/15 km/h and the 3 s / 5 s hysteresis', function 
   assertMatch(/YELLOW_CLEAR_HOLD_S = 5\b/, '5 s clear hold');
   assertMatch(/YELLOW_MIN_RACE_TIME_S = 15\b/, 'no yellow in the first 15 s');
   assertMatch(/stateName == 'racing' and raceTime > YELLOW_MIN_RACE_TIME_S/, 'race must be running');
-  assertMatch(/c\.finished ~= true and speed < YELLOW_STOP_KPH/, 'finished cars are never stopped cars');
+  assertMatch(/not c\.dnf and not c\.finished and not y\.served\[c\.id\] and speed < YELLOW_STOP_KPH/,
+    'retired, finished and already flagged cars cannot start a yellow');
 });
 
 test('pilot polling is focused car + immediate neighbours, at most three', function () {

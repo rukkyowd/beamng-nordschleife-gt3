@@ -9,7 +9,19 @@
  * Single build stamp. The template query and the stylesheet query in app.html
  * carry it too, so an old CEF copy of this app cannot hide behind the same URL.
  */
-var GT3_EVENTS_STAMP = '2026-12-05-results';
+var GT3_EVENTS_STAMP = '2026-12-05-garage1';
+
+/* ---- track geometry (generated from GT3TrackMap and the surveyed spline) ---- */
+var GT3_TRACK = {
+  name: 'N\u00dcRBURGRING NORDSCHLEIFE',
+  path: "M 75.7 170.3 L 73.5 171.1 L 71.5 170.9 L 69.6 169.3 L 68.1 167.4 L 66.4 166.0 L 65.0 167.9 L 63.8 169.9 L 61.9 171.4 L 59.7 172.4 L 57.4 172.2 L 55.2 171.1 L 53.0 170.1 L 50.7 169.7 L 48.3 169.6 L 46.0 169.9 L 44.4 168.2 L 43.1 166.2 L 41.5 164.5 L 40.0 162.9 L 37.6 162.5 L 35.5 161.6 L 35.0 159.3 L 33.3 157.6 L 31.3 156.2 L 29.4 154.8 L 27.5 153.3 L 25.7 151.8 L 24.2 149.9 L 22.7 148.0 L 21.2 146.1 L 19.8 144.2 L 19.4 141.8 L 19.5 139.5 L 20.6 137.3 L 21.3 135.1 L 21.8 132.7 L 22.1 130.3 L 22.0 127.9 L 21.8 125.5 L 21.5 123.1 L 20.8 120.8 L 19.9 118.6 L 18.9 116.4 L 18.1 114.2 L 17.2 111.9 L 16.4 109.6 L 15.0 107.6 L 13.2 106.1 L 11.1 105.0 L 8.9 103.9 L 8.0 101.9 L 9.7 100.4 L 11.9 99.5 L 14.2 98.7 L 16.4 97.6 L 18.2 96.1 L 20.2 94.8 L 21.9 93.1 L 23.6 91.5 L 25.5 89.9 L 27.3 88.4 L 28.7 86.5 L 29.8 84.3 L 30.7 82.1 L 30.8 79.7 L 31.3 77.4 L 33.2 76.0 L 33.1 73.8 L 33.4 71.8 L 35.3 70.2 L 37.3 68.8 L 39.0 67.2 L 40.6 65.5 L 42.4 63.9 L 44.2 62.2 L 45.7 60.3 L 47.0 58.3 L 46.9 55.9 L 46.4 53.6 L 45.2 51.7 L 42.8 51.5 L 40.7 50.2 L 38.9 48.7 L 39.3 46.7 L 41.5 45.6 L 43.6 44.4 L 45.3 42.7 L 45.8 40.4 L 47.1 38.4 L 48.9 36.8 L 51.2 36.6 L 53.4 37.6 L 55.3 39.0 L 57.3 40.5 L 58.4 42.5 L 60.2 41.3 L 62.5 40.7 L 64.8 40.6 L 67.3 40.5 L 69.6 40.8 L 72.0 41.5 L 73.9 40.5 L 74.8 38.3 L 74.9 35.9 L 76.9 34.7 L 79.2 33.9 L 81.5 33.2 L 83.8 32.7 L 86.2 32.2 L 88.6 31.8 L 90.8 31.1 L 92.8 29.7 L 94.8 28.3 L 97.0 27.6 L 98.3 29.5 L 98.4 31.8 L 98.1 34.2 L 98.1 36.6 L 98.2 39.0 L 98.7 41.4 L 99.7 43.5 L 101.3 45.3 L 103.3 46.8 L 105.4 47.8 L 107.7 48.8 L 109.9 49.6 L 112.3 49.6 L 114.7 49.6 L 117.1 49.9 L 119.5 50.2 L 121.8 50.6 L 124.2 51.1 L 126.4 51.9 L 128.6 52.8 L 130.5 54.3 L 132.4 55.8 L 134.5 56.9 L 136.8 57.7 L 139.1 57.4 L 141.3 56.3 L 143.3 55.1 L 145.3 53.7 L 147.1 52.1 L 149.4 51.3 L 151.7 51.0 L 154.1 50.7 L 156.5 50.2 L 157.7 51.9 L 156.3 53.7 L 154.4 55.1 L 152.5 56.6 L 150.5 58.0 L 149.8 59.8 L 151.6 59.0 L 153.1 57.3 L 155.3 56.2 L 157.6 55.5 L 159.9 54.9 L 162.3 54.6 L 164.3 53.4 L 166.2 51.9 L 167.5 49.9 L 167.5 47.6 L 168.3 45.4 L 169.7 43.5 L 171.9 43.2 L 174.1 44.3 L 176.4 44.9 L 178.7 45.7 L 180.3 47.4 L 182.0 49.1 L 184.3 49.6 L 186.1 51.0 L 187.7 53.0 L 188.4 55.1 L 187.5 57.3 L 186.6 59.6 L 186.9 61.8 L 188.8 63.2 L 191.1 63.8 L 191.8 66.0 L 192.0 68.4 L 191.4 70.6 L 189.1 71.0 L 186.7 70.8 L 184.3 70.5 L 182.8 72.1 L 181.6 74.1 L 180.1 76.0 L 179.1 78.2 L 178.9 80.5 L 179.0 82.9 L 178.9 85.3 L 178.6 87.6 L 176.8 89.3 L 174.4 89.9 L 172.4 91.0 L 170.7 92.7 L 169.1 94.5 L 168.1 96.7 L 166.8 98.7 L 165.0 100.3 L 162.9 101.4 L 160.9 102.7 L 158.5 103.2 L 156.2 103.8 L 153.9 104.6 L 151.6 105.3 L 149.2 105.3 L 147.2 104.1 L 145.3 102.6 L 143.1 103.0 L 141.0 104.3 L 139.1 105.7 L 139.6 107.8 L 141.4 109.4 L 143.5 110.4 L 145.9 111.3 L 147.9 112.3 L 149.1 114.4 L 149.6 116.8 L 149.2 119.1 L 147.6 120.8 L 145.4 122.0 L 143.3 123.1 L 141.2 124.2 L 139.1 125.4 L 137.0 126.6 L 134.9 127.8 L 132.9 128.9 L 130.8 130.1 L 128.7 131.3 L 126.4 132.6 L 124.2 133.8 L 122.3 134.9 L 120.2 136.1 L 118.2 137.3 L 116.1 138.5 L 114.0 139.7 L 111.9 141.0 L 109.9 142.2 L 107.8 143.4 L 105.7 144.6 L 103.6 145.9 L 101.6 147.1 L 99.5 148.3 L 97.4 149.5 L 95.3 150.8 L 93.3 152.0 L 91.3 153.3 L 89.5 154.9 L 87.9 156.7 L 86.4 158.6 L 84.8 160.4 L 83.3 162.2 L 82.1 164.3 L 80.6 166.2 L 78.8 167.8 L 77.6 169.8 Z",
+  lengthM: 20760,
+  widthM: '7.0\u201311.1',
+  climbM: 293,
+  sections: 48,
+  elevation: [388.5,399.8,389.1,364,354.6,351.9,352.6,340.7,333.6,346.7,355.2,357.2,347,332.3,326.8,313.1,293.6,270.5,240.5,225.7,242.6,251.4,243.3,239,231.9,229.5,203.2,181.3,165,148.4,131,112.9,126.9,131.3,134.8,136,151.7,164.6,176.3,187.1,209.6,233.9,256.9,279.6,295.2,311.2,325.4,329.9,332.7,356.6,388.4,384.4,371.1,353.5,341.7,315.1,322.4,333.3,317.8,311.5,319.4,306.5,308.1,306.7,314.4,322.4,322.8,336.7,327.6,327.6,323,324.1,325.4,331.5,345,355.3,360.6,354.5,371.1,386.2]
+};
+/* ---- end track geometry ---- */
 
 angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout', function ($interval, $timeout) {
   return {
@@ -159,6 +171,33 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
         return m + ':' + (s < 10 ? '0' : '') + s.toFixed(3);
       }
       function carTag(c) { return c ? (c.no != null ? '#' + c.no + ' ' : '') + (c.name || ('CAR ' + (c.no != null ? c.no : c.id))) : ''; }
+
+      /* -------- track briefing and sector-map geometry --------
+         The outline is the same 200x200 path the track-map app draws; the
+         elevation strip is the surveyed spline's z at 80 stations. Facts are
+         measured (length, width, climb) except the surface label, which is
+         authored because the surface model carries width, not composition. */
+      var TRACK = GT3_TRACK;
+      scope.track = TRACK;
+      scope.trackFacts = {
+        length: (TRACK.lengthM / 1000).toFixed(2) + ' km',
+        width: TRACK.widthM + ' m',
+        climb: TRACK.climbM + ' m',
+        range: Math.round(Math.min.apply(null, TRACK.elevation)) + '\u2013' +
+          Math.round(Math.max.apply(null, TRACK.elevation)) + ' m',
+        sections: TRACK.sections
+      };
+      function elevationProfile(values) {
+        var min = Math.min.apply(null, values), max = Math.max.apply(null, values);
+        var span = max - min || 1, points = [];
+        for (var i = 0; i < values.length; i++) {
+          var x = i * 100 / (values.length - 1);
+          var y = 36 - (values[i] - min) / span * 32;
+          points.push((Math.round(x * 10) / 10) + ' ' + (Math.round(y * 10) / 10));
+        }
+        return 'M0 40 L' + points.join(' L') + ' L100 40 Z';
+      }
+      scope.trackProfile = elevationProfile(TRACK.elevation);
 
       /* frame scaling (design = 1080p) */
       var lastCompact = null;
@@ -425,13 +464,6 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
         }
         emit('extensions.gt3SessionFlow.' + method + '(' + list.join(',') + ')');
       }
-      scope.setupTrackStyle = function (field) {
-        var setup = scope.garage.setup || {};
-        var value = Number(setup[field.key]);
-        var percent = Math.max(0, Math.min(100, (value - field.min) * 100 / (field.max - field.min)));
-        return {background: 'linear-gradient(to right, #ff6726 ' + percent + '%, #303640 ' + percent + '%)'};
-      };
-
       /* Setup changes are coalesced: dragging a slider must not fire dozens of
          engine calls per second, and the 4 Hz garage payload must not steal the
          value from under the driver's finger. */
@@ -459,6 +491,55 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
         touchedAt[key] = Date.now() + 1000;
         pendingSetup[key] = value;
         if (!flushTimer) flushTimer = $timeout(flushSetup, 90);
+      };
+
+      /* Steppers, not sliders: one step per press, and a hold repeats after
+         250 ms then every 90 ms. Every step goes through updateGarageSetup, so
+         the coalescing, the undo stack and the payload guard above still own
+         the value. */
+      var stepTimer = null, stepDelay = null, stepField = null, pointerStepped = false;
+      function stepOnce(field, direction) {
+        var setup = scope.garage.setup;
+        if (!field || !setup || (scope.session && scope.session.waiting)) return;
+        var current = Number(setup[field.key]);
+        if (!isFinite(current)) current = Number(fieldDefault(field));
+        if (!isFinite(current)) return;
+        var next = Math.max(field.min, Math.min(field.max, Math.round(current) + direction));
+        if (next === current) return;
+        setup[field.key] = next;
+        scope.updateGarageSetup(field.key);
+      }
+      scope.stepClick = function (field, direction) {
+        // A mouse press already stepped on mousedown; the click that follows is
+        // that same press, not a second one.
+        if (pointerStepped) { pointerStepped = false; return; }
+        stepOnce(field, direction);
+      };
+      scope.stepHold = function (field, direction) {
+        if (scope.session && scope.session.waiting) return;
+        scope.stepRelease();
+        pointerStepped = true;
+        stepField = field.key;
+        scope.beginGarageEdit(field.key);
+        stepOnce(field, direction);
+        stepDelay = $timeout(function () {
+          stepTimer = $interval(function () { stepOnce(field, direction); }, 90);
+        }, 250);
+      };
+      scope.stepRelease = function () {
+        if (stepDelay) { $timeout.cancel(stepDelay); stepDelay = null; }
+        if (stepTimer) { $interval.cancel(stepTimer); stepTimer = null; }
+        if (stepField) { scope.endGarageEdit(stepField); stepField = null; }
+      };
+      scope.stepKeydown = function (event, field) {
+        if (!event) return;
+        if (event.key === 'ArrowRight' || event.key === 'ArrowUp') {
+          event.preventDefault(); stepOnce(field, 1);
+        } else if (event.key === 'ArrowLeft' || event.key === 'ArrowDown') {
+          event.preventDefault(); stepOnce(field, -1);
+        } else if (event.key === 'Enter') {
+          event.preventDefault(); scope.resetGarageField(field);
+        }
       };
       // The first payload of a session is the car's own baseline setup: it is
       // what per-field reset and the Default preset restore.
@@ -704,6 +785,15 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
         flushSetup();
         sendSession('startRace', [Number(scope.garage.slot)]);
       };
+
+      function dialogOpen() {
+        var dialog = resultsDialog();
+        return !!(dialog && dialog.open);
+      }
+      scope.raceAgain = function () {
+        if (dialogOpen()) scope.closeResults();
+        scope.startRollingRace();
+      };
       var loadedPreset = null;
       scope.previewOnly = false;
       scope.togglePreview = function () { scope.previewOnly = !scope.previewOnly; };
@@ -712,7 +802,12 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
         return loadedPreset && loadedPreset[field.key] != null ? loadedPreset[field.key] : fieldDefault(field);
       }
       scope.fieldChanged = function (field) {
-        return !!scope.garage.setup && scope.garage.setup[field.key] !== referenceFor(field);
+        if (!scope.garage.setup) return false;
+        var current = Number(scope.garage.setup[field.key]);
+        var reference = Number(referenceFor(field));
+        // Fuel arrives as a float sum of two tanks; compare what the row shows.
+        if (!isFinite(current) || !isFinite(reference)) return false;
+        return Math.round(current) !== Math.round(reference);
       };
       scope.fieldComparison = function (field) {
         var line = 'Loaded: ' + displayValue(field, referenceFor(field)) + unitText(field);
@@ -723,6 +818,39 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
         return line;
       };
       scope.undoField = function (field) { setGarageValue(field.key, referenceFor(field), false); };
+      scope.fieldRangeShort = function (field) {
+        return displayValue(field, field.min) + '\u2013' + displayValue(field, field.max);
+      };
+      /* A zero sector gap is not a gap: it used to print "+0.000". */
+      scope.sectorDelta = function (value) {
+        var number = Number(value);
+        if (!isFinite(number)) return '';
+        return (number < 0 ? '\u2212' : '+') + Math.abs(number).toFixed(3);
+      };
+      scope.fieldDelta = function (field) {
+        var setup = scope.garage.setup;
+        if (!setup) return '';
+        var current = Number(setup[field.key]), reference = Number(referenceFor(field));
+        if (!isFinite(current) || !isFinite(reference)) return '';
+        var delta = current - reference;
+        if (!delta) return '';
+        return (delta > 0 ? '+' : '\u2212') + displayValue(field, Math.abs(delta));
+      };
+      scope.fuelLaps = function () {
+        var rate = scope.session && scope.session.fuelRate;
+        var quantity = scope.garage.setup && scope.garage.setup.fuel;
+        if (!(rate > 0) || !(quantity > 0)) return null;
+        return Math.floor(quantity / rate * 10) / 10;
+      };
+      scope.diffSummary = function () {
+        var parts = [];
+        scope.setupFields.forEach(function (field) {
+          if (!scope.fieldChanged(field)) return;
+          parts.push(field.label + ' ' + displayValue(field, referenceFor(field)) + '\u2192' +
+            scope.fieldValue(field) + unitText(field));
+        });
+        return parts.join(' \u00b7 ');
+      };
       scope.fuelRange = function () {
         var rate = scope.session && scope.session.fuelRate;
         var quantity = scope.garage.setup && scope.garage.setup.fuel;
@@ -798,6 +926,8 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
         pendingSetup = {};
         touchedAt = {};
         loadedPreset = null;
+        lastEdit = null;
+        scope.lastEdit = null;
         scope.presetSelected = 'Default';
         sendSession('resetSetup', []);
       };
@@ -823,12 +953,160 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
         if (!isNum(row.gap)) return '\u2014';
         return row.pos === 1 ? 'Leader' : '+' + row.gap.toFixed(3) + ' s';
       };
+      function titleReason(reason) {
+        if (!reason) return '';
+        var text = String(reason).replace(/_/g, ' ');
+        return text.charAt(0).toUpperCase() + text.slice(1);
+      }
+      function buildClassification(run) {
+        var rows = (run && run.classification) || [];
+        return rows.map(function (row) {
+          var out = {
+            pos: row.pos, no: row.no, name: row.name, isPlayer: row.isPlayer, ai: row.ai,
+            gap: row.gap, bestLap: row.bestLap, fastest: row.fastest,
+            status: row.status, lap: row.lap
+          };
+          if (isNum(row.pos) && isNum(row.startPos)) {
+            var move = row.startPos - row.pos;
+            out.moveText = (move > 0 ? '\u25b2' : move < 0 ? '\u25bc' : '=') + (move ? Math.abs(move) : '');
+            out.moveCls = move > 0 ? 'gain' : move < 0 ? 'loss' : 'hold';
+            out.moveTitle = 'Started P' + row.startPos + ', finished P' + row.pos;
+          }
+          out.statusText = row.status === 'DNF' && row.reason
+            ? 'DNF \u00b7 ' + titleReason(row.reason) : row.status;
+          return out;
+        });
+      }
+      scope.classification = [];
+      function refreshClassification() {
+        scope.classification = buildClassification(scope.session && scope.session.lastRun);
+      }
+      function sectorValues(sectors) {
+        if (!sectors) return [];
+        if (Array.isArray(sectors)) return sectors;
+        var out = [];
+        for (var key in sectors) {
+          if (!Object.prototype.hasOwnProperty.call(sectors, key)) continue;
+          var index = Number(key);
+          if (index > 0) out[index - 1] = sectors[key];
+        }
+        return out;
+      }
+      function sectorClass(delta) {
+        if (!isNum(delta)) return 'unknown';
+        if (delta <= 0.15) return 'close';
+        if (delta <= 0.4) return 'mid';
+        return 'far';
+      }
+      scope.sectorMap = [];
+      var sectorCache = null;
+      function trackMeasure() {
+        var svg = element[0].querySelector('.gt3-results .gt3-sector-measure');
+        var path = svg && svg.querySelector('.gt3-track-measure');
+        if (!path || !path.getTotalLength) return null;
+        var total = path.getTotalLength();
+        return total > 0 ? {path: path, total: total} : null;
+      }
+      function buildSectorMap(attempt) {
+        var run = scope.session && scope.session.lastRun;
+        var measure = trackMeasure();
+        if (!measure) {
+          if ((attempt || 0) < 4) $timeout(function () { buildSectorMap((attempt || 0) + 1); }, 60);
+          return;
+        }
+        var fracs = [0, 1 / 3, 2 / 3, 1];
+        var supplied = scope.session && scope.session.sectorFracs;
+        if (Array.isArray(supplied) && supplied.length >= 2) {
+          fracs = supplied.slice();
+          if (fracs[fracs.length - 1] < 1) fracs.push(1);
+        }
+        var key = fracs.join(',') + '|' + Math.round(measure.total);
+        if (!sectorCache || sectorCache.key !== key) {
+          var paths = [];
+          for (var i = 0; i < fracs.length - 1; i++) {
+            var from = fracs[i] * measure.total, to = fracs[i + 1] * measure.total;
+            var points = [];
+            for (var step = 0; step <= 40; step++) {
+              var point = measure.path.getPointAtLength(from + (to - from) * step / 40);
+              points.push(point.x.toFixed(1) + ' ' + point.y.toFixed(1));
+            }
+            paths.push('M' + points.join(' L'));
+          }
+          sectorCache = {key: key, paths: paths};
+        }
+        var deltas = sectorValues(run && run.sectors);
+        scope.sectorMap = sectorCache.paths.map(function (d, index) {
+          return {
+            d: d, label: 'S' + (index + 1),
+            text: isNum(deltas[index]) ? '+' + deltas[index].toFixed(3) + ' s' : '\u2014',
+            cls: sectorClass(deltas[index])
+          };
+        });
+      }
+      function setupChanges(runSetup, garageSetup) {
+        if (!runSetup || !garageSetup) return '';
+        var parts = [];
+        scope.setupFields.forEach(function (field) {
+          var from = runSetup[field.key], to = garageSetup[field.key];
+          if (from == null || to == null || from === to) return;
+          parts.push(field.label + ': ' + displayValue(field, from) + unitText(field) +
+            ' \u2192 ' + displayValue(field, to) + unitText(field));
+        });
+        return parts.join(' \u00b7 ');
+      }
+      scope.runView = null;
+      function refreshRunView() {
+        var run = scope.session && scope.session.lastRun;
+        if (!run) { scope.runView = null; return; }
+        var previous = ((scope.session && scope.session.history) || [])[0] || null;
+        var lapDelta = isNum(run.bestLap) && previous && isNum(previous.bestLap)
+          ? run.bestLap - previous.bestLap : null;
+        var fuelDelta = isNum(run.fuelUsed) && previous && isNum(previous.fuelUsed)
+          ? run.fuelUsed - previous.fuelUsed : null;
+        scope.runView = {
+          driver: run.driver === 'ai' ? 'AI' : 'You',
+          pbText: run.isPersonalBest ? 'Personal best'
+            : (isNum(run.personalBest) ? 'PB ' + fmtLap(run.personalBest) : ''),
+          lapDeltaText: lapDelta == null ? ''
+            : (lapDelta <= 0 ? '\u2212' : '+') + Math.abs(lapDelta).toFixed(3) + ' s vs previous',
+          fuelDeltaText: fuelDelta == null ? ''
+            : (fuelDelta <= 0 ? '\u2212' : '+') + Math.abs(fuelDelta).toFixed(1) + ' L vs previous',
+          changedText: setupChanges(run.setup, scope.garage.setup)
+        };
+      }
+      scope.setupMatchesRun = function () {
+        var run = scope.session && scope.session.lastRun;
+        if (!run || !run.setup || !scope.garage.setup) return true;
+        for (var key in run.setup) {
+          if (!Object.prototype.hasOwnProperty.call(run.setup, key)) continue;
+          if (run.setup[key] != null && scope.garage.setup[key] !== run.setup[key]) return false;
+        }
+        return true;
+      };
+      scope.runNote = '';
+      scope.loadRunSetup = function () {
+        var run = scope.session && scope.session.lastRun;
+        if (!run || !run.setup || !scope.garage.setup || (scope.session && scope.session.waiting)) return;
+        var changed = 0;
+        scope.setupFields.forEach(function (field) {
+          var value = run.setup[field.key];
+          if (value == null || scope.garage.setup[field.key] === value) return;
+          if (setGarageValue(field.key, value, false)) changed++;
+        });
+        scope.runNote = changed
+          ? changed + ' value' + (changed === 1 ? '' : 's') + ' loaded from that run'
+          : 'Setup already matches that run';
+        $timeout(function () { scope.runNote = ''; }, 3000);
+      };
       function resultsDialog() {
         return element[0].querySelector('.gt3-results');
       }
       scope.openResults = function () {
         var dialog = resultsDialog();
-        if (dialog && !dialog.open && scope.session && scope.session.lastRun) dialog.showModal();
+        if (!dialog || !scope.session || !scope.session.lastRun) return;
+        refreshClassification();
+        if (!dialog.open) dialog.showModal();
+        buildSectorMap(0);
       };
       scope.closeResults = function () {
         var dialog = resultsDialog();
@@ -895,7 +1173,7 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
           scope.gantrySeconds = payload.countdown != null ? Math.ceil(payload.countdown) : null;
           scope.gantryProgress = payload.countdown != null && payload.countdownDuration > 0
             ? Math.max(0, Math.min(100, 100 * payload.countdown / payload.countdownDuration)) : 0;
-          scope.gantryStatus = payload.green ? (payload.driverMode === 'ai' ? 'AI driving' : 'You have control') :
+          scope.gantryStatus = payload.green ? 'Track clear' :
             (payload.blockers && payload.blockers.length) ? 'Rollout stopped' :
             payload.error ? 'Start interrupted' :
             rollout.halted ? 'Rollout stopped' :
@@ -905,7 +1183,12 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
             scope.gantrySeconds != null ? 'Hold pace' : speedText || 'Hold formation';
           scope.gantryDetail = !payload.green && rollout.prepared && staging && geared < gridSize
             ? 'Waiting on ' + (gridSize - geared) + (gridSize - geared === 1 ? ' car' : ' cars') : '';
+          // The car's own baseline, not this card's first payload: Undo,
+          // Revert and every changed marker compare against it.
+          if (payload.baseSetup) baseline = angular.copy(payload.baseSetup);
           applyGarageSetup(payload.setup);
+          refreshClassification();
+          refreshRunView();
           if (payload.gridSlot != null &&
               (localSlot == null || payload.gridSlot === localSlot || Date.now() - localSlotAt > 600)) {
             scope.garage.slot = payload.gridSlot;

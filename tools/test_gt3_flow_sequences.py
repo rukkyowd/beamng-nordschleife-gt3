@@ -103,8 +103,13 @@ core_vehicle_manager={getVehicleData=function() return {config={vars={}}} end}
 core_vehicle_partmgmt={setConfigVars=function() end}
 
 local raceNode={pinIn={reset={value=false},rolling={value=false},autoStartAI={value=true},pathData={value=nil}},
-  pinOut={active={},flow={},complete={},raceData={}},pinInLocal={rolling={}}}
-function raceNode:work() end
+  pinOut={active={},flow={},complete={},raceData={},time={}},pinInLocal={rolling={}}}
+function raceNode:work()
+  local primary=self.race and self.race.states and self.race.states[1]
+  if primary and primary.complete then
+    assert(primary.historicTimes[#primary.historicTimes].endTime,'stock completion requires a timed lap')
+  end
+end
 local startNode={pinIn={reset={},flow={value=true}},pinOut={build={},flow={}},
   startFromUi=function(self) self.done=true end}
 local countdownNode={pinIn={flow={value=true}},pinOut={flow={},finished={},ongoing={}}}
@@ -185,6 +190,25 @@ assert(#errors==0, errorText())
 assert(s1.sessionFlow.error==nil, tostring(s1.sessionFlow.error))
 assert(#errors==0, errorText())
 
+-- The stock timing node stops after the primary's completion pin. A DNF
+-- must keep that pin low while any rival is active, even after one finishes.
+local timed=s6.sessionFlow
+timed.phase='RACING'
+raceNode.started=true
+raceNode.pinIn.playerId={value=1}
+raceNode.pinIn.vehId_1={value=1}
+local primary={active=false,isDNF=true,complete=false,historicTimes={},endTime=42}
+raceNode.race={finishCount=1,time=130,states={[1]=primary,[2]={complete=true},[3]={active=true}}}
+raceNode:work()
+assert(not primary.complete,'a finished rival cannot end the field while another is racing')
+raceNode.race.states[3]={active=false,isDNF=true,complete=true}
+raceNode:work()
+assert(primary.complete and raceNode.pinOut.complete.value and raceNode.pinOut.time.value==42,
+  'the field may end once the remaining rival retires, without a timed lap for the DNF')
+raceNode:work() -- Stock completion must stay guarded even on a repeated final tick.
+timed.phase='GARAGE_WARMUP'
+raceNode.race,raceNode.started=nil,false
+
 -- (b) restart on a finished session: every observed state, in order.
 local s2 = attach(newScript())
 s2:onFlowgraphStateStarted('Start Screen', nil, nil)
@@ -209,6 +233,33 @@ assert(s2.sessionFlow.token==token2, 'Race must enter the garage opened at resta
 assert(s2.sessionFlow.ready and s2.sessionFlow.error==nil, tostring(s2.sessionFlow.error))
 s2:onFlowgraphStateStarted('Reset', nil, nil)
 assert(s2.sessionFlow.error==nil, 'Reset must not latch an error: '..tostring(s2.sessionFlow.error))
+assert(#errors==0, errorText())
+
+-- Restart directly from the ready garage, including the paused HUD handoff.
+local garageRestart = attach(newScript())
+garageRestart:onFlowgraphStateStarted('Start Screen')
+garageRestart:onFlowgraphStateStarted('Race')
+local oldGarage = garageRestart.sessionFlow
+assert(oldGarage.ready)
+garageRestart:onFlowgraphStateStarted('Fade Transition')
+local newGarage = garageRestart.sessionFlow
+assert(newGarage.token~=oldGarage.token and not newGarage.ids, 'restart must discard the old garage')
+garageRestart:onFlowgraphStateStarted('Start Screen')
+garageRestart:onFlowgraphStateStarted('Countdown')
+garageRestart:onFlowgraphStateStarted('Race')
+assert(garageRestart.sessionFlow==newGarage and newGarage.ready, 'restart must enter the new garage')
+sent = nil
+newGarage:update(0,.25)
+assert(sent and sent.token==newGarage.token and sent.ready, 'paused physics must still publish garage state')
+assert(newGarage.elapsed==0, 'the UI heartbeat must not advance simulation time')
+sent = nil
+sessionModule.publishState()
+assert(sent and sent.token==newGarage.token and sent.ready, 'a reloaded HUD must receive the active garage')
+local paused = true
+simTimeAuthority = {getPause=function() return paused end, pause=function(value) paused=value end}
+assert(newGarage:requestStart(newGarage.gridSlot) and not paused,
+  'begin rolling start must release paused physics')
+simTimeAuthority = nil
 assert(#errors==0, errorText())
 
 -- (c) a countdown belonging to the live launch leaves the garage alone.
@@ -266,5 +317,125 @@ assert(finished.sessionFlow.token~=old.token)
 finished.sessionFlow:update(.6)
 assert(finished.sessionFlow.ready and finished.sessionFlow.setup.fuel==49 and finished.sessionFlow.gridSlot==4)
 print('PASS flowgraph matrix: first load, restart chain, live countdown, route reload and guarded failure')
+
+-- A one-car setting survives a restart and enters the same rolling and timing
+-- state machines even when the stock group spawner produced no opponents.
+savedIntent = nil
+mission.mgr.states = nil
+mission.fgVariables = {racerCount=2,playerStartIndex=6}
+mission.missionTypeData.playerStartIndex = 6
+mission.lastUserSettings = {gt3SoloSession=true}
+local variables = {playerId=1}
+mission.mgr.variables = {
+  changeInstant=function(_,name,value) variables[name]=value end,
+  get=function(_,name) return variables[name] end
+}
+local spawnCalls = 0
+local stockSpawn = function(node)
+  node.pinOut.loaded.value = false
+  if not node.pinIn.flow.value then return end
+  if node.state == 0 then
+    if variables.racerCount > 0 then spawnCalls=spawnCalls+1 end
+    node.state = 3
+  end
+  node.pinOut.flow.value = true
+end
+local emptySpawn = {
+  nodeType='gameplay/traffic/trafficSpawnGroup', state=0, vehicleIds={},
+  pinIn={flow={value=true},reset={},quantity={value=0}},
+  pinOut={flow={},loaded={},vehicleIds={}}, work=stockSpawn,
+}
+graphs[#graphs+1] = {name='Spawn Vehicles',nodes={[162]=emptySpawn}}
+local starts, preps, ticks = 0, 0, 0
+local stockTiming = function(node)
+  if not node.pinIn.flow.value then return end
+  if node.started then ticks=ticks+1; return end
+  assert(node.pinIn.rolling.value and not node.pinIn.autoStartAI.value)
+  starts=starts+1
+  node.race = {states={[1]={}},prepareForGreen=function() preps=preps+1 end}
+  node.started = true
+end
+raceNode.nodeType='activateRaceNode'
+raceNode.work=function() error('A previous garage wrapped this node') end
+mission.mgr.getAvailableNodeTemplates=function()
+  return {}, {
+    [emptySpawn.nodeType]={node={work=stockSpawn}},
+    [raceNode.nodeType]={node={work=stockTiming}},
+  }
+end
+local points = {}
+for i=1,3 do points[i]={pos=vec3(i,i*i,0),setNormal=function() end} end
+raceNode.pinIn.flow = {value=false}
+raceNode.pinIn.playerId = {value=1}
+raceNode.pinIn.vehId_1 = {}
+raceNode.pinIn.pathData.value = {config={linearPathnodes={1,2,3,1}},
+  pathnodes={objects=points},autoConfig=function() end,getAiPath=function() return {} end}
+
+local solo=attach(newScript())
+solo.updateVehicleIds=nil -- Resolve the actual mission roster from flowgraph data.
+function solo:getRaceAiPath() end
+function solo:stageGrid() self.raceActive=false end
+solo:onStart()
+assert(solo.soloSession and variables.racerCount==0 and variables.playerStartIndex==1)
+assert(not mission.gt3ValidationGridSize and mission.missionTypeData.playerStartIndex==6)
+emptySpawn:work()
+assert(emptySpawn.pinOut.flow.value and emptySpawn.pinOut.loaded.value)
+assert(#emptySpawn.pinOut.vehicleIds.value==0 and spawnCalls==0)
+emptySpawn:work()
+assert(not emptySpawn.pinOut.loaded.value, 'empty group acknowledgment must be a single pulse')
+solo:onFlowgraphStateStarted('Race', nil, {aiVehIds={}})
+local f=solo.sessionFlow
+assert(f.ready and solo.warmup and #f.ids==1 and f.ids[1]==1 and f.gridSlot==1)
+assert(f:setDriverMode('ai') and f:requestStart())
+local player = cars[1]
+local positioned,velocity
+local surface=require('gt3/nativeSurface650')
+map.safeTeleport=function(id,x,y,z)
+  assert(id==1, 'only the supplied car can be placed on a solo grid')
+  positioned=vec3(x,y,z)
+end
+player.getPosition=function() return positioned end
+-- Before the grid is armed the session has no slots yet, and the garage pit
+-- box still frames the car, so the stub keeps its own heading.
+player.getDirectionVector=function() return (f.slots and f.slots[1] and f.slots[1].dir) or vec3(0,1,0) end
+player.getVelocity=function() return velocity or vec3(0,0,0) end
+player.applyClusterVelocityScaleAdd=function(_,_,_,x,y,z) velocity=vec3(x,y,z) end
+f:update(.4)
+assert(f.phase=='STAGING_ROLLING' and #f.slots==1 and f.slots[1].leader==nil)
+f:update(.4)
+assert(solo.formation and not solo.raceActive)
+sessionModule.gearConfirmed(f.token,1,3)
+f:update(.01)
+assert(f.phase=='ROLLING_COUNTDOWN' and math.abs(player:getVelocity():length()*3.6-110)<.001)
+raceNode:work()
+assert(starts==0 and not raceNode.started, 'timing must wait for the stock flow pin')
+raceNode.pinIn.flow.value = true
+raceNode:work()
+assert(starts==1 and preps==1 and ticks==0)
+positioned=vec3(surface.sampleAtStation(f.startStation-320).center)
+f:update(1.6)
+assert(not f.stable and not f.green, 'solo still waits for wheel acknowledgment')
+sessionModule.wheelsConfirmed(f.token,1)
+f:update(1.6)
+assert(f.stable and f.lights==1)
+for i=1,5 do f:update(1) end
+assert(f.green and f.phase=='RACING' and solo.raceActive and f.driverMode=='ai')
+assert(player.commands[#player.commands]:find('setGearboxMode("arcade")',1,true))
+raceNode:work()
+assert(starts==1 and ticks==1, 'green must release the prepared stock race')
+solo:onFlowgraphStateStarted('Fade Transition')
+solo:onFlowgraphStateStarted('Race', nil, {aiVehIds={}})
+assert(solo.sessionFlow~=f and solo.sessionFlow.ready and #solo.sessionFlow.ids==1)
+
+mission.lastUserSettings = {}
+solo:onStart()
+assert(not solo.soloSession and variables.racerCount==2 and variables.playerStartIndex==6)
+assert(emptySpawn.work==stockSpawn, 'removing the solo wrapper must restore field spawning')
+solo:onFlowgraphStateStarted('Race', nil, {aiVehIds={}})
+assert(not solo.sessionFlow.ready, 'a field garage must wait for opponents')
+solo.sessionFlow:enter({aiVehIds={2,3}})
+assert(solo.sessionFlow.ready and #solo.sessionFlow.ids==3, 'field roster restored')
+assert(#errors==0, errorText())
+print('PASS solo pre-spawn mode, one-car formation to stock green, restart and field restore')
 ''')
 print('PASS garage lifecycle holds for every covered flowgraph sequence')
