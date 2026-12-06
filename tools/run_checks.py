@@ -51,6 +51,11 @@ def collect():
     checks.append(('planner revision stamp',
                    [sys.executable, 'tools/check_planner_revision.py']))
 
+    # The corner-pass forecast's head-start arithmetic is easy to get wrong by
+    # a sign, and a wrong sign turns a refusal into a dive; it runs every time.
+    checks.append(('corner forecast arithmetic',
+                   [sys.executable, 'tools/verify_corner_forecast.py']))
+
     for name in sorted(p.name for p in (ROOT / 'tools').glob('test_gt3_*.js')):
         checks.append((name, ['node', 'tools/' + name]))
 
