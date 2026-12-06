@@ -294,7 +294,16 @@ local function followingConstraints(surface,reference,egoOffset,objects,ego,brak
       if crossing or occupied then
         local stopGap=STANDSTILL_GAP+stopRoom
         buffer=buffer+stopRoom
-        local speed=leadSpeed+(gap-buffer)*.7
+        -- A rival that is not in ego's path is beside it, however small the
+        -- longitudinal gap looks: there is no following gap to keep, no pace to
+        -- cut and nothing to brake for. Without the clearance test the gap law
+        -- braked a car from 226 to 190 km/h for a rival alongside that was
+        -- already faster, and the car behind simply drove past.
+        local lateralClosing=lateral*relativeLateral<0 and abs(relativeLateral) or 0
+        local reactionClearance=roadAligned and abs(lateral)-width-lateralClosing*.5 or nil
+        local sideClear=reactionClearance~=nil and reactionClearance>=.10
+          and swept>=width+.10 and car.hasVelocity~=false
+        local speed=sideClear and leadSpeed or leadSpeed+(gap-buffer)*.7
         if M.backoff and M.backoff.id==car.id and M.clock<M.backoff.expires and gap<M.backoff.gap then
           -- Make room for another attempt without treating the tactical gap
           -- as a collision buffer. The normal following and stop limits
@@ -315,21 +324,15 @@ local function followingConstraints(surface,reference,egoOffset,objects,ego,brak
           local time=release and (held or 0)+dt or 0
           if time<.25 then holds[car.id]=time;speed=0 end
         end
-        local lateralClosing=lateral*relativeLateral<0 and abs(relativeLateral) or 0
-        local reactionClearance=roadAligned and abs(lateral)-width-lateralClosing*.5 or nil
-        local emergencyOverlap=crossing
-        if joint and reactionClearance and reactionClearance>=.30 then
-          -- The wider traffic cushion still limits normal pace. A stable
-          -- adjacent lane calls for emergency braking only if its measured
-          -- sweep approaches the actual body envelope.
-          emergencyOverlap=swept<width+.15
-        end
         local safeSpeed=leadSpeed+relative
-        local collision=emergencyOverlap and (ego.speed>safeSpeed or gap<STANDSTILL_GAP)
-          and (closing>.5 or gap<STANDSTILL_GAP)
+        -- With no closing speed braking only hands over the position; a
+        -- stopped rival still counts, for the standing start.
+        local collision=not sideClear
+          and (ego.speed>safeSpeed or gap<STANDSTILL_GAP)
+          and (closing>.5 or leadSpeed<.45)
         local demand=collision and min(braking,max(2,
           (ego.speed*ego.speed-safeSpeed*safeSpeed)/(2*max(.25,remaining)),
-          gap<STANDSTILL_GAP and ego.speed*ego.speed/(2*max(.25,gap)) or 0)) or 0
+          gap>0 and gap<STANDSTILL_GAP and ego.speed*ego.speed/(2*max(.25,gap)) or 0)) or 0
         local row={speedMps=speed,gapM=gap,vehicleId=car.id,brakeDemandMps2=demand,
           forwardM=forward,leadSpeedMps=leadSpeed,desiredGapM=buffer,lateralM=lateral,
           leadLateralMps=dot((frame or reference).lateral,car.vel),combinedHalfWidthM=width,
