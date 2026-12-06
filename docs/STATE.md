@@ -1245,3 +1245,57 @@ The garage records (`settings/gt3-session-intent.json`, `settings/gt3-scintilla-
   `activePaceProfiles` `['stable']` and `plannerRevisions`
   `['2026-12-06-cornerpace-keepout']` on the lap, and both missing-identity
   lists empty.
+
+## 2026-12-06 pace identity, keepout census and measurement hygiene
+- Field commands carry the pace identity too. The identity was suppressed
+  whenever a session existed, so a matched three-car lap proved nothing about
+  the profile or planner that drove it. `nativeAi` now derives the requested
+  profile from the garage parameter, tags every active command with it and with
+  `raceSoloPlanner.revision`, and records `gripReserveConfigured` - the reserve
+  the step actually received, with the warmup phase's pinned .90 - because a
+  comparison across two reserves is not a pace result. The reference gate now
+  rejects a lap whose capture used a different reserve than the one requested,
+  and a lap with recorder gaps (`maximumDroppedIntervals`).
+- The keepout gate can be counted, not just trusted. Every plan row carries
+  `cornerPaceKeepoutMargin` (1 clear, 0 fully inside), `cornerPaceSupport` and
+  `cornerGripBonus`, and the harness totals samples blocked, faded, supported
+  and bonused per lap. This is telemetry only, so `M.revision` moved to
+  `2026-12-06-cornerpace-census`; `tools/check_planner_revision.py` stamps the
+  planner's hash under its revision names and fails the checks gate when the
+  file changes without a bump, which is what a recorded revision claim needs.
+- What the keepout gate costs is still unattributed. The 421.130 s comparison
+  lap recorded `attack` / `2026-12-04-qualifying-pace-control`, not a stable
+  pre-keepout lap. `tools/compare_gt3_pace.py` measures the pair at +0.911 s
+  total but only +0.319 s inside the keepout ranges, with three of those bins
+  faster on the newer lap, and it refuses a cross-profile pair by default. The
+  427.150 s committed-stack capture does have a usable window (14.20-441.36 s)
+  but predates identity emission and predates everything in `1db5c35..HEAD`, so
+  it cannot isolate the gate either. The pair that answers it is one stable lap
+  on the pre-keepout planner and one on the current planner at the same reserve.
+- The carcass tyre temperature is not a measurement. `tireTemp` from
+  `obj.getWheelAvgTemperature` reads 24.64 C on all four wheels for the whole
+  422 s lap - frozen at ambient, not the front/rear split the lap summary once
+  implied (those figures were `tyreWorkingTempC` at 105.0 and the rear
+  `appliedGripMultiplier` at 1.000). The recorder keeps the raw value in
+  `tireTempCarcassC`, publishes `tireTemp` only once the getter moves 0.5 C, and
+  names the reason otherwise; the harness now reports KTS opening, closing and
+  peak working temperatures, which are the thermal channel to read.
+- A ten-minute lap is comparable without a second lap. The 422.039 s lap's 100 m
+  dwell profile is committed as `docs/agent-work/ai-pace/baseline_20261206.json`
+  (209 bins, 422.040 s), and every lap now reports a baseline delta plus sector
+  deltas. Lap 1 is labelled `first-lap-after-restart` rather than cold.
+- The identity gate has offline tests: `tools/test_gt3_solo_reference_gate.py`
+  exercises fourteen outcomes, including a missing profile, a missing revision,
+  the wrong profile, recorder gaps, a reserve the capture never used and a
+  second lap that lost its identity.
+- One dropped bridge call no longer costs a lap: `observe` retries inside a
+  120 s grace window and journals `bridgeRecovered` with the gap, instead of
+  returning `bridge_unavailable` after four consecutive errors at 247 s.
+- The Kagoni tyre simulation is a documented requirement and an install check:
+  `tools/check_install.py` fails when no pack carries
+  `lua/vehicle/extensions/**/luukstyrethermalsandwear`, because without it the
+  planner grip falls back to a multiplier of 1 and the tyre channels go null.
+- `tools/prune_gt3_captures.py` reconciles the capture folder. A dry run finds
+  1,041 runs / 33.1 GiB, of which 943 runs / 26.5 GiB are neither cited by a
+  report or STATE nor among the newest six; 42 run ids STATE cites already have
+  no capture left, only a manifest.

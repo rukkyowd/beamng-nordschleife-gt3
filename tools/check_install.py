@@ -22,9 +22,15 @@ game's code instead of assumptions:
   mission that survives those two checks is offered.
 * **Mission runnable** — its ``raceFile`` and ``racers.vehGroup.json`` exist and
   the grid configuration ``.pc`` exists.
+* **Tyre simulation** — the pace layer loads Kagoni's
+  ``lua/vehicle/extensions/auto/luukstyrethermalsandwear.lua``. Without it
+  ``nativeGripPlanner.applyTireGrip`` falls back to a grip multiplier of 1 and
+  the recorder's tyre channels go null, so a green mission check would still
+  describe a car that cannot be paced or measured.
 
-Only the target mission's failures make the exit code 1; other mods' problems and
-parts this check cannot see are reported as notes.
+Only the target mission's failures and a missing tyre simulation make the exit
+code 1; other mods' problems and parts this check cannot see are reported as
+notes.
 """
 
 from __future__ import annotations
@@ -41,6 +47,8 @@ MISSION_RE = re.compile(r"^gameplay/missions/([^/]+)/([^/]+)/([^/]+)/info\.json$
 LEVEL_INFO_RE = re.compile(r"^levels/([^/]+)/info\.json$")
 PART_KEY_RE = re.compile(r'"([A-Za-z0-9_]+)"\s*:')
 VOICEPACK = "ui/modules/apps/GT3CrewChief/audio/crewchief_en/voicepack.js"
+TYRE_EXTENSION = "luukstyrethermalsandwear"
+TYRE_NAME_RE = re.compile(r"kagoni|luukstyre", re.I)
 TARGET_MISSION = "gheo_nordschleife_2026/aiRace/001-Scintilla"
 
 GAME_CANDIDATES = (
@@ -134,6 +142,28 @@ def find_packs(mods_dir: Path) -> list[Pack]:
     if repo.is_dir():
         candidates += sorted(repo.glob("*.zip"))
     return [p for p in (open_pack(c) for c in candidates) if p]
+
+
+def tyre_mods(packs: list[Pack]) -> list[dict]:
+    """Packs that carry Kagoni's tyre simulation, with the version they declare.
+
+    The vehicle extension is the only thing the pace layer actually loads, so its
+    file name is the test; the pack's own ``mod_info.json`` supplies the name and
+    version to print. A pack renamed by hand is still recognised by that name.
+    """
+    found: list[dict] = []
+    for pack in packs:
+        carriers = [name for name in pack.names
+                    if name.startswith("lua/vehicle/extensions/")
+                    and Path(name).name.startswith(TYRE_EXTENSION)]
+        info = pack.json("mod_info.json") or {}
+        name = str(info.get("name") or "")
+        named = bool(TYRE_NAME_RE.search(name) or TYRE_NAME_RE.search(pack.path.stem))
+        if not carriers and not named:
+            continue
+        found.append({"label": pack.label, "extension": carriers[0] if carriers else None,
+                      "name": name or None, "version": info.get("version")})
+    return found
 
 
 def find_game(explicit: Path | None) -> Path | None:
@@ -283,6 +313,29 @@ def main() -> int:
                 notes.append(f"{len(unresolved)} part(s) of the grid configuration were not found "
                              f"by this check and may still come from the base game: "
                              + ", ".join(unresolved[:12]) + (" ..." if len(unresolved) > 12 else ""))
+
+    # --- the tyre simulation the pace layer loads --------------------------
+    tyre = tyre_mods(packs)
+    print("\ntyre simulation:")
+    if not tyre:
+        print("  MISSING")
+        problems.append(f"the Kagoni tyre simulation is not installed (no "
+                        f"lua/vehicle/extensions/**/{TYRE_EXTENSION}.lua in any mod), so planner "
+                        f"grip falls back to a multiplier of 1, tyre telemetry channels go "
+                        f"null, and tyre session/preheat become no-ops")
+    for entry in tyre:
+        label = entry["name"] or "Kagoni's Tyre Simulation"
+        version = entry["version"] or ""
+        # The pack's own name usually carries the version already.
+        if version and version not in str(label):
+            version = f" v{version}"
+        else:
+            version = ""
+        print(f"  {entry['label']}  {label}{version}")
+        print(f"    extension: {entry['extension'] or 'not found in this pack'}")
+        if not entry["extension"]:
+            notes.append(f"{entry['label']} looks like the tyre simulation but carries no "
+                         f"lua/vehicle/extensions/**/{TYRE_EXTENSION}.lua")
 
     if not voicepacks:
         notes.append(f"{VOICEPACK} is missing, so crew-chief audio stays silent "

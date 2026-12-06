@@ -1,0 +1,102 @@
+"""Offline tests for the solo reference identity gate.
+
+The harness itself needs a live BeamNG bridge, but the gate that turns a capture
+into `cleanOfficialLap` is pure: it reads lap metrics and a timing snapshot. A
+regression there would silently publish a lap whose capture proves nothing, so
+every missing-identity path is exercised here.
+"""
+import os
+import sys
+import tempfile
+import types
+from argparse import Namespace
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+os.environ.setdefault('LOCALAPPDATA', tempfile.gettempdir())
+
+# Importing the harness pulls the bridge helper, which is only meaningful in a
+# live BeamNG session. These tests never call it.
+bridge = types.ModuleType('beamng_native_mcp')
+bridge.call = lambda *args, **kwargs: (_ for _ in ()).throw(RuntimeError('no bridge offline'))
+sys.modules['beamng_native_mcp'] = bridge
+
+import run_gt3_solo_reference as harness  # noqa: E402
+
+STABLE = Namespace(laps=1, grip_reserve=None, pace_bias=None, pace_profile='stable')
+
+
+def lap(number=1, profiles=('stable',), revisions=('2026-12-06-cornerpace-census',),
+        reserves=(.93,), dropped=0, damage=0, off_track=0):
+    return {
+        'lapNo': number,
+        'sectors': [140.0, 140.0, 130.0],
+        'metrics': {
+            'activePaceProfiles': list(profiles), 'plannerRevisions': list(revisions),
+            'configuredGripReserves': list(reserves), 'maximumDroppedIntervals': dropped,
+            'timedSamples': 100, 'timedMarginSamples': 100, 'timedDamageSamples': 100,
+            'timedAddedEngineDamage': damage, 'timedOffTrackSamples': off_track,
+        },
+    }
+
+
+def metrics(**overrides):
+    values = {'recorderFooter': {'type': 'end', 'samples': 100}, 'timedSamples': 100,
+              'timedMarginSamples': 100, 'timedDamageSamples': 100, 'addedEngineDamage': 0,
+              'offTrackSamples': 0, 'activePaceProfiles': ['stable']}
+    values.update(overrides)
+    return values
+
+
+# The flow's own receipt of what it applied; the gate cross-checks it against
+# the requested reserve.
+TIMING = {'lastSectors': [140.0, 140.0, 130.0], 'appliedGripReserve': .90}
+
+
+def verdict(laps=(), args=STABLE, outcome='official_lap', recorded=None):
+    identity = harness.planner_identity(laps, args.pace_profile, args.grip_reserve)
+    return harness.clean_official_lap({'outcome': outcome}, laps, recorded or metrics(),
+                                      TIMING, identity, args), identity
+
+
+CHECKS = []
+
+
+def expect(expected, label, **kwargs):
+    value, identity = verdict(**kwargs)
+    assert value is expected, (label, value, identity)
+    CHECKS.append(label)
+    print('ok   %-52s clean=%s' % (label, value))
+    return identity
+
+
+expect(True, 'a capture with profile, revision and reserve', laps=[lap()])
+expect(False, 'no recorded pace profile', laps=[lap(profiles=())])
+expect(False, 'no recorded planner revision', laps=[lap(revisions=())])
+expect(False, 'a lap recorded on the attack profile', laps=[lap(profiles=('attack',))])
+expect(False, 'dropped recorder intervals', laps=[lap(dropped=3)])
+expect(False, 'added engine damage', laps=[lap(damage=12.5)])
+expect(False, 'off-track samples', laps=[lap(off_track=1)])
+expect(False, 'no completed lap', laps=[])
+expect(False, 'a timeout instead of an official lap', laps=[lap()], outcome='timeout')
+expect(False, 'a recorder without its footer', laps=[lap()], recorded=metrics(recorderFooter=None))
+
+# A requested reserve must be the reserve the planner actually received.
+requested = Namespace(laps=1, grip_reserve=.90, pace_bias=None, pace_profile='stable')
+expect(True, 'a requested reserve that matches the capture', laps=[lap(reserves=(.90,))], args=requested)
+expect(False, 'a requested reserve the capture never used', laps=[lap(reserves=(.93,))], args=requested)
+
+# Multi-lap runs gate every lap, not just the first.
+expect(False, 'a second lap that lost its identity', laps=[lap(1), lap(2, profiles=())])
+
+
+def identity_reports_the_gap():
+    _, identity = verdict(laps=[lap(profiles=(), revisions=())])
+    assert identity['missingPaceProfileLaps'] == [1], identity
+    assert identity['missingPlannerRevisionLaps'] == [1], identity
+    print('ok   missing identity is named per lap, not just counted')
+
+
+identity_reports_the_gap()
+CHECKS.append('identity report names the gap')
+print('\n%d gate checks passed' % len(CHECKS))

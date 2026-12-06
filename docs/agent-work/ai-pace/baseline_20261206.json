@@ -1,0 +1,881 @@
+{
+ "capture": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_20261206T153835Z_57405495_veh_144444.jsonl",
+ "runId": "20261206T153835Z_57405495",
+ "vehicleId": 144444,
+ "lapSeconds": 422.0390066728,
+ "sectorsS": [
+  145.93650220335,
+  145.02000249177,
+  131.08250197768
+ ],
+ "paceProfile": "stable",
+ "plannerRevision": "2026-12-06-cornerpace-keepout",
+ "keepoutsM": [
+  {
+   "startM": 1370,
+   "endM": 1725
+  },
+  {
+   "startM": 2520,
+   "endM": 2795
+  },
+  {
+   "startM": 11620,
+   "endM": 11965
+  },
+  {
+   "startM": 13730,
+   "endM": 13945
+  },
+  {
+   "startM": 16600,
+   "endM": 17120
+  }
+ ],
+ "bins": [
+  {
+   "startM": 0.0,
+   "dwellSeconds": 3.28
+  },
+  {
+   "startM": 100.0,
+   "dwellSeconds": 3.92
+  },
+  {
+   "startM": 200.0,
+   "dwellSeconds": 2.4
+  },
+  {
+   "startM": 300.0,
+   "dwellSeconds": 3.48
+  },
+  {
+   "startM": 400.0,
+   "dwellSeconds": 3.36
+  },
+  {
+   "startM": 500.0,
+   "dwellSeconds": 2.12
+  },
+  {
+   "startM": 600.0,
+   "dwellSeconds": 1.88
+  },
+  {
+   "startM": 700.0,
+   "dwellSeconds": 2.12
+  },
+  {
+   "startM": 800.0,
+   "dwellSeconds": 2.0
+  },
+  {
+   "startM": 900.0,
+   "dwellSeconds": 1.84
+  },
+  {
+   "startM": 1000.0,
+   "dwellSeconds": 1.84
+  },
+  {
+   "startM": 1100.0,
+   "dwellSeconds": 2.8
+  },
+  {
+   "startM": 1200.0,
+   "dwellSeconds": 2.76
+  },
+  {
+   "startM": 1300.0,
+   "dwellSeconds": 2.68
+  },
+  {
+   "startM": 1400.0,
+   "dwellSeconds": 3.32
+  },
+  {
+   "startM": 1500.0,
+   "dwellSeconds": 2.76
+  },
+  {
+   "startM": 1600.0,
+   "dwellSeconds": 3.12
+  },
+  {
+   "startM": 1700.0,
+   "dwellSeconds": 2.76
+  },
+  {
+   "startM": 1800.0,
+   "dwellSeconds": 2.12
+  },
+  {
+   "startM": 1900.0,
+   "dwellSeconds": 1.8
+  },
+  {
+   "startM": 2000.0,
+   "dwellSeconds": 1.6
+  },
+  {
+   "startM": 2100.0,
+   "dwellSeconds": 1.52
+  },
+  {
+   "startM": 2200.0,
+   "dwellSeconds": 1.52
+  },
+  {
+   "startM": 2300.0,
+   "dwellSeconds": 1.48
+  },
+  {
+   "startM": 2400.0,
+   "dwellSeconds": 1.76
+  },
+  {
+   "startM": 2500.0,
+   "dwellSeconds": 1.96
+  },
+  {
+   "startM": 2600.0,
+   "dwellSeconds": 1.76
+  },
+  {
+   "startM": 2700.0,
+   "dwellSeconds": 1.64
+  },
+  {
+   "startM": 2800.0,
+   "dwellSeconds": 1.56
+  },
+  {
+   "startM": 2900.0,
+   "dwellSeconds": 1.48
+  },
+  {
+   "startM": 3000.0,
+   "dwellSeconds": 1.4
+  },
+  {
+   "startM": 3100.0,
+   "dwellSeconds": 1.4
+  },
+  {
+   "startM": 3200.0,
+   "dwellSeconds": 1.36
+  },
+  {
+   "startM": 3300.0,
+   "dwellSeconds": 1.28
+  },
+  {
+   "startM": 3400.0,
+   "dwellSeconds": 1.32
+  },
+  {
+   "startM": 3500.0,
+   "dwellSeconds": 1.28
+  },
+  {
+   "startM": 3600.0,
+   "dwellSeconds": 1.4
+  },
+  {
+   "startM": 3700.0,
+   "dwellSeconds": 1.6
+  },
+  {
+   "startM": 3800.0,
+   "dwellSeconds": 1.56
+  },
+  {
+   "startM": 3900.0,
+   "dwellSeconds": 2.04
+  },
+  {
+   "startM": 4000.0,
+   "dwellSeconds": 3.16
+  },
+  {
+   "startM": 4100.0,
+   "dwellSeconds": 2.44
+  },
+  {
+   "startM": 4200.0,
+   "dwellSeconds": 1.92
+  },
+  {
+   "startM": 4300.0,
+   "dwellSeconds": 1.68
+  },
+  {
+   "startM": 4400.0,
+   "dwellSeconds": 1.56
+  },
+  {
+   "startM": 4500.0,
+   "dwellSeconds": 1.44
+  },
+  {
+   "startM": 4600.0,
+   "dwellSeconds": 1.44
+  },
+  {
+   "startM": 4700.0,
+   "dwellSeconds": 1.36
+  },
+  {
+   "startM": 4800.0,
+   "dwellSeconds": 1.32
+  },
+  {
+   "startM": 4900.0,
+   "dwellSeconds": 1.32
+  },
+  {
+   "startM": 5000.0,
+   "dwellSeconds": 1.72
+  },
+  {
+   "startM": 5100.0,
+   "dwellSeconds": 2.08
+  },
+  {
+   "startM": 5200.0,
+   "dwellSeconds": 2.56
+  },
+  {
+   "startM": 5300.0,
+   "dwellSeconds": 3.16
+  },
+  {
+   "startM": 5400.0,
+   "dwellSeconds": 3.88
+  },
+  {
+   "startM": 5500.0,
+   "dwellSeconds": 2.76
+  },
+  {
+   "startM": 5600.0,
+   "dwellSeconds": 2.04
+  },
+  {
+   "startM": 5700.0,
+   "dwellSeconds": 1.76
+  },
+  {
+   "startM": 5800.0,
+   "dwellSeconds": 1.6
+  },
+  {
+   "startM": 5900.0,
+   "dwellSeconds": 1.56
+  },
+  {
+   "startM": 6000.0,
+   "dwellSeconds": 1.48
+  },
+  {
+   "startM": 6100.0,
+   "dwellSeconds": 1.88
+  },
+  {
+   "startM": 6200.0,
+   "dwellSeconds": 1.88
+  },
+  {
+   "startM": 6300.0,
+   "dwellSeconds": 2.76
+  },
+  {
+   "startM": 6400.0,
+   "dwellSeconds": 2.84
+  },
+  {
+   "startM": 6500.0,
+   "dwellSeconds": 2.32
+  },
+  {
+   "startM": 6600.0,
+   "dwellSeconds": 3.2
+  },
+  {
+   "startM": 6700.0,
+   "dwellSeconds": 2.8
+  },
+  {
+   "startM": 6800.0,
+   "dwellSeconds": 2.04
+  },
+  {
+   "startM": 6900.0,
+   "dwellSeconds": 2.16
+  },
+  {
+   "startM": 7000.0,
+   "dwellSeconds": 2.0
+  },
+  {
+   "startM": 7100.0,
+   "dwellSeconds": 2.04
+  },
+  {
+   "startM": 7200.0,
+   "dwellSeconds": 2.08
+  },
+  {
+   "startM": 7300.0,
+   "dwellSeconds": 1.92
+  },
+  {
+   "startM": 7400.0,
+   "dwellSeconds": 1.96
+  },
+  {
+   "startM": 7500.0,
+   "dwellSeconds": 3.08
+  },
+  {
+   "startM": 7600.0,
+   "dwellSeconds": 3.92
+  },
+  {
+   "startM": 7700.0,
+   "dwellSeconds": 2.68
+  },
+  {
+   "startM": 7800.0,
+   "dwellSeconds": 2.0
+  },
+  {
+   "startM": 7900.0,
+   "dwellSeconds": 1.76
+  },
+  {
+   "startM": 8000.0,
+   "dwellSeconds": 2.28
+  },
+  {
+   "startM": 8100.0,
+   "dwellSeconds": 2.84
+  },
+  {
+   "startM": 8200.0,
+   "dwellSeconds": 2.36
+  },
+  {
+   "startM": 8300.0,
+   "dwellSeconds": 3.04
+  },
+  {
+   "startM": 8400.0,
+   "dwellSeconds": 2.32
+  },
+  {
+   "startM": 8500.0,
+   "dwellSeconds": 1.88
+  },
+  {
+   "startM": 8600.0,
+   "dwellSeconds": 1.72
+  },
+  {
+   "startM": 8700.0,
+   "dwellSeconds": 1.6
+  },
+  {
+   "startM": 8800.0,
+   "dwellSeconds": 1.56
+  },
+  {
+   "startM": 8900.0,
+   "dwellSeconds": 1.52
+  },
+  {
+   "startM": 9000.0,
+   "dwellSeconds": 2.28
+  },
+  {
+   "startM": 9100.0,
+   "dwellSeconds": 2.92
+  },
+  {
+   "startM": 9200.0,
+   "dwellSeconds": 2.36
+  },
+  {
+   "startM": 9300.0,
+   "dwellSeconds": 2.0
+  },
+  {
+   "startM": 9400.0,
+   "dwellSeconds": 1.76
+  },
+  {
+   "startM": 9500.0,
+   "dwellSeconds": 1.64
+  },
+  {
+   "startM": 9600.0,
+   "dwellSeconds": 1.56
+  },
+  {
+   "startM": 9700.0,
+   "dwellSeconds": 1.56
+  },
+  {
+   "startM": 9800.0,
+   "dwellSeconds": 1.44
+  },
+  {
+   "startM": 9900.0,
+   "dwellSeconds": 1.44
+  },
+  {
+   "startM": 10000.0,
+   "dwellSeconds": 1.44
+  },
+  {
+   "startM": 10100.0,
+   "dwellSeconds": 1.48
+  },
+  {
+   "startM": 10200.0,
+   "dwellSeconds": 1.4
+  },
+  {
+   "startM": 10300.0,
+   "dwellSeconds": 1.4
+  },
+  {
+   "startM": 10400.0,
+   "dwellSeconds": 1.4
+  },
+  {
+   "startM": 10500.0,
+   "dwellSeconds": 1.4
+  },
+  {
+   "startM": 10600.0,
+   "dwellSeconds": 1.32
+  },
+  {
+   "startM": 10700.0,
+   "dwellSeconds": 1.4
+  },
+  {
+   "startM": 10800.0,
+   "dwellSeconds": 1.4
+  },
+  {
+   "startM": 10900.0,
+   "dwellSeconds": 1.48
+  },
+  {
+   "startM": 11000.0,
+   "dwellSeconds": 1.84
+  },
+  {
+   "startM": 11100.0,
+   "dwellSeconds": 1.8
+  },
+  {
+   "startM": 11200.0,
+   "dwellSeconds": 1.68
+  },
+  {
+   "startM": 11300.0,
+   "dwellSeconds": 1.6
+  },
+  {
+   "startM": 11400.0,
+   "dwellSeconds": 1.92
+  },
+  {
+   "startM": 11500.0,
+   "dwellSeconds": 1.84
+  },
+  {
+   "startM": 11600.0,
+   "dwellSeconds": 1.92
+  },
+  {
+   "startM": 11700.0,
+   "dwellSeconds": 3.08
+  },
+  {
+   "startM": 11800.0,
+   "dwellSeconds": 3.48
+  },
+  {
+   "startM": 11900.0,
+   "dwellSeconds": 2.36
+  },
+  {
+   "startM": 12000.0,
+   "dwellSeconds": 2.0
+  },
+  {
+   "startM": 12100.0,
+   "dwellSeconds": 2.76
+  },
+  {
+   "startM": 12200.0,
+   "dwellSeconds": 4.32
+  },
+  {
+   "startM": 12300.0,
+   "dwellSeconds": 3.12
+  },
+  {
+   "startM": 12400.0,
+   "dwellSeconds": 2.08
+  },
+  {
+   "startM": 12500.0,
+   "dwellSeconds": 1.88
+  },
+  {
+   "startM": 12600.0,
+   "dwellSeconds": 1.68
+  },
+  {
+   "startM": 12700.0,
+   "dwellSeconds": 1.96
+  },
+  {
+   "startM": 12800.0,
+   "dwellSeconds": 1.88
+  },
+  {
+   "startM": 12900.0,
+   "dwellSeconds": 2.24
+  },
+  {
+   "startM": 13000.0,
+   "dwellSeconds": 2.64
+  },
+  {
+   "startM": 13100.0,
+   "dwellSeconds": 2.6
+  },
+  {
+   "startM": 13200.0,
+   "dwellSeconds": 2.84
+  },
+  {
+   "startM": 13300.0,
+   "dwellSeconds": 2.2
+  },
+  {
+   "startM": 13400.0,
+   "dwellSeconds": 1.84
+  },
+  {
+   "startM": 13500.0,
+   "dwellSeconds": 1.96
+  },
+  {
+   "startM": 13600.0,
+   "dwellSeconds": 2.24
+  },
+  {
+   "startM": 13700.0,
+   "dwellSeconds": 2.44
+  },
+  {
+   "startM": 13800.0,
+   "dwellSeconds": 2.36
+  },
+  {
+   "startM": 13900.0,
+   "dwellSeconds": 2.52
+  },
+  {
+   "startM": 14000.0,
+   "dwellSeconds": 2.44
+  },
+  {
+   "startM": 14100.0,
+   "dwellSeconds": 2.2
+  },
+  {
+   "startM": 14200.0,
+   "dwellSeconds": 2.56
+  },
+  {
+   "startM": 14300.0,
+   "dwellSeconds": 2.4
+  },
+  {
+   "startM": 14400.0,
+   "dwellSeconds": 2.88
+  },
+  {
+   "startM": 14500.0,
+   "dwellSeconds": 2.24
+  },
+  {
+   "startM": 14600.0,
+   "dwellSeconds": 3.0
+  },
+  {
+   "startM": 14700.0,
+   "dwellSeconds": 2.36
+  },
+  {
+   "startM": 14800.0,
+   "dwellSeconds": 2.36
+  },
+  {
+   "startM": 14900.0,
+   "dwellSeconds": 3.08
+  },
+  {
+   "startM": 15000.0,
+   "dwellSeconds": 2.32
+  },
+  {
+   "startM": 15100.0,
+   "dwellSeconds": 1.88
+  },
+  {
+   "startM": 15200.0,
+   "dwellSeconds": 1.8
+  },
+  {
+   "startM": 15300.0,
+   "dwellSeconds": 1.76
+  },
+  {
+   "startM": 15400.0,
+   "dwellSeconds": 2.0
+  },
+  {
+   "startM": 15500.0,
+   "dwellSeconds": 2.32
+  },
+  {
+   "startM": 15600.0,
+   "dwellSeconds": 2.0
+  },
+  {
+   "startM": 15700.0,
+   "dwellSeconds": 2.04
+  },
+  {
+   "startM": 15800.0,
+   "dwellSeconds": 1.84
+  },
+  {
+   "startM": 15900.0,
+   "dwellSeconds": 1.84
+  },
+  {
+   "startM": 16000.0,
+   "dwellSeconds": 1.76
+  },
+  {
+   "startM": 16100.0,
+   "dwellSeconds": 1.8
+  },
+  {
+   "startM": 16200.0,
+   "dwellSeconds": 1.64
+  },
+  {
+   "startM": 16300.0,
+   "dwellSeconds": 1.72
+  },
+  {
+   "startM": 16400.0,
+   "dwellSeconds": 1.6
+  },
+  {
+   "startM": 16500.0,
+   "dwellSeconds": 1.56
+  },
+  {
+   "startM": 16600.0,
+   "dwellSeconds": 1.64
+  },
+  {
+   "startM": 16700.0,
+   "dwellSeconds": 2.16
+  },
+  {
+   "startM": 16800.0,
+   "dwellSeconds": 2.4
+  },
+  {
+   "startM": 16900.0,
+   "dwellSeconds": 2.64
+  },
+  {
+   "startM": 17000.0,
+   "dwellSeconds": 2.24
+  },
+  {
+   "startM": 17100.0,
+   "dwellSeconds": 3.48
+  },
+  {
+   "startM": 17200.0,
+   "dwellSeconds": 2.72
+  },
+  {
+   "startM": 17300.0,
+   "dwellSeconds": 2.0
+  },
+  {
+   "startM": 17400.0,
+   "dwellSeconds": 2.0
+  },
+  {
+   "startM": 17500.0,
+   "dwellSeconds": 2.4
+  },
+  {
+   "startM": 17600.0,
+   "dwellSeconds": 2.04
+  },
+  {
+   "startM": 17700.0,
+   "dwellSeconds": 2.04
+  },
+  {
+   "startM": 17800.0,
+   "dwellSeconds": 1.84
+  },
+  {
+   "startM": 17900.0,
+   "dwellSeconds": 1.72
+  },
+  {
+   "startM": 18000.0,
+   "dwellSeconds": 1.6
+  },
+  {
+   "startM": 18100.0,
+   "dwellSeconds": 1.48
+  },
+  {
+   "startM": 18200.0,
+   "dwellSeconds": 1.48
+  },
+  {
+   "startM": 18300.0,
+   "dwellSeconds": 1.4
+  },
+  {
+   "startM": 18400.0,
+   "dwellSeconds": 1.32
+  },
+  {
+   "startM": 18500.0,
+   "dwellSeconds": 1.36
+  },
+  {
+   "startM": 18600.0,
+   "dwellSeconds": 1.36
+  },
+  {
+   "startM": 18700.0,
+   "dwellSeconds": 1.28
+  },
+  {
+   "startM": 18800.0,
+   "dwellSeconds": 1.36
+  },
+  {
+   "startM": 18900.0,
+   "dwellSeconds": 1.32
+  },
+  {
+   "startM": 19000.0,
+   "dwellSeconds": 1.24
+  },
+  {
+   "startM": 19100.0,
+   "dwellSeconds": 1.28
+  },
+  {
+   "startM": 19200.0,
+   "dwellSeconds": 1.32
+  },
+  {
+   "startM": 19300.0,
+   "dwellSeconds": 1.28
+  },
+  {
+   "startM": 19400.0,
+   "dwellSeconds": 1.32
+  },
+  {
+   "startM": 19500.0,
+   "dwellSeconds": 1.28
+  },
+  {
+   "startM": 19600.0,
+   "dwellSeconds": 1.28
+  },
+  {
+   "startM": 19700.0,
+   "dwellSeconds": 1.28
+  },
+  {
+   "startM": 19800.0,
+   "dwellSeconds": 1.32
+  },
+  {
+   "startM": 19900.0,
+   "dwellSeconds": 1.24
+  },
+  {
+   "startM": 20000.0,
+   "dwellSeconds": 1.28
+  },
+  {
+   "startM": 20100.0,
+   "dwellSeconds": 1.28
+  },
+  {
+   "startM": 20200.0,
+   "dwellSeconds": 1.24
+  },
+  {
+   "startM": 20300.0,
+   "dwellSeconds": 1.36
+  },
+  {
+   "startM": 20400.0,
+   "dwellSeconds": 1.4
+  },
+  {
+   "startM": 20500.0,
+   "dwellSeconds": 1.64
+  },
+  {
+   "startM": 20600.0,
+   "dwellSeconds": 2.4
+  },
+  {
+   "startM": 20700.0,
+   "dwellSeconds": 3.76
+  },
+  {
+   "startM": 20800.0,
+   "dwellSeconds": 0.04
+  }
+ ],
+ "gridM": 100.0,
+ "generatedFrom": "tools/compare_gt3_pace.py on the 2026-12-06 keepout-build solo lap; 100 m bins are boundary-crossing times on the planner station, so the partial first 100 m of the lap is not represented",
+ "binMetric": "dwellSeconds: recorder dtSim summed inside each 100 m planner-station bin; written by tools/run_gt3_solo_reference.py pace_bins",
+ "binSource": "tools/run_gt3_solo_reference.py pace_bins",
+ "lapWindowSim": [
+  6.150000091640038,
+  428.18900676444
+ ]
+}

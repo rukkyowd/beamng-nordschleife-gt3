@@ -1,7 +1,7 @@
 local M={}
 -- Bumped when the pedal/steering contract changes so a driven run can prove
 -- the vehicle VM loaded this file and not a cached copy.
-M.revision='2026-12-06-cornerpace-keepout'
+M.revision='2026-12-06-cornerpace-census'
 M.attackRevision='2026-12-05-traffic-awareness'
 local battlePath=require('gt3/raceSoloBattlePath')
 local abs,min,max,sqrt=math.abs,math.min,math.max,math.sqrt
@@ -1169,6 +1169,13 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
     coastingThroughCorner=coastingThroughCorner,
     attackSupport=attackSupport,attackPreview=attackPreview or nil,attackLift=attackLift or nil,
     cornerGripBonus=cornerGripBonus>0 and cornerGripBonus or nil,
+    -- Activation census for the keepout gate: the margin it allowed at the
+    -- reference station (1 outside every keepout, 0 fully inside) and whether
+    -- the corner-pace extra had live support at all. Without these two the
+    -- recorded lap cannot separate "gate held the corner back" from "gate never
+    -- engaged".
+    cornerPaceKeepoutMargin=cornerPaceMargin(reference.s),
+    cornerPaceSupport=cornerSupport,
     brakeEntryOverspeedFraction=brakeEntryOverspeedFraction,
     paceLineStartStationM=paceLine and paceLine.station or nil,
     paceLinePeakOffsetM=paceLine and paceLine.peakOffset or nil,

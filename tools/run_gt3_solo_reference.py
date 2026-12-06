@@ -2,6 +2,7 @@
 import argparse
 import hashlib
 import json
+import math
 import os
 import time
 from datetime import datetime, timezone
@@ -14,6 +15,9 @@ MISSION = 'gheo_nordschleife_2026/aiRace/001-Scintilla'
 USER_ROOT = Path(os.environ['LOCALAPPDATA']) / 'BeamNG/BeamNG.drive/current'
 ROOT = Path(__file__).resolve().parents[1]
 REPORT_ROOT = ROOT / 'reports/solo-reference'
+# The committed 100 m dwell baseline the newest verified lap produced. A
+# run without it still reports its raw numbers, just no delta.
+BASELINE = ROOT / 'docs/agent-work/ai-pace/baseline_20261206.json'
 
 CONTEXT = """
 local id=gameplay_missions_missionManager.getForegroundMissionId()
@@ -135,8 +139,10 @@ def telemetry_metrics(path, clock_end, lap_start):
     samples = off_track = timed_samples = timed_off_track = 0
     damage_samples = margin_samples = timed_damage_samples = timed_margin_samples = 0
     last_sample = end = None
-    active_profiles, planner_revisions = set(), set()
+    active_profiles, planner_revisions, configured_reserves = set(), set(), set()
     attack_support_samples = attack_preview_samples = attack_lift_samples = 0
+    keepout_blocked = keepout_fade = corner_bonus = corner_support = 0
+    maximum_dropped = 0
     entry_samples = timed_entry_samples = 0
     maximum_entry_fraction = 0
     pace_lines = {}
@@ -163,6 +169,20 @@ def telemetry_metrics(path, clock_end, lap_start):
                     active_profiles.add(planner['paceProfile'])
                 if planner.get('plannerRevision'):
                     planner_revisions.add(planner['plannerRevision'])
+                reserve = planner.get('gripReserveConfigured')
+                if reserve is not None:
+                    configured_reserves.add(round(reserve, 4))
+                keepout = planner.get('cornerPaceKeepoutMargin')
+                if keepout is not None:
+                    if keepout <= 0:
+                        keepout_blocked += 1
+                    elif keepout < 1:
+                        keepout_fade += 1
+                corner_bonus += bool(planner.get('cornerGripBonus'))
+                corner_support += bool(planner.get('cornerPaceSupport'))
+                dropped = row.get('droppedIntervals')
+                if isinstance(dropped, int):
+                    maximum_dropped = max(maximum_dropped, dropped)
                 if planner.get('attackSupport'):
                     attack_support_samples += 1
                 if planner.get('attackPreview'):
@@ -230,6 +250,9 @@ def telemetry_metrics(path, clock_end, lap_start):
         'timedOffTrackSamples': timed_off_track, 'timedMinimumRoadBodyMarginM': timed_margin,
         'vehicleResetsSimTime': resets, 'lastSample': last_sample, 'recorderFooter': end,
         'activePaceProfiles': sorted(active_profiles), 'plannerRevisions': sorted(planner_revisions),
+        'configuredGripReserves': sorted(configured_reserves), 'maximumDroppedIntervals': maximum_dropped,
+        'cornerPaceKeepoutBlockedSamples': keepout_blocked, 'cornerPaceKeepoutFadeSamples': keepout_fade,
+        'cornerPaceBonusSamples': corner_bonus, 'cornerPaceSupportSamples': corner_support,
         'attackSupportSamples': attack_support_samples, 'attackPreviewSamples': attack_preview_samples,
         'attackLiftSamples': attack_lift_samples,
         'brakeEntryMarginSamples': entry_samples, 'timedBrakeEntryMarginSamples': timed_entry_samples,
@@ -246,6 +269,7 @@ def tyre_metrics(path, lap_start, lap_end, window=30.0):
         return None
     opening, closing, peaks, conditions, grips = {}, {}, {}, {}, {}
     working, layers = {}, {}
+    working_open, working_close, working_peak = {}, {}, {}
     samples = 0
     opening_edge, closing_edge = lap_start + window, lap_end - window
     with path.open(encoding='utf-8') as stream:
@@ -285,6 +309,11 @@ def tyre_metrics(path, lap_start, lap_end, window=30.0):
                 hot = wheel.get('tyreWorkingTempC')
                 if hot is not None:
                     working.setdefault(name, []).append(hot)
+                    working_peak[name] = max(working_peak.get(name, hot), hot)
+                    if clock <= opening_edge:
+                        working_open.setdefault(name, []).append(hot)
+                    if clock >= closing_edge:
+                        working_close.setdefault(name, []).append(hot)
                 stack = wheel.get('tyreThermalLayersC')
                 if isinstance(stack, list) and stack:
                     layers.setdefault(name, []).append(sum(stack) / len(stack))
@@ -294,15 +323,23 @@ def tyre_metrics(path, lap_start, lap_end, window=30.0):
     def mean(values):
         return round(sum(values) / len(values), 3) if values else None
 
-    return {'samples': samples, 'openingWindowS': window, 'closingWindowS': window, 'perWheel': {
+    return {'samples': samples, 'openingWindowS': window, 'closingWindowS': window,
+            # tireTemp is the engine carcass getter, which sits at ambient on this
+            # car and now reports null when it does not move. The KTS working
+            # temperature and layer stack are the thermal channels to read.
+            'carcassTempSamples': len(peaks), 'perWheel': {
         name: {'openingTempC': mean(opening.get(name)), 'closingTempC': mean(closing.get(name)),
                'peakTempC': peaks.get(name), 'conditionPercent': mean(conditions.get(name)),
-               'workingTempC': mean(working.get(name)), 'thermalLayerMeanC': mean(layers.get(name)),
+               'workingTempC': mean(working.get(name)),
+               'openingWorkingTempC': mean(working_open.get(name)),
+               'closingWorkingTempC': mean(working_close.get(name)),
+               'peakWorkingTempC': working_peak.get(name),
+               'thermalLayerMeanC': mean(layers.get(name)),
                'appliedGripMultiplier': mean(grips.get(name))}
         for name in sorted(set(peaks) | set(conditions) | set(grips) | set(working) | set(layers))}}
 
 
-def observe(journal, attempt, timeout, target_laps=1):
+def observe(journal, attempt, timeout, target_laps=1, bridge_grace=120.0):
     expected = [attempt['vehicleId']]
     start = time.monotonic()
     last_status = None
@@ -311,17 +348,34 @@ def observe(journal, attempt, timeout, target_laps=1):
     phase_key = None
     next_message = start
     consecutive_errors = 0
+    bridge_errors = 0
+    bridge_since = None
+    # One dropped bridge call must not cost a ten-minute lap. Keep retrying
+    # inside a bounded grace window and journal the recovery.
     while time.monotonic() - start < timeout:
         try:
             status = lua(SNAPSHOT)
         except (RuntimeError, OSError) as error:
             consecutive_errors += 1
+            bridge_errors += 1
+            bridge_since = bridge_since or time.monotonic()
+            attempt['bridgeErrors'] = bridge_errors
             journal.write(json.dumps({'utc': utc_now(), 'bridgeError': str(error)}) + '\n')
             journal.flush()
-            if consecutive_errors >= 4:
+            gap = time.monotonic() - bridge_since
+            if consecutive_errors >= 4 and gap > bridge_grace:
+                journal.write(json.dumps({'utc': utc_now(), 'bridgeUnavailable': True,
+                                          'gapSeconds': round(gap, 1)}) + '\n')
+                journal.flush()
                 return 'bridge_unavailable', last_status
             time.sleep(2)
             continue
+        if consecutive_errors:
+            attempt['bridgeRecoveries'] = attempt.get('bridgeRecoveries', 0) + 1
+            journal.write(json.dumps({'utc': utc_now(), 'bridgeRecovered': consecutive_errors,
+                                      'gapSeconds': round(time.monotonic() - bridge_since, 1)}) + '\n')
+            journal.flush()
+            bridge_since = None
         consecutive_errors = 0
         status['utc'] = utc_now()
         journal.write(json.dumps(status) + '\n')
@@ -351,7 +405,10 @@ def observe(journal, attempt, timeout, target_laps=1):
                 duration, end = status.get('lastLap'), status.get('lapStart')
                 laps.append({'lapNo': status.get('lastLapNo'), 'durationS': duration,
                              'startClock': end - duration if None not in (end, duration) else None,
-                             'endClock': end, 'sectors': status.get('lastSectors')})
+                             'endClock': end, 'sectors': status.get('lastSectors'),
+                             # Lap 1 leaves the restart with the freshest, warmest
+                             # rubber, so name that instead of calling it cold.
+                             'trackCondition': 'first-lap-after-restart' if not laps else 'warm'})
                 print(json.dumps({'lapCompleted': laps[-1]}), flush=True)
             if len(laps) >= target_laps:
                 return 'official_lap', status
@@ -376,6 +433,119 @@ def observe(journal, attempt, timeout, target_laps=1):
             previous = node
         time.sleep(5 if status['phase'] == 'RACING' and not status.get('green') else .4)
     return 'timeout', last_status
+
+
+def load_baseline(path=BASELINE):
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    return data if data.get('bins') else None
+
+
+def pace_bins(path, lap_start, lap_end, width=100.0):
+    """Seconds spent in each 100 m station bin of one timed lap."""
+    if not path.is_file() or lap_start is None or lap_end is None:
+        return None
+    dwell = {}
+    with path.open(encoding='utf-8') as stream:
+        for line in stream:
+            row = json.loads(line)
+            if row.get('type') != 'sample' or row.get('missionSimTime') is None:
+                continue
+            clock = row['missionSimTime'] + (row.get('contextAgeSim') or 0)
+            if not lap_start <= clock <= lap_end:
+                continue
+            station = (row.get('standaloneSoloPlanner') or {}).get('station')
+            dt = row.get('dtSim')
+            if station is None or not dt or dt <= 0:
+                continue
+            start = math.floor(station / width) * width
+            dwell[start] = dwell.get(start, 0.0) + dt
+    return {start: round(seconds, 3) for start, seconds in sorted(dwell.items()) if seconds > 0} or None
+
+
+def baseline_delta(baseline, path, lap_start, lap_end, width=100.0):
+    """This lap against the committed baseline, per 100 m bin and per sector."""
+    bins = pace_bins(path, lap_start, lap_end, width)
+    expected = {row['startM']: row['dwellSeconds'] for row in baseline.get('bins') or []}
+    if not bins or not expected:
+        return None
+    deltas = {start: round(seconds - expected[start], 3)
+              for start, seconds in bins.items() if start in expected}
+    if not deltas:
+        return None
+    worst = sorted(deltas.items(), key=lambda item: item[1], reverse=True)[:10]
+    return {'baselineRunId': baseline.get('runId'), 'baselineSeconds': baseline.get('lapSeconds'),
+            'binsCompared': len(deltas), 'totalDeltaS': round(sum(deltas.values()), 3),
+            'worstBins': [{'startM': start, 'deltaS': delta} for start, delta in worst]}
+
+
+def sector_delta(baseline, lap):
+    expected = baseline.get('sectorsS') or []
+    actual = lap.get('sectors') or []
+    if len(expected) != 3 or len(actual) != 3:
+        return None
+    return [round(float(value) - float(reference), 3) for value, reference in zip(actual, expected)]
+
+
+def planner_identity(laps, pace_profile, grip_reserve=None):
+    """What the capture proves about the profile, planner and reserve per lap.
+
+    A run whose capture lost these fields proves no more than its timing, so
+    every list here withholds a lap instead of annotating it.
+    """
+    reserve = None if grip_reserve is None else round(grip_reserve, 4)
+    return {
+        'expectedPaceProfile': pace_profile,
+        'missingPaceProfileLaps': [lap['lapNo'] for lap in laps
+                                   if not lap['metrics'].get('activePaceProfiles')],
+        'missingPlannerRevisionLaps': [lap['lapNo'] for lap in laps
+                                       if not lap['metrics'].get('plannerRevisions')],
+        'paceProfileMismatchLaps': [lap['lapNo'] for lap in laps
+                                    if lap['metrics'].get('activePaceProfiles') != [pace_profile]],
+        'revisions': sorted({revision for lap in laps
+                             for revision in lap['metrics'].get('plannerRevisions') or []}),
+        'recordedGripReserves': sorted({value for lap in laps
+                                        for value in lap['metrics'].get('configuredGripReserves') or []}),
+        'expectedGripReserve': reserve,
+        'gripReserveMismatchLaps': [] if reserve is None else
+            [lap['lapNo'] for lap in laps
+             if lap['metrics'].get('configuredGripReserves') != [reserve]],
+        'droppedIntervalLaps': [lap['lapNo'] for lap in laps
+                                if lap['metrics'].get('maximumDroppedIntervals')],
+    }
+
+
+def clean_official_lap(result, laps, metrics, timing, identity, args):
+    """Every condition behind a published pace number, in one place."""
+    complete = all(
+        len(lap.get('sectors') or []) == 3
+        and lap['metrics'].get('timedSamples', 0) > 0
+        and lap['metrics'].get('timedSamples') == lap['metrics'].get('timedMarginSamples')
+        and lap['metrics'].get('timedSamples') == lap['metrics'].get('timedDamageSamples')
+        and lap['metrics'].get('timedAddedEngineDamage') == 0
+        and lap['metrics'].get('timedOffTrackSamples') == 0
+        for lap in laps)
+    return bool(
+        result.get('outcome') == 'official_lap'
+        and len(laps) >= args.laps
+        and complete
+        and not identity['missingPaceProfileLaps']
+        and not identity['missingPlannerRevisionLaps']
+        and not identity['paceProfileMismatchLaps']
+        and not identity['gripReserveMismatchLaps']
+        and not identity['droppedIntervalLaps']
+        and bool(metrics.get('recorderFooter'))
+        and len(timing.get('lastSectors', [])) == 3
+        and metrics.get('timedSamples', 0) > 0
+        and metrics.get('timedSamples') == metrics.get('timedMarginSamples')
+        and metrics.get('timedSamples') == metrics.get('timedDamageSamples')
+        and metrics.get('addedEngineDamage') == 0
+        and metrics.get('offTrackSamples') == 0
+        and (args.grip_reserve is None or timing.get('appliedGripReserve') == args.grip_reserve)
+        and (args.pace_bias is None or timing.get('appliedPaceBias') == args.pace_bias)
+        and (args.pace_profile == 'stable' or metrics.get('activePaceProfiles') == ['attack']))
 
 
 def main():
@@ -456,47 +626,26 @@ def main():
         metrics = result.get('telemetryMetrics') or {}
         timing = result.get('finalState') or {}
         laps = result.get('laps') or []
-        # A missing identity block must not read as a pass: without paceProfile
-        # and plannerRevision in the capture the run proves no more than its
-        # timing, so it is reported unclean and the gap is printed.
-        identity = {
-            'expectedPaceProfile': args.pace_profile,
-            'missingPaceProfileLaps': [lap['lapNo'] for lap in laps
-                                       if not lap['metrics'].get('activePaceProfiles')],
-            'missingPlannerRevisionLaps': [lap['lapNo'] for lap in laps
-                                           if not lap['metrics'].get('plannerRevisions')],
-            'paceProfileMismatchLaps': [lap['lapNo'] for lap in laps
-                                        if lap['metrics'].get('activePaceProfiles') != [args.pace_profile]],
-            'revisions': sorted({revision for lap in laps
-                                 for revision in lap['metrics'].get('plannerRevisions') or []}),
-        }
+        # The committed baseline turns a ten-minute lap into a delta. A run
+        # without one still reports its raw numbers.
+        baseline = load_baseline()
+        if baseline and result.get('telemetry'):
+            for lap in laps:
+                if lap.get('startClock') is None or lap.get('endClock') is None:
+                    continue
+                lap['paceBaseline'] = baseline_delta(baseline, Path(result['telemetry']),
+                                                     lap['startClock'], lap['endClock'])
+                if lap['paceBaseline']:
+                    lap['paceBaseline']['sectorsDeltaS'] = sector_delta(baseline, lap)
+            if laps:
+                save(report / 'laps.json', laps)
+        identity = planner_identity(laps, args.pace_profile, args.grip_reserve)
         result['plannerIdentity'] = identity
         if identity['missingPaceProfileLaps'] or identity['missingPlannerRevisionLaps']:
             print(json.dumps({'plannerIdentityMissing': identity}), flush=True)
-        result['cleanOfficialLap'] = (
-            result['outcome'] == 'official_lap'
-            and len(laps) >= args.laps
-            and not identity['missingPaceProfileLaps']
-            and not identity['missingPlannerRevisionLaps']
-            and not identity['paceProfileMismatchLaps']
-            and all(len(lap.get('sectors') or []) == 3
-                    and lap['metrics'].get('timedSamples', 0) > 0
-                    and lap['metrics'].get('timedSamples') == lap['metrics'].get('timedMarginSamples')
-                    and lap['metrics'].get('timedSamples') == lap['metrics'].get('timedDamageSamples')
-                    and lap['metrics'].get('timedAddedEngineDamage') == 0
-                    and lap['metrics'].get('timedOffTrackSamples') == 0
-                    for lap in laps)
-            and bool(metrics.get('recorderFooter'))
-            and len(timing.get('lastSectors', [])) == 3
-            and metrics.get('timedSamples', 0) > 0
-            and metrics.get('timedSamples') == metrics.get('timedMarginSamples')
-            and metrics.get('timedSamples') == metrics.get('timedDamageSamples')
-            and metrics.get('addedEngineDamage') == 0
-            and metrics.get('offTrackSamples') == 0
-            and (args.grip_reserve is None or timing.get('appliedGripReserve') == args.grip_reserve)
-            and (args.pace_bias is None or timing.get('appliedPaceBias') == args.pace_bias)
-            and (args.pace_profile == 'stable' or metrics.get('activePaceProfiles') == ['attack'])
-        )
+        if identity['gripReserveMismatchLaps'] or identity['droppedIntervalLaps']:
+            print(json.dumps({'plannerIdentitySuspect': identity}), flush=True)
+        result['cleanOfficialLap'] = clean_official_lap(result, laps, metrics, timing, identity, args)
         save(report / 'result.json', result)
     print(json.dumps(result), flush=True)
     return 0 if result['cleanOfficialLap'] else 1

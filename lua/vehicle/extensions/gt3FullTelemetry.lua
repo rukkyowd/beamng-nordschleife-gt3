@@ -59,7 +59,7 @@ function M.start(config)
   f:write(record({type='meta',schemaVersion=2,wheelReadMode='published_gfx_snapshot',vehicleId=id,runId=run,config=config,
     utcStart=os.date('!%Y-%m-%dT%H:%M:%SZ'),sampleHz=1/state.period,
     clocks={simTime='vehicle physics seconds since logger start',timestamp='UTC epoch seconds anchored at start + elapsed simulation time; not wall time during slowdown',dtSim='elapsed physics time since previous sample',frameIndex='physics step count since start'},
-    units={position='m',speed='m/s unless Kph',acceleration='m/s^2',yawRate='rad/s',angles='degrees except heading/pitch/roll radians',tireTemp='C; engine wheel temperature Kelvin converted by subtracting 273.15',tyreThermalLayersC='C; KTS thermal layers from supported snapshot; separate from engine temperature',tyreConditionPercent='percent remaining in KTS state',tyreStateAgeSim='s since cached KTS snapshot; sampled at1Hz',downForce='N',aeroForce='N; engine total aerodynamic resultant, excluding gravity'},
+    units={position='m',speed='m/s unless Kph',acceleration='m/s^2',yawRate='rad/s',angles='degrees except heading/pitch/roll radians',tireTemp='C; engine wheel temperature Kelvin converted by subtracting 273.15; null until that getter moves 0.5 C (tireTempCarcassC keeps the raw value and tireTempUnavailableReason says why)',tyreThermalLayersC='C; KTS thermal layers from supported snapshot; separate from engine temperature',tyreConditionPercent='percent remaining in KTS state',tyreStateAgeSim='s since cached KTS snapshot; sampled at1Hz',downForce='N',aeroForce='N; engine total aerodynamic resultant, excluding gravity'},
     conventions={body='X forward, Y left, Z up; kinematic acceleration = world velocity difference projected on current body axes; includes free-fall gravity acceleration, not accelerometer specific force',wheelHeadingAngleDeg='positive left relative to chassis heading; derived from physical wheel axle nodes; includes steering and toe',slipRatio='(rollingSpeed - hubLongSpeed)/max(abs(rollingSpeed),abs(hubLongSpeed),1); derived at hub',slipAngle='atan2(hub lateral speed, abs(hub longitudinal speed)), degrees; wheel frame derived from axle and body up',yawRate='positive left, negative engine getYawAngularVelocity',racingLine='closest segment projection of mission pathnodes',roadEdges='native planner centerline/halfWidth estimates, body half-width subtracted; not surveyed barrier geometry'},
     availability={null='unavailable or inactive; per-sample unavailableChannels lists missing fields',wheelDynamics='hub kinematics at physics cadence; forces/slip/materials from published wheels.updateGFX snapshot, with wheelDataAgeSim; never reads the destructive wheel accumulator getter',suspensionTravel='unavailable: no verified travel source',bridgeCritic='null unless a producer supplies context',planner='native AI GFX state; plannerAgeSim records age; physics may update faster',staticFrictionCoef='engine unscaled tire/ground/load friction',measuredGrip='native configured friction estimate; not directly measured tire utilization'},
     positionReferences={posXYZ='engine vehicle origin, not necessarily center of mass',frontPosXYZ='engine front reference, world XYZ',cgPosXYZ='engine calcCenterOfGravity(false), includes wheel masses, world XYZ',aeroForceBodyXYZ='X forward, Y left, Z up; negative Z is downforce'},
@@ -125,7 +125,37 @@ local function wheelRows(dir,up)
         row.material1,row.material2=w.contactMaterialID1,w.contactMaterialID2
         row.dataSource='published_wheels_gfx_snapshot'
         local tempOk,temp=pcall(obj.getWheelAvgTemperature,obj,w.wheelID)
-        if tempOk and finite(temp) then row.tireTemp=temp-273.15 end
+        if tempOk and finite(temp) then
+          row.tireTempCarcassC=temp-273.15
+          -- The engine carcass getter can hold one value for a whole lap: the
+          -- verified 422 s capture reads 24.64 C on all four wheels while the
+          -- KTS working temperature sits at 105 C, so that reading is ambient,
+          -- not a carcass measurement. Keep it raw, publish it only once it has
+          -- actually moved, and never substitute the KTS layer stack, which is
+          -- a different physical quantity.
+          local tracker=state and state.carcassTemp and state.carcassTemp[w.wheelID]
+          if state and not tracker then
+            state.carcassTemp=state.carcassTemp or {}
+            tracker={minimum=row.tireTempCarcassC,maximum=row.tireTempCarcassC,samples=1}
+            state.carcassTemp[w.wheelID]=tracker
+          elseif tracker then
+            tracker.samples=tracker.samples+1
+            tracker.minimum=math.min(tracker.minimum,row.tireTempCarcassC)
+            tracker.maximum=math.max(tracker.maximum,row.tireTempCarcassC)
+          end
+          local spread=tracker and tracker.maximum-tracker.minimum or 0
+          row.tireTempGetterSpreadC=tracker and spread or nil
+          if row.tireTempCarcassC<2 then
+            row.tireTempUnavailableReason='engine_carcass_getter_below_plausible_floor'
+          elseif spread>=.5 then
+            row.tireTemp=row.tireTempCarcassC
+            row.tireTempSource='engineWheelAvgTemperature'
+          elseif tracker and tracker.samples>=250 then
+            row.tireTempUnavailableReason='engine_carcass_getter_frozen_at_ambient'
+          else
+            row.tireTempUnavailableReason='engine_carcass_getter_not_moving_yet'
+          end
+        end
       end)
       row.error=not ok and tostring(err) or nil
       row.unavailableChannels={}

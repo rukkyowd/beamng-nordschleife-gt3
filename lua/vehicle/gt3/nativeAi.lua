@@ -5780,13 +5780,16 @@ M._stepGt3SoloPlanner=function()
   local driver=driverName and M._gt3SoloPlanner.driverProfiles[driverName]
   local battle
   local session=M.gt3SessionPace
-  local paceProfile=not session and parameters.gt3SoloPaceProfile=='attack' and 'attack' or nil
+  local requestedPace=parameters.gt3SoloPaceProfile=='attack' and 'attack' or 'stable'
+  local paceProfile=not session and requestedPace=='attack' and 'attack' or nil
   -- The garage resolves gt3SoloPaceProfile to 'stable' or 'attack', so the
   -- identity is known even when the attack extras are off. Recordings carry
   -- it so a lap traces back to the profile and planner revision that set it.
-  local paceIdentity=not session and (paceProfile or 'stable') or nil
-  local plannerRevision=paceIdentity and (paceProfile=='attack'
-    and M._gt3SoloPlanner.attackRevision or M._gt3SoloPlanner.revision) or nil
+  -- Field commands carry it too: a matched three-car lap has to prove which
+  -- profile and revision drove it exactly as a solo lap does.
+  local paceIdentity=requestedPace
+  local plannerRevision=requestedPace=='attack' and M._gt3SoloPlanner.attackRevision
+    or M._gt3SoloPlanner.revision
   if session and session.mode=='formation' then
     if not session.gearConfirmed then
       local gearbox=powertrain.getDevice('gearbox')
@@ -5900,10 +5903,14 @@ M._stepGt3SoloPlanner=function()
   local convertBrake=brakeConfigured and function(request,budget)
     return brakeActuator.pedal(request,budget,wheels.wheels)
   end or nil
+  -- The warmup phase pins its own tighter reserve; recording the value the
+  -- step actually received is what stops two laps being compared across
+  -- different reserves without anyone noticing.
+  local gripReserve=session and session.mode=='warmup' and .90 or parameters.gt3SoloGripReserve
   local command,reason=M._gt3SoloPlanner.step(M._gt3Surface,ego,dt,-obj:getYawAngularVelocity(),condition,tireState,convertBrake,
     parameters.gt3SoloRiskWindows,aggression,parameters.gt3SoloBrakeLeadWindows,
     parameters.gt3SoloLateralDampingWindows,parameters.gt3SoloYawDampingWindows,parameters.gt3SoloBrakeReserveWindows,
-    battle,driver,session and session.mode=='warmup' and .90 or parameters.gt3SoloGripReserve,paceProfile)
+    battle,driver,gripReserve,paceProfile)
   if command and command.reason=='outside_tracking_envelope' and ego.speed<4 and currentRoute
     and not (session and session.mode=='formation') then
     M.gt3SoloReacquire=3
@@ -5926,6 +5933,9 @@ M._stepGt3SoloPlanner=function()
   if paceIdentity then
     command.paceProfile=paceIdentity
     command.plannerRevision=plannerRevision
+    -- The planner's own gripReserve is the live row budget; this is the
+    -- configured reserve the plan was built from.
+    command.gripReserveConfigured=gripReserve or .90
   end
   if parameters.gt3MeasuredAeroPreview then
     command.aeroSampleDelay=aeroSampleDelay

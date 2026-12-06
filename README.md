@@ -34,12 +34,13 @@ official lap timing.
 - **BeamNG.drive** (current release, Windows/Linux)
 - **Civetta Scintilla** — base-game vehicle
 - **Nürburgring Nordschleife** — `gheo_nordschleife_2026` (or the `ks_nord` map data it builds on)
+- **Kagoni's Tyre Simulation v1.5** — `Kagoni_Tyre_Simulation_v150_PUBLIC_HOTFIX2.zip` (or a newer `1.5.x`)
 
 ---
 
 ## Install
 
-Two mods are needed: the level and this one. The grid configurations
+Three mods are needed: the level, this one and Kagoni's tyre simulation. The grid configurations
 (`vehicles/scintilla/sro_gt3_*.pc`) resolve their parts from the base game plus
 the GT3 jbeams this repository ships (`vehicles/scintilla/bodywork/*.jbeam`, 38
 files), so no separate parts mod is required — `scintilla_gt3.zip` only
@@ -49,8 +50,9 @@ duplicates one of those files.
 |---|---|---|
 | 1 | **Nürburgring Nordschleife 2026** — `levels/Gheo_Nordschleife_2026` (Gheo) | The mission lives at `gameplay/missions/gheo_nordschleife_2026/…`, and the game drops every mission whose first path segment is not an installed level (`Mission '…' has level '…', which is not a known level` in `beamng.log`). Without the level the AI Race list has no entry to build. |
 | 2 | **This mod** — `dist/scintillagt3races.zip` | Mission, racecraft Lua, HUD, crew chief. |
+| 3 | **Kagoni's Tyre Simulation v1.5** — `Kagoni_Tyre_Simulation_v150_PUBLIC_HOTFIX2.zip` | The pace layer loads its `lua/vehicle/extensions/auto/luukstyrethermalsandwear.lua`. Without it `nativeGripPlanner.applyTireGrip` falls back to a grip multiplier of 1 and the recorder's tyre channels (`tireTemp`, `tyreConditionPercent`, `appliedGripMultiplier`, the KTS thermal layers) go null, and tyre session and preheat become no-ops: the race still runs, but at the wrong pace and with nothing to measure it by. |
 
-Import both with **Mod Manager → Add mod**, or put the zips in
+Import all three with **Mod Manager → Add mod**, or put the zips in
 `%LOCALAPPDATA%\BeamNG\BeamNG.drive\current\mods\repo\`. Remove any older copy of
 this mod first: an old `mods/unpacked` folder and a new zip both mount, and the
 stale one wins for every file it still contains.

@@ -46,6 +46,11 @@ def collect():
         if path.is_file():
             checks.append((name, [sys.executable, 'tools/' + name]))
 
+    # A recorded lap proves which planner drove it only if the revision string
+    # changed with the file, so a stale stamp fails the gate.
+    checks.append(('planner revision stamp',
+                   [sys.executable, 'tools/check_planner_revision.py']))
+
     for name in sorted(p.name for p in (ROOT / 'tools').glob('test_gt3_*.js')):
         checks.append((name, ['node', 'tools/' + name]))
 
