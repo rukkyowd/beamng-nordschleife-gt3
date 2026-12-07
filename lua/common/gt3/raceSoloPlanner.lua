@@ -1,7 +1,7 @@
 local M={}
 -- Bumped when the pedal/steering contract changes so a driven run can prove
 -- the vehicle VM loaded this file and not a cached copy.
-M.revision='2026-12-06-cornerpace-wouldsupport'
+M.revision='2026-12-06-body-aware-line'
 M.attackRevision='2026-12-05-traffic-awareness'
 local battlePath=require('gt3/raceSoloBattlePath')
 local abs,min,max,sqrt=math.abs,math.min,math.max,math.sqrt
@@ -745,6 +745,42 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
   local lever=calibration.frontReferenceToRearAxleM
   local bodyDirection=surface.frontBodyFrame(aim.tangent,aim.up,aim.kL,lever)
   local lineOffset=path and battlePath.offsetAt(path,battlePath.advance(path,reference.s)) or (battle and battle.offsetM or 0)
+  -- The line is chosen for the body, not for its centre point. The band keeps
+  -- the footprint, the margin and the lag this car actually carries off its own
+  -- line out of the available road, taking the tightest stretch of the next
+  -- 18 m so a tightening corner is entered already narrow. Defending at station
+  -- 20,755 asked for 1.38 m where the road could not hold the car, and a corner
+  -- of it ran 0.69 m outside; this is the one place that decides what is legal.
+  local lag=0
+  if lineOffset~=0 and offset*lineOffset>0 then lag=clamp(abs(offset)-abs(lineOffset),0,.8) end
+  M.lineLag=(M.lineLag or 0)+(lag-(M.lineLag or 0))*min(1,dt/.6)
+  if not path and ego.width and ego.length then
+    local function band(row)
+      if not (row.roadLow and row.roadHigh) then return nil end
+      local reach=ego.width*.5+ego.length*.5*abs(dot(row.left or reference.left,ego.dirVec))
+      local headroom=reach+M.lineLag
+      local preferred=preferredOffset(row)
+      return row.roadLow+headroom+battlePath.MIN_ROAD_MARGIN-preferred,
+        row.roadHigh-headroom-battlePath.MIN_ROAD_MARGIN-preferred
+    end
+    local lowLimit,highLimit=band(reference)
+    if lowLimit and lowLimit<=highLimit then
+      -- A line that fits here can still be too wide a body length ahead: the
+      -- road tightens before 20,755 and the car was already 1.3 m out when the
+      -- corner arrived. Take the tightest band over the next 18 m.
+      for _,look in ipairs({6,12,18}) do
+        local ok,row=pcall(surface.sampleAtStation,reference.s+look)
+        if ok and type(row)=='table' then
+          local low,high=band(row)
+          if low and low<=high then
+            lowLimit=max(lowLimit,low)
+            highLimit=min(highLimit,high)
+          end
+        end
+      end
+      if lowLimit<=highLimit then lineOffset=clamp(lineOffset,lowLimit,highLimit) end
+    end
+  end
   local aimX,aimY,aimZ=aim.preferred[1],aim.preferred[2],aim.preferred[3]
   local holdingTrafficLane=battle and battle.trafficLine=='hold_lane'
   if not path and lineOffset~=0 then

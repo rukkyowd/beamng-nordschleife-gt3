@@ -641,6 +641,21 @@ nearLane.vel.y=-1
 local unsafeOverlap=b.update(surface,ego,{nearLane},jointFollow,.04,10)
 assert(unsafeOverlap.collisionVehicleId==33 and unsafeOverlap.brakeDemandMps2>0,
   'retain emergency braking when an overlapping car is converging laterally')
+
+-- Reported from a three-car race: a rival drew alongside, laterally clear and
+-- already faster, and the car being overtaken braked so hard that the place
+-- was handed over. Neither the gap law nor the stop branch may touch it.
+b.reset()
+local savedSpeed,savedVelX=ego.speed,ego.vel.x
+ego.speed,ego.vel.x=62,62
+local clearFaster=ahead({id=41,forward=-.57,longitudinal=-.57,lateral=-2.59,
+  bodyLength=4.5,width=2.245,closing=-1.9,vel={x=64.6,y=0,z=0}})
+local handedOver=b.update(surface,ego,{clearFaster},jointOptions,.04,10)
+assert(not handedOver.brakeDemandMps2,
+  'no brake demand for a laterally clear rival alongside that is already faster')
+assert(not handedOver.speedCap or handedOver.speedCap>=ego.speed,
+  'no pace cut for a laterally clear rival alongside')
+ego.speed,ego.vel.x=savedSpeed,savedVelX
 nearLane.posMiddle.y=2.5
 
 b.reset()

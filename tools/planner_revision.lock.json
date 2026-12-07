@@ -1,8 +1,9 @@
 {
   "attackRevision": {
-    "2026-12-05-traffic-awareness": "3283f5fd4edc5f96ae45c1a6604ec90c4265f1cf2708f2e327a509f705fff648"
+    "2026-12-05-traffic-awareness": "0e996f4afd2a61ec184a400d0cd91e202d21dccecca957daadec3dc91dc5b554"
   },
   "revision": {
+    "2026-12-06-body-aware-line": "0e996f4afd2a61ec184a400d0cd91e202d21dccecca957daadec3dc91dc5b554",
     "2026-12-06-cornerpace-census": "d46c199880761888c886a1b1b689699ab8f1674e02d6b5fde209cf38227d43cc",
     "2026-12-06-cornerpace-wouldsupport": "3283f5fd4edc5f96ae45c1a6604ec90c4265f1cf2708f2e327a509f705fff648"
   }
