@@ -12,9 +12,9 @@ No separate GT3 parts mod is needed: the grid configurations resolve their parts
 
 **In this build**
 
-- **12 AI opponents and the player: 13 cars.** The whole field starts from 13 `Racer Start` slots on the start straight behind the start line, 18 m apart, not on the old curve.
+- **12 AI opponents and the player: 13 cars.** The whole field starts on the start straight behind the start line, on 12 `Racer Start` slots and the `Player Start` slot, 15 m to 20 m apart, not on the old curve.
 - **Warm-up uses the race grid.** The session seats the AI on those slots before it records the warm-up grid, so the field no longer launches from the old curve spawns and crashes.
-- **The bay loads on a clean install.** The prefab (`deco_bay_v2.prefab`) and its shapes and materials now ship under `art/`, so the signs, cabinets and wheels load with textures outside the unpacked folder.
+- **The bay loads on a clean install.** The prefab (`deco_bay_v2.prefab`) ships in the mission folder and its shapes, textures and materials ship under `art/`, so the signs, cabinets and wheels load outside the unpacked folder.
 - Five laps, rolling start from the garage, GT3 HUD apps, crew-chief voice pack.
 
 **Check an install:** `python tools/check_install.py <mods folder> --game <install folder>` prints the mounted mods, their levels, whether the mission survives the level gate, and whether the tyre simulation is present.

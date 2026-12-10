@@ -15,6 +15,11 @@ the tag, and uploads both zips as release assets:
     python tools/publish_release.py                     # build, then publish
     python tools/publish_release.py --skip-build        # reuse dist/*.zip
     python tools/publish_release.py --dry-run           # show the plan only
+    python tools/publish_release.py --replace           # overwrite changed assets
+
+An asset that already exists with different content is left alone unless
+``--replace`` is given, so a re-run cannot quietly swap the file under a
+published release. ``--dry-run`` writes nothing, not even the notes.
 
 The token comes from ``GITHUB_TOKEN`` or ``GH_TOKEN``; if neither is set, the
 stored git credential for github.com is used (``git credential fill``), which is
@@ -24,11 +29,13 @@ what this machine has. Nothing secret is printed.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import http.client
 import json
 import os
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -69,7 +76,7 @@ def token() -> str:
             ["git", "credential", "fill"], input=query, text=True, capture_output=True,
             cwd=ROOT, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"}, check=True,
         ).stdout
-    except subprocess.CalledProcessError:
+    except (subprocess.CalledProcessError, OSError):
         fail("no GITHUB_TOKEN/GH_TOKEN and no stored git credential for github.com")
     for line in out.splitlines():
         if line.startswith("password=") and len(line) > len("password="):
@@ -98,22 +105,39 @@ def api(method: str, url: str, auth: str, body: dict | None = None) -> tuple[int
             return error.code, json.loads(payload or b"{}")
         except json.JSONDecodeError:
             return error.code, {"message": payload.decode("utf-8", "replace")[:300]}
+    except (urllib.error.URLError, OSError) as error:
+        fail(f"{method} {url} failed: {error}")
 
 
-def ensure_release(tag: str, name: str, notes: str, auth: str) -> dict:
+def sha256_of(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 22), b""):
+            digest.update(chunk)
+    return f"sha256:{digest.hexdigest()}"
+
+
+def ensure_release(tag: str, name: str, notes: str, auth: str, dry: bool) -> dict | None:
+    """The release for ``tag``, created or updated unless ``dry``. None in a dry run."""
     status, release = api("GET", f"{API}/repos/{REPO}/releases/tags/{tag}", auth)
     if status == 200:
         print(f"release {tag} exists ({release['html_url']})")
-        if release.get("body") != notes:
-            status, updated = api("PATCH", f"{API}/repos/{REPO}/releases/{release['id']}",
-                                  auth, {"body": notes})
-            if status != 200:
-                fail(f"could not update the release notes: {status} {updated.get('message')}")
-            release = updated
-            print("release notes updated")
-        return release
+        if release.get("body") == notes:
+            return release
+        if dry:
+            print("release notes differ from docs/RELEASE_NOTES.md; a real run would update them")
+            return release
+        status, updated = api("PATCH", f"{API}/repos/{REPO}/releases/{release['id']}",
+                              auth, {"body": notes})
+        if status != 200:
+            fail(f"could not update the release notes: {status} {updated.get('message')}")
+        print("release notes updated")
+        return updated
     if status != 404:
         fail(f"release lookup for {tag} failed: {status} {release.get('message')}")
+    if dry:
+        print(f"a real run would create release {tag} ({name})")
+        return None
     print(f"creating release {tag}")
     status, release = api("POST", f"{API}/repos/{REPO}/releases", auth, {
         "tag_name": tag,
@@ -127,49 +151,75 @@ def ensure_release(tag: str, name: str, notes: str, auth: str) -> dict:
     return release
 
 
-def upload(release: dict, path: Path, auth: str, dry: bool) -> None:
+def upload(release: dict, path: Path, auth: str, dry: bool, replace: bool) -> None:
     name = path.name
+    local = sha256_of(path)
     size = path.stat().st_size
     assets_url = f"{API}/repos/{REPO}/releases/{release['id']}/assets"
     status, assets = api("GET", assets_url, auth)
     if status != 200:
         fail(f"could not list the release assets: {status} {assets.get('message')}")
-    for asset in assets:
-        if asset["name"] != name:
-            continue
-        if asset["size"] == size:
-            print(f"{name}: already uploaded ({size / 1e6:.1f} MB), nothing to do")
+    existing = next((asset for asset in assets if asset["name"] == name), None)
+    if existing is not None:
+        same = (existing.get("digest") == local if existing.get("digest")
+                else existing["size"] == size)
+        if same:
+            print(f"{name}: already uploaded with this content, nothing to do")
             return
-        print(f"{name}: replacing the {asset['size'] / 1e6:.1f} MB copy")
+        if not replace:
+            if dry:
+                print(f"{name}: published content differs; a real run would stop here")
+                print("        and ask for --replace to swap it")
+                return
+            fail(f"{name} is already published with different content "
+                 f"({existing['size'] / 1e6:.1f} MB, "
+                 f"{existing.get('digest') or 'no digest'}); pass --replace to swap it")
+        print(f"{name}: replacing the published {existing['size'] / 1e6:.1f} MB copy")
         if not dry:
-            status, _ = api("DELETE", f"{API}/repos/{REPO}/releases/assets/{asset['id']}", auth)
+            status, _ = api("DELETE", f"{API}/repos/{REPO}/releases/assets/{existing['id']}", auth)
             if status not in (200, 204):
                 fail(f"could not delete the old {name}: {status}")
+
     if dry:
-        print(f"{name}: would upload {size / 1e6:.1f} MB")
+        print(f"{name}: would upload {size / 1e6:.1f} MB ({local})")
         return
 
     parts = urlsplit(f"{UPLOADS}/repos/{REPO}/releases/{release['id']}/assets")
     target = f"{parts.path}?name={quote(name)}"
-    print(f"{name}: uploading {size / 1e6:.1f} MB")
-    connection = http.client.HTTPSConnection(parts.hostname, parts.port, timeout=900)
-    try:
-        with path.open("rb") as handle:
-            connection.request("POST", target, body=handle, headers={
-                "Authorization": f"Bearer {auth}",
-                "Accept": "application/vnd.github+json",
-                "Content-Type": "application/zip",
-                "Content-Length": str(size),
-                "User-Agent": USER_AGENT,
-            })
-        response = connection.getresponse()
-        payload = response.read()
-    finally:
-        connection.close()
-    if response.status not in (200, 201):
-        fail(f"upload of {name} failed: {response.status} {payload[:300]!r}")
+    attempt = 0
+    while True:
+        attempt += 1
+        print(f"{name}: uploading {size / 1e6:.1f} MB" + (" (retry)" if attempt > 1 else ""))
+        connection = http.client.HTTPSConnection(parts.hostname, parts.port, timeout=900)
+        try:
+            with path.open("rb") as handle:
+                connection.request("POST", target, body=handle, headers={
+                    "Authorization": f"Bearer {auth}",
+                    "Accept": "application/vnd.github+json",
+                    "Content-Type": "application/zip",
+                    "Content-Length": str(size),
+                    "User-Agent": USER_AGENT,
+                })
+            response = connection.getresponse()
+            payload = response.read()
+        except OSError as error:
+            if attempt >= 2:
+                fail(f"upload of {name} failed twice, last error: {error}")
+            time.sleep(3)
+            continue
+        finally:
+            connection.close()
+        if response.status in (200, 201):
+            break
+        if attempt >= 2:
+            fail(f"upload of {name} failed: {response.status} {payload[:300]!r}")
+        time.sleep(3)
+
     asset = json.loads(payload)
-    print(f"{name}: uploaded, {asset['size']} bytes, state {asset['state']}")
+    if asset.get("digest") and asset["digest"] != local:
+        fail(f"{name} uploaded but its digest {asset['digest']} does not match {local}")
+    print(f"{name}: uploaded, {asset['size']} bytes, state {asset['state']}"
+          + ("" if asset.get("digest") else ", digest not returned by the API"))
     print(f"  {asset['browser_download_url']}")
 
 
@@ -197,6 +247,8 @@ def main() -> int:
                         help="Kagoni tyre simulation zip (default: newest in the mods folder)")
     parser.add_argument("--skip-build", action="store_true",
                         help="publish the existing dist/scintillagt3races.zip")
+    parser.add_argument("--replace", action="store_true",
+                        help="overwrite published assets whose content changed")
     parser.add_argument("--dry-run", action="store_true")
     args = parser.parse_args()
 
@@ -214,11 +266,16 @@ def main() -> int:
     print(f"tyre:  {tyre.name} ({tyre.stat().st_size / 1e6:.1f} MB)")
 
     auth = token()
-    release = ensure_release(args.tag, args.name, notes, auth)
-    (DIST / "release.json").write_text(json.dumps(release, indent=2) + "\n", encoding="utf-8")
-    upload(release, MOD_ZIP, auth, args.dry_run)
-    upload(release, tyre, auth, args.dry_run)
-    print(f"done: {release['html_url']}")
+    release = ensure_release(args.tag, args.name, notes, auth, args.dry_run)
+    if release is None:
+        print(f"dry run: nothing written; no release {args.tag} exists yet")
+        return 0
+    if not args.dry_run:
+        (DIST / "release.json").write_text(json.dumps(release, indent=2) + "\n",
+                                           encoding="utf-8")
+    upload(release, MOD_ZIP, auth, args.dry_run, args.replace)
+    upload(release, tyre, auth, args.dry_run, args.replace)
+    print(("dry run: nothing written; " if args.dry_run else "") + f"release: {release['html_url']}")
     return 0
 
 

@@ -81,19 +81,6 @@ The built package is attached to the GitHub releases
 cannot live in the repository, because GitHub rejects any file over 100 MB and a
 push dies before the transfer starts.
 
-**Publish a release** (the mod and the tyre simulation it needs, as two assets):
-
-```
-python tools/publish_release.py             # build, create the tag, upload both zips
-python tools/publish_release.py --dry-run   # show the plan, upload nothing
-```
-
-The release notes are `docs/RELEASE_NOTES.md`. The tool uploads
-`dist/scintillagt3races.zip` and Kagoni's
-`Kagoni_Tyre_Simulation_v150_PUBLIC_HOTFIX2.zip` (found in the BeamNG mods
-folder, or given with `--tyre-mod <path>`). Both files are needed: without the
-tyre simulation the pace layer runs on a grip multiplier of 1.
-
 It writes only what the game reads (about 850 files, ~532 MB), with `art/`,
 `mod_info/`, `gameplay/`, `levels/`, `lua/`, `settings/`, `ui/` and `vehicles/` at
 the archive root, and it refuses to package when a required file is missing — including
@@ -104,6 +91,19 @@ download of this repository never has crew-chief audio.
 Do not zip the repository folder itself. A zip whose root is
 `scintillagt3races/` mounts nothing at all, and shipping `docs/`, `tools/` and
 `reports/` adds ~1.2 GB the game ignores.
+
+**Publish a release** (the mod and the tyre simulation it needs, as two assets):
+
+```
+python tools/publish_release.py             # build, create the tag, upload both zips
+python tools/publish_release.py --dry-run   # show the plan, write nothing
+python tools/publish_release.py --replace   # overwrite an asset whose content changed
+```
+
+The notes are `docs/RELEASE_NOTES.md`. The tool uploads `dist/scintillagt3races.zip`
+and Kagoni's `Kagoni_Tyre_Simulation_v150_PUBLIC_HOTFIX2.zip` (the newest copy in
+the BeamNG mods folder, or `--tyre-mod <path>`). Both files are needed: without
+the tyre simulation the pace layer runs on a grip multiplier of 1.
 
 **Development / unpacked** (how this repository is normally used):
 
