@@ -444,7 +444,7 @@ assert(solo.sessionFlow~=f and solo.sessionFlow.ready and #solo.sessionFlow.ids=
 
 mission.lastUserSettings = {}
 solo:onStart()
-assert(not solo.soloSession and variables.racerCount==2 and variables.playerStartIndex==6)
+assert(not solo.soloSession and variables.racerCount==12 and variables.playerStartIndex==6)
 assert(emptySpawn.work==stockSpawn, 'removing the solo wrapper must restore field spawning')
 solo:onFlowgraphStateStarted('Race', nil, {aiVehIds={}})
 assert(not solo.sessionFlow.ready, 'a field garage must wait for opponents')

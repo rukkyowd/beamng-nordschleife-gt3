@@ -9,8 +9,8 @@ This repository is also the development tree, so most of it is not the mod:
   ``tools/build_voicepack_js.js`` and git-ignored, so a GitHub zip download does
   not contain it and the crew chief selftest fails on a copied install;
 * a zip whose root is the *folder* mounts nothing at all, because BeamNG looks
-  for ``mod_info/``, ``gameplay/``, ``levels/``, ``lua/``, ``ui/`` and
-  ``vehicles/`` at the archive root.
+  for ``art/``, ``mod_info/``, ``gameplay/``, ``levels/``, ``lua/``, ``ui/``
+  and ``vehicles/`` at the archive root.
 
 This writes exactly the files the game loads, with those directories at the zip
 root, and refuses to finish if a file the mission needs is missing.
@@ -33,6 +33,7 @@ DEFAULT_OUT = DIST / "scintillagt3races.zip"
 
 # Directories the game mounts. Everything else in the tree is tooling.
 SHIP_DIRS = (
+    "art",
     "gameplay",
     "flowEditor",
     "levels",
@@ -62,7 +63,12 @@ REQUIRED = (
     "gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json",
     "gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/racers.vehGroup.json",
     "gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/script.lua",
+    "gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/deco_bay_v2.prefab",
     "gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/preview.jpg",
+    "art/shapes/gt3/bay_sign_v7.dae",
+    "art/shapes/gt3/bay_cabinet_v7.dae",
+    "art/shapes/gt3/bay_wheel_v8.dae",
+    "art/shapes/gt3/scintillagt3races_bay.materials.json",
     "lua/ge/extensions/gt3SessionFlow.lua",
     "lua/ge/extensions/gt3RaceDiag.lua",
     "lua/ge/extensions/gt3RaceControl.lua",

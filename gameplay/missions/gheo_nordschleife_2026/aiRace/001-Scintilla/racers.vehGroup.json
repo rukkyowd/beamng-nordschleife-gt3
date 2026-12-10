@@ -215,6 +215,78 @@
         "clearcoat": 1,
         "clearcoatRoughness": 0.09
       }
+    },
+    {
+      "config": "sro_gt3_winnabet",
+      "model": "scintilla",
+      "driverName": "P. Muller",
+      "carNumber": "3",
+      "driverStyle": "consistent",
+      "color": [
+        0.95,
+        0.45,
+        0.1
+      ],
+      "paint": {
+        "baseColor": [
+          0.93,
+          0.38,
+          0.06,
+          1
+        ],
+        "metallic": 0.02,
+        "roughness": 0.3,
+        "clearcoat": 1,
+        "clearcoatRoughness": 0.1
+      }
+    },
+    {
+      "config": "sro_gt3_gonoob",
+      "model": "scintilla",
+      "driverName": "J. Silva",
+      "carNumber": "8",
+      "driverStyle": "qualifier",
+      "color": [
+        0.2,
+        0.42,
+        0.9
+      ],
+      "paint": {
+        "baseColor": [
+          0.15,
+          0.32,
+          0.82,
+          1
+        ],
+        "metallic": 0.03,
+        "roughness": 0.28,
+        "clearcoat": 1,
+        "clearcoatRoughness": 0.08
+      }
+    },
+    {
+      "config": "sro_gt3_scuderia",
+      "model": "scintilla",
+      "driverName": "E. Laurent",
+      "carNumber": "27",
+      "driverStyle": "attacker",
+      "color": [
+        0.72,
+        0.72,
+        0.76
+      ],
+      "paint": {
+        "baseColor": [
+          0.68,
+          0.68,
+          0.72,
+          1
+        ],
+        "metallic": 0,
+        "roughness": 0.26,
+        "clearcoat": 1,
+        "clearcoatRoughness": 0.09
+      }
     }
   ],
   "name": "gt3-racers",

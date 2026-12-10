@@ -16,7 +16,7 @@
     "stoppedLimit": 3,
     "timeOfDay": 15,
     "lapCount": 1,
-    "racerCount": 5,
+    "racerCount": 12,
     "preLaunchTime": 2,
 
     "racerAggression": 1.35,

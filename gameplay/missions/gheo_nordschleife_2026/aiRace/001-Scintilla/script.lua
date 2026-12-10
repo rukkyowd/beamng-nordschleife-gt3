@@ -1369,7 +1369,7 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
       local position=veh:getPosition()
 
-      local allowance=math.max(150,#self.aiVehIds*12+50)
+      local allowance=math.max(150,#self.aiVehIds*20+50)
 
       assert(position and position:squaredDistance(start.pos)<=allowance*allowance,
         'Grid participant is outside the starting grid: '..tostring(id)..
@@ -1938,7 +1938,7 @@ function C:onStart()
     -- Reset both values when a reused flowgraph changes session type.
     local fieldSlot = mission.fgVariables and mission.fgVariables.playerStartIndex or
       mission.missionTypeData.playerStartIndex
-    variables:changeInstant('racerCount',gridSize and gridSize-1 or (self.soloSession and 0 or 2))
+    variables:changeInstant('racerCount',gridSize and gridSize-1 or (self.soloSession and 0 or 12))
     variables:changeInstant('playerStartIndex',gridSize or (self.soloSession and 1) or fieldSlot)
     if gridSize then self:useMatchedValidationGrid() end
   end

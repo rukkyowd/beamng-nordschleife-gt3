@@ -23,7 +23,7 @@
     "stoppedLimit": 2, // the stopped time limit if the player gets too damaged; set to 0 to fail the player instantly
     "timeOfDay": 15, // the time of day (24 h clock, but as a decimal value)
     "lapCount": 1, // the number of laps; ignore this variable for sprint races
-    "racerCount": 5, // the number of AI racers; this flowgraph currently supports a maximum of 5
+    "racerCount": 12, // the number of AI racers; this flowgraph currently supports a maximum of 12
     "racerAggression": 0.85, // the AI turn aggression value
 		// Values closer to 1 will make the AI very difficult to beat, but may make them miss some turns.
     "racerAggressionDeviation": 0.05, // the randomization to apply to the AI aggression

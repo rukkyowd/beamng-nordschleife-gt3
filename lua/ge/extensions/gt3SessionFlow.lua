@@ -728,6 +728,16 @@ function C:enter(transData)
     self.startStation = start.s
     self.formationStation = (start.s - 400) % model.lengthM
     self.warmupGrid={}
+    -- The spawn group comes in on the old curve and the staging line. Put the
+    -- field on the race's straight grid before the warm-up grid is recorded,
+    -- or the warm-up drives the old curve and crashes.
+    -- The ids include the player first. Seat only the AI: the player's slot is
+    -- not a Racer Start slot, and a player-first list shifts every car by one.
+    local aiIds = {}
+    for _, id in ipairs(self.ids) do
+      if id ~= playerId then aiIds[#aiIds+1] = id end
+    end
+    if script.seatGridSlots then script:seatGridSlots(aiIds) end
     for _, id in ipairs(self.ids) do
       local car=id~=playerId and be:getObjectByID(id)
       if car and car.getPosition and car.getDirectionVectorUp then
