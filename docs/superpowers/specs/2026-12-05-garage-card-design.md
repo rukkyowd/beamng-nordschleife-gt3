@@ -1,6 +1,6 @@
 # Garage card: pit-wall sheet (direction E)
 
-Status: **proposed, awaiting approval.** No product code until this is signed off.
+Status: **built (2026-12-09).** The shipped garage card follows direction E; the mock stays the visual reference. Live states are in `docs/UI.md`.
 Mock: `docs/mockups/apps_harness/garage-overhaul-e.html` (`?s=` state, `?w=636` compact).
 
 ## 1. The two problems
@@ -131,5 +131,5 @@ no re-theme of the camera rail, no Lua change. The camera rail and the results d
 
 ## 10. Approval
 
-Approve this and I'll write the implementation plan (plans skill), then change
-`app.html` / `session.css` / `app.js` and the guard.
+Built on 2026-12-09: direction E shipped in `app.html` / `session.css` / `app.js`
+with the garage-card guard. This section is kept as the record.

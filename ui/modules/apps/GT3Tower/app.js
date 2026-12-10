@@ -192,7 +192,7 @@ angular.module('beamng.apps').directive('gt3Tower', ['$interval', '$timeout', fu
             }
             var finished = s.finished === true || s.state === 'finished' || (data.flags && data.flags.session === 'cheq');
             hud.live = s.state ? s.state === 'racing' : !finished;
-            hud.flag = (data.flags && data.flags.session) || (hud.live ? 'green' : (finished ? 'cheq' : hud.flag || 'green'));
+            hud.flag = (data.flags && data.flags.session) || (hud.live ? 'green' : (finished ? 'cheq' : 'grid'));
             var playerId = data.playerId != null ? data.playerId : (data.player && data.player.id);
             var field = applyStandings(data, playerId);
             if (hud.me && isNum(hud.me.lapFrac)) hud.lapFrac = hud.me.lapFrac;

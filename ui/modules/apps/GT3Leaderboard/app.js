@@ -68,7 +68,7 @@ angular.module('beamng.apps').directive('gt3Leaderboard', ['$interval', '$timeou
       }
       scope.fmtLap = fmtLap;
 
-      var FLAG_TEXT = { green: 'GREEN FLAG', yellow: 'YELLOW FLAG', red: 'RED FLAG', cheq: 'CHEQUERED', white: 'WHITE FLAG', blue: 'BLUE FLAG' };
+      var FLAG_TEXT = { green: 'GREEN FLAG', yellow: 'YELLOW FLAG', red: 'RED FLAG', cheq: 'CHEQUERED', white: 'WHITE FLAG', blue: 'BLUE FLAG', grid: 'GRID' };
 
       /* ---------------------------------------------------------------- frame */
       function updateFrame() {
@@ -224,7 +224,7 @@ angular.module('beamng.apps').directive('gt3Leaderboard', ['$interval', '$timeou
             hud.live = s.state ? s.state === 'racing' : !finished;
             var playerId = data.playerId != null ? data.playerId : (data.player && data.player.id);
             applyStandings(data, playerId);
-            hud.flag = (data.flags && data.flags.session) || (hud.live ? 'green' : (finished ? 'cheq' : hud.flag));
+            hud.flag = (data.flags && data.flags.session) || (hud.live ? 'green' : (finished ? 'cheq' : 'grid'));
             hud.localYellow = (data.flags && data.flags.local === true && isNum(data.flags.sector)) ? data.flags.sector : null;
             hud.flagText = FLAG_TEXT[hud.flag] || String(hud.flag).toUpperCase();
             prev.lap = hud.lap;

@@ -1,5 +1,10 @@
 -- Mission-local garage and rolling start. The flowgraph owns official results.
 local surface = require('gt3/nativeSurface650')
+local bayDoor = require('gt3/bayDoor')
+-- The bay is spawned by the session on the first garage tick: the aiRace flow's
+-- prefab node does not run before the garage in this mission (checked live), so
+-- the flag route left the garage without a bay.
+local bayPrefab = '/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/deco_bay_v2.prefab'
 local M = {}
 local C = {}
 C.__index = C
@@ -8,9 +13,48 @@ local fuelHistory
 local fuelFile = "settings/gt3-scintilla-fuel.json"
 local intentFile = "settings/gt3-session-intent.json"
 local intentVersion = 1
-local cameraModes = {pit=true, trackside=true, gantry=true, chase=true, drone=true, frame=true}
+local cameraModes = {cockpit=true, pit=true, trackside=true, gantry=true, chase=true, drone=true, frame=true}
 local driverModes = {ai=true, human=true}
 local pace = 110 / 3.6
+-- The car the mission puts in the player slot. A menu or test start can leave
+-- the player's last freeroam car there; the garage would tune and launch a car
+-- the field does not run, and its setup card would compare against that car's
+-- own base values.
+local missionCarConfig = 'sro_gt3_winnabet'
+-- A replace spawns the new car on a later frame. Wait this long before a retry,
+-- so one slow spawn is not read as a failed swap.
+local carSwapWait = 3
+-- The launch: the car pulls out of its pit box before the grid teleport. Only
+-- this roll is new; the teleport, the formation and the countdown are the same
+-- sequence as before, and the start cover hides the cut at the end of the roll.
+local launchSeconds = 3.8
+local launchCutLead = .3
+local launchSpeed = 3.4
+-- The unfreeze is a queued vehicle command, so it can land after the roll has
+-- begun (a stall, a respawn, a `hold` that was queued before the start). The
+-- car is nudged on a repeating schedule until it is actually rolling, and the
+-- cut waits for the car's own release report (or this timeout), so a late
+-- unfreeze still gets its whole pull-out instead of a frozen shot.
+local launchPushDelay = .15
+-- Short enough that the drag between nudges cannot bleed the roll down: the
+-- live trace at .35 s sagged from 3.2 to 2.0 m/s, which reads as a hesitation.
+local launchPushInterval = .2
+local launchReleaseWait = 1.5
+local launchMoved = .8
+-- The roll is driven, not pushed: a light throttle pulls the car out of the box
+-- in first (arcade lets the gearbox find the gear from rest) and the dash shows
+-- the gear and the speed. A car that will not pull away is stuck on something
+-- the throttle cannot fix; after this many drive copies the launch nudges it.
+local launchThrottle = .2
+local launchStuckAttempts = 4
+-- The box opens across the pit lane. The car drives out straight for this far,
+-- then turns onto the lane heading (the box's right) instead of the wall.
+local launchSteerAt = 6.5
+-- The map doorway plane must stay at or behind launchSteerAt minus the car's
+-- rear overhang (2.355 m) = 4.145 m. It is 2.85 m ahead, so the rear face
+-- crosses at 5.20 m, 1.30 m before the turn; keep this budget next to the turn.
+local launchLaneTurn = 90
+local launchStallGrace = 1.2
 local countdownSeconds = 5
 -- Clear the gantry on the wide approach, before the final Tiergarten bend.
 local greenDistance = 190
@@ -19,16 +63,91 @@ local setupLimits = {
   frontPressure={18,36}, rearPressure={18,36}, wing={2,12}
 }
 local tuneKeys = {frontPressure='$tirepressure_F', rearPressure='$tirepressure_R', wing='$spoiler_angle_R'}
+-- Tyres belong to Kagoni's Tyre Simulation. The config pins one tyre part, and
+-- KTS overlays the compound the car runs: the slick family, whose four variants
+-- all keep profile.id == 'race', so the planner's peak-budget contract
+-- (modelCurveProfile == 'race') holds for every compound. The garage names the
+-- compound and the launch preheat and writes both through KTS's own setters; it
+-- never touches tyre physics or invents a value the car does not have.
+local compounds = {supersoft=true, soft=true, medium=true, hard=true}
+local preheatModes = {quick=true, soaked=true, cold=true}
+local preheatLimits = {60, 200}
+-- `soaked` without a temperature is the shipped launch soak: fronts above the
+-- working window, rears on the per-profile default. That is the calibrated
+-- gain, so it is the garage's default; a stored temperature means the card
+-- asked for an explicit target.
+local defaultPreheat = {mode='soaked'}
 local hold = [[
-  controller.setFreeze(1)
+  controller.setFreeze(true)
   for _, axis in ipairs({'steering','throttle','brake','parkingbrake'}) do
     input.setAllowedInputSource(axis,'ai',true)
   end
+  if ai and ai.setGt3LaunchDrive then ai.setGt3LaunchDrive() end
+  if ai and ai.setGt3LaunchGuide then ai.setGt3LaunchGuide() end
+  input.event('steering',0,'FILTER_AI',nil,nil,nil,'ai')
+  input.event('throttle',0,'FILTER_AI',nil,nil,nil,'ai')
   input.event('parkingbrake',1,'FILTER_AI',nil,nil,nil,'ai')
 ]]
+-- The click wakes the car early: unfreeze it and turn the engine over while
+-- the garage finishes the apply. The brake is left alone, so it cannot roll.
+local launchWake = [[
+  controller.setFreeze(false)
+  if electrics and electrics.setIgnitionLevel then
+    local running = electrics.values.engineRunning
+    if running ~= 1 and running ~= true then electrics.setIgnitionLevel(3) end
+  end
+]]
 local release = [[
-  controller.setFreeze(0)
+  controller.setFreeze(false)
+  -- A hold that did not land leaves the pedals owned by another source. The
+  -- release restores the AI allowance before any throttle is applied.
+  for _, axis in ipairs({'steering','throttle','brake','parkingbrake'}) do
+    input.setAllowedInputSource(axis,'ai',true)
+  end
   input.event('parkingbrake',0,'FILTER_AI',nil,nil,nil,'ai')
+  -- A stopped engine has no drive in arcade. Crank it here, before the
+  -- throttle, so the roll never spends its clock turning the starter.
+  if electrics and electrics.setIgnitionLevel then
+    local running = electrics.values.engineRunning
+    if running ~= 1 and running ~= true then electrics.setIgnitionLevel(3) end
+  end
+]]
+
+-- The launch's copy of the release reports back from the car's own VM, so the
+-- session knows the unfreeze has actually run and not just been queued. It
+-- also drives: arcade lets the gearbox find first from rest, and the throttle
+-- is light enough to pull away instead of lighting the rears.
+local launchDrive = release..[[
+  local main=controller.mainController
+  if main then
+    if gt3LaunchGearboxMode==nil then gt3LaunchGearboxMode=electrics.values.gearboxMode end
+    if electrics.values.gearboxMode~='arcade' and main.setGearboxMode then main.setGearboxMode('arcade') end
+  end
+  if ai then
+    -- The car's per-frame driver only runs while the AI is active, and the
+    -- launch branch in it drives out, steers onto the lane and lifts. A
+    -- leftover `stop` or `disabled` mode otherwise leaves the throttle with
+    -- no per-frame driver, so any garage mode is slept for the shot.
+    if gt3LaunchAiMode==nil then gt3LaunchAiMode=ai.mode or 'disabled' end
+    if ai.setMode and ai.mode~='manual' then ai.setMode('manual') end
+    if ai.setGt3LaunchDrive then ai.setGt3LaunchDrive(%.2f) end
+%s  end
+  obj:queueGameEngineLua('extensions.gt3SessionFlow.launchReleased(%d,%d)')
+]]
+-- The cut takes the throttle away on the car itself and puts the gearbox mode
+-- back before `hold` or the formation command can save or read it.
+local launchStop = [[
+  if ai then
+    if ai.setGt3LaunchDrive then ai.setGt3LaunchDrive() end
+    if ai.setGt3LaunchGuide then ai.setGt3LaunchGuide() end
+    if gt3LaunchAiMode and ai.setMode then ai.setMode(gt3LaunchAiMode) end
+  end
+  gt3LaunchAiMode=nil
+  input.event('steering',0,'FILTER_AI',nil,nil,nil,'ai')
+  input.event('throttle',0,'FILTER_AI',nil,nil,nil,'ai')
+  local main=controller.mainController
+  if gt3LaunchGearboxMode and main and main.setGearboxMode then main.setGearboxMode(gt3LaunchGearboxMode) end
+  gt3LaunchGearboxMode=nil
 ]]
 
 local unlock = [[
@@ -73,7 +192,9 @@ local function sanitiseSetup(values)
 end
 
 function M.readIntent()
-  local intent = {setup={}, camera='pit', driverMode='human', driverProfile=true}
+  local intent = {setup={}, camera='pit', driverMode='human', driverProfile=true,
+    compound='medium', preheatMode=defaultPreheat.mode, preheatTemp=defaultPreheat.temp,
+    compoundChosen=false}
   local raw = readJson(intentFile)
   if type(raw) ~= 'table' or raw.version ~= intentVersion then return intent end
   intent.setup = sanitiseSetup(raw.setup)
@@ -83,6 +204,15 @@ function M.readIntent()
   if cameraModes[raw.camera] then intent.camera = raw.camera end
   if driverModes[raw.driverMode] then intent.driverMode = raw.driverMode end
   if type(raw.driverProfile)=='boolean' then intent.driverProfile=raw.driverProfile end
+  if compounds[raw.compound] then intent.compound = raw.compound end
+  if preheatModes[raw.preheatMode] then intent.preheatMode = raw.preheatMode end
+  local preheatTemp = tonumber(raw.preheatTemp)
+  if preheatTemp and preheatTemp >= preheatLimits[1] and preheatTemp <= preheatLimits[2] then
+    intent.preheatTemp = math.floor(preheatTemp + .5)
+  end
+  -- `tyreChosen` was the single flag in the first cut; keep reading it so an
+  -- upgrade cannot let the KTS readback overwrite a compound already saved.
+  if raw.compoundChosen == true or raw.tyreChosen == true then intent.compoundChosen = true end
   if type(raw.lastRun) == 'table' then intent.lastRun = raw.lastRun end
   if type(raw.history) == 'table' then intent.history = raw.history end
   return intent
@@ -94,6 +224,9 @@ function M.writeIntent(intent)
     version = intentVersion, setup = sanitiseSetup(intent.setup),
     gridSlot = intent.gridSlot, camera = intent.camera,
     driverMode = intent.driverMode, driverProfile = intent.driverProfile == true,
+    compound = intent.compoundChosen == true and intent.compound or nil,
+    preheatMode = intent.preheatMode,
+    preheatTemp = intent.preheatTemp, compoundChosen = intent.compoundChosen == true,
     lastRun = intent.lastRun, history = intent.history,
     updatedAt = os.time and os.time() or 0,
   }
@@ -123,7 +256,9 @@ function M.new(missionScript)
   nextSession = nextSession + 1
   return setmetatable({script=missionScript, token=nextSession, phase='GARAGE_WARMUP',
     changes={}, elapsed=0, gearReady={}, wheelsReady={}, camera='pit', cameraMisses=0,
-    driverMode='human', driverProfile=false, history={}}, C)
+    driverMode='human', driverProfile=false, history={},
+    compound='medium', preheatMode=defaultPreheat.mode, preheatTemp=defaultPreheat.temp,
+    compoundChosen=false}, C)
 end
 
 local function alignTimingCheckpoints(path)
@@ -333,13 +468,18 @@ function C:broadcast()
     countdownDuration=countdownSeconds, formationLost=self.formationLost==true,
     blockers=self.blockers, cameraRestore=self.drivingCamera, cameraDip=self.cameraDip == true,
     error=self.error, waiting=self.waiting == true, trackside=self.trackside == true,
-    startCover=not self.error and not self.halted and ((self.waiting == true and not self.garageReload)
+    -- The cover hides the grid teleport only. A start click must not raise it:
+    -- the pit roll is the shot, and a black screen over it looks like a fault.
+    startCover=not self.error and not self.halted and (self.launchCut == true
       or (self.phase == 'STAGING_ROLLING' and not self.prepared)),
+    launchCut=self.launchCut == true,
     camera=self.camera or (self.trackside and 'trackside' or 'pit'),
     cameraAngle=self.cameraAngle or 1,
     ready=self.ready == true, edited=next(self.changes) ~= nil, field=field, baseSetup=self.baseSetup,
     pace=pace*3.6, distance=self.distanceToLine, followCar=self.followCar,
     fuelRate=fuelRate, fuelSamples=#fuelHistory,
+    tyres={available=self.tyresAvailable==true, compound=self.compound or 'medium',
+      preheatMode=self.preheatMode or defaultPreheat.mode, preheatTemp=self.preheatTemp},
     driverMode=(self.phase=='STAGING_ROLLING' or self.phase=='ROLLING_COUNTDOWN') and 'ai' or (self.driverMode or 'human'), driverChoice=self.driverMode or 'human',
     intent={gridSlot=self.gridSlot, camera=self.camera, driverMode=self.driverMode,
       driverProfile=self.driverProfile == true},
@@ -432,6 +572,70 @@ function C:restoreBaseSetup()
   end
 end
 
+-- Read the car's config name from the live object. getField is the engine's
+-- own source; partConfig is the fallback for older builds and the test rig.
+local function carConfigName(car)
+  local path
+  local ok, value = pcall(function() return car:getField('partConfig','') end)
+  if ok and type(value) == 'string' and value ~= '' then path = value end
+  if not path then
+    local partConfig = car.partConfig
+    path = type(partConfig) == 'table' and partConfig.configName or partConfig
+  end
+  if type(path) ~= 'string' then return nil end
+  return path:match('([^/\\]+)%.pc$') or path:match('([^/\\]+)$')
+end
+
+-- Returns the player car when it is the mission car. A wrong car is replaced
+-- and the garage re-enters on a later frame, where the new car is read back
+-- before it is used. A swap that does not stick stops the start with a reason
+-- instead of tuning and launching the wrong car.
+function C:missionCar(player)
+  local config = carConfigName(player)
+  if not config then
+    -- No readable config is not proof of the wrong car. Say so once and tune
+    -- what is there; a real player car always reports its config path.
+    if not self.carConfigUnknown then
+      self.carConfigUnknown = true
+      record('W', 'garage player car has no readable config; the car is not verified')
+    end
+    return player
+  end
+  self.carConfigUnknown = nil
+  if config == missionCarConfig then
+    if self.carSwap then
+      self.carSwap = nil
+      -- The old car's base setup is not this car's base setup.
+      self.baseVars, self.baseSetup, self.appliedVars = nil, nil, nil
+      self.setupDirty, self.setupIdle, self.applied = nil, nil, false
+      self.spawnAge = 0
+      record('I', 'garage player car verified as '..missionCarConfig)
+    end
+    return player
+  end
+  local swap = self.carSwap
+  if swap and (os.clock() - swap.at) < carSwapWait then return nil end
+  if swap and swap.tries >= 2 then
+    self.error = string.format('The player slot holds %s, not %s. Restart the mission.',
+      tostring(config), missionCarConfig)
+    record('E', self.error)
+    return nil
+  end
+  if not (core_vehicles and core_vehicles.replaceVehicle) then
+    self.error = 'The vehicle manager cannot replace the player car. Restart the mission.'
+    record('E', self.error)
+    return nil
+  end
+  self.carSwap = {tries=(swap and swap.tries or 0) + 1, at=os.clock()}
+  local ok, result = pcall(core_vehicles.replaceVehicle, 'scintilla',
+    {config='vehicles/scintilla/'..missionCarConfig..'.pc'}, player)
+  record('I', string.format('garage player car %s -> %s try %d ok=%s result=%s',
+    tostring(config), missionCarConfig, self.carSwap.tries, tostring(ok), tostring(result)))
+  -- The car spawns on a later frame; enter() runs again and reads it back.
+  self.enterRequested = true
+  return nil
+end
+
 function C:enter(transData)
   self.enterRequested = true
   if self.warmupDelay and self.warmupDelay>0 then return end
@@ -443,17 +647,40 @@ function C:enter(transData)
     self.changes, self.gearReady, self.wheelsReady = {}, {}, {}
     self.applied, self.reloadPending, self.reloadSeen, self.stable = false, false, false, false
     self.phase, self.ready, self.error = 'GARAGE_WARMUP', false, nil
+    self.launchStarted = nil
+    self:resetLaunch()
     self.camera, self.trackside = 'pit', false
     self.cameraMisses, self.cameraFault = 0, false
     self.halted, self.setupDirty, self.setupIdle = nil, nil, nil
-    self.baseVars, self.appliedVars = nil, nil
+    self.baseVars, self.baseSetup, self.appliedVars = nil, nil, nil
+    self.carSwap, self.gearDiag = nil, nil
   end
   if self.ids or self.error then return end
+  -- A new mission spawns a new prefab; the old handle points at a deleted
+  -- object, so the garage spawns or reuses the bay. A reused shutter is closed
+  -- from its captured rest pose; a fresh spawn captures the authored pose
+  -- before any lift.
+  bayDoor.ensure(bayPrefab)
   local script = self.script
   script:updateVehicleIds(transData)
   local playerId = script.playerVehicleId
   local player = playerId and be:getObjectByID(playerId)
+  if not player and self.carSwap and be.getPlayerVehicle then
+    -- A replace normally reuses the object. If the game made a new one, adopt
+    -- it once while the swap is pending instead of stalling the garage.
+    local ok, vehicle = pcall(function() return be:getPlayerVehicle(0) end)
+    if ok and vehicle and vehicle.getID then
+      player, playerId = vehicle, vehicle:getID()
+      script.playerVehicleId = playerId
+      record('I', 'garage player car object is now '..tostring(playerId))
+    end
+  end
   if not player then return end
+  player = self:missionCar(player)
+  if not player then
+    if self.error then self:broadcast() end
+    return
+  end
   local ids = {playerId}
   local added = {[playerId]=true}
   for _, id in ipairs(script.aiVehIds or {}) do
@@ -484,6 +711,10 @@ function C:enter(transData)
     self.driverProfile = self.intent.driverProfile == true
     self.lastRun = self.intent.lastRun
     self.history = self.intent.history or {}
+    self.compound = self.intent.compound or 'medium'
+    self.preheatMode = self.intent.preheatMode or defaultPreheat.mode
+    self.preheatTemp = self.intent.preheatTemp
+    self.compoundChosen = self.intent.compoundChosen == true
     local context = script:loadSurfaceModelContext()
     local model = jsonReadFile(script.mission.missionFolder..'/surface_model.json')
     assert(model and context.mapVerified, 'The surveyed Nordschleife surface is unavailable')
@@ -505,13 +736,19 @@ function C:enter(transData)
     end
     self:park(player)
     self:readSetup(player)
+    -- Ask the car what KTS has on it before the card draws, so the garage and
+    -- the tyre menu show the same compound instead of the garage guessing.
+    self:requestTyres(player)
     for key, value in pairs(M.intentChanges(self.setup, self.intent)) do
       self.changes[key] = value
     end
     if next(self.changes) then self:readSetup(player) end
     script:launchRaceChecked(transData, 'warmup')
     self.ready = true
-    pcall(setCameraMode, self, self.intent.camera or 'pit')
+    -- The garage always opens in the cockpit, whatever camera was remembered:
+    -- the two screens are the menu. A build without the driver camera keeps
+    -- the pit box.
+    pcall(setCameraMode, self, 'cockpit')
   end, debug.traceback)
   if not ok then
     self.error = tostring(err):match('^[^\n]+')
@@ -540,6 +777,80 @@ function C:changeSetup(key, value)
   return true
 end
 
+-- KTS owns the compound, the profile and the preheat. The garage reads them
+-- from the car and writes them through the mod's own setters, so the card and
+-- the tyre menu cannot disagree about what is fitted.
+function C:requestTyres(player)
+  player = player or be:getObjectByID(self.script.playerVehicleId)
+  if not player or not player.queueLuaCommand then return end
+  player:queueLuaCommand(string.format([[
+    local k=extensions and rawget(extensions,'luukstyrethermalsandwear')
+    local out={available=k~=nil}
+    if k then
+      out.compound=k.getSlickCompoundPreset and k.getSlickCompoundPreset() or nil
+      out.profile=k.getTyreProfilePreset and k.getTyreProfilePreset() or nil
+      local ok,snapshot=pcall(function() return k.forzaRewindCaptureState and k.forzaRewindCaptureState() end)
+      local first=nil
+      if ok and type(snapshot)=='table' then
+        for _,tyre in pairs(snapshot.tyreData or {}) do first=first or tyre end
+      end
+      out.preheatMode=first and first.preheat_mode_last_applied or nil
+      out.preheatTemp=first and first.preheat_target_c_last_applied or nil
+    end
+    obj:queueGameEngineLua('extensions.gt3SessionFlow.receiveTyres(%d,'..serialize(out)..')')
+  ]], self.token))
+end
+
+-- The compound applies live: KTS rebuilds its grip state on the next refresh,
+-- so a change on the card is on the car before the start. The preheat is not
+-- applied here; grid placement re-seats every car's tyres, so the launch is the
+-- only authority on it and reads this choice instead of hard-coding a soak.
+function C:applyTyres()
+  local player = be:getObjectByID(self.script.playerVehicleId)
+  if not player or not player.queueLuaCommand then return end
+  player:queueLuaCommand(string.format([[
+    local k=extensions and rawget(extensions,'luukstyrethermalsandwear')
+    if k and k.setSlickCompoundPreset then k.setSlickCompoundPreset(%s) end
+  ]], serialize(self.compound or 'medium')))
+end
+
+function C:setTyres(compoundId, mode, temp)
+  if not self.ready or self.phase ~= 'GARAGE_WARMUP' or self.waiting then return false end
+  if compoundId ~= nil and not compounds[compoundId] then return false end
+  if mode ~= nil and not preheatModes[mode] then return false end
+  -- 'auto' is the card asking for the per-wheel default target again, which is
+  -- a real choice and must be able to clear a stored temperature.
+  local clearTemp = temp == 'auto'
+  if clearTemp then temp = nil end
+  if temp ~= nil then
+    temp = tonumber(temp)
+    if not temp or temp < preheatLimits[1] or temp > preheatLimits[2] then return false end
+    temp = math.floor(temp + .5)
+  end
+  local changed = false
+  local compoundChanged = compoundId ~= nil and compoundId ~= self.compound
+  if compoundChanged then self.compound, changed = compoundId, true end
+  if mode and mode ~= self.preheatMode then self.preheatMode, changed = mode, true end
+  if clearTemp and self.preheatTemp ~= nil then self.preheatTemp, changed = nil, true end
+  if temp and temp ~= self.preheatTemp then self.preheatTemp, changed = temp, true end
+  if not changed then
+    -- A click that matches the card must not claim a saved choice: the card's
+    -- compound may still be its placeholder, so the KTS readback has to win.
+    return true
+  end
+  -- Only the compound is a fitted state the car can report back, so only a real
+  -- compound change hands it to the garage.
+  if compoundChanged then
+    self.compoundChosen = true
+    self:applyTyres()
+  end
+  self:saveIntent()
+  self:broadcast()
+  record('I', string.format('tyres %s / preheat %s%s', tostring(self.compound), tostring(self.preheatMode),
+    self.preheatTemp and (' '..self.preheatTemp..'C') or ' (per-wheel)'))
+  return true
+end
+
 function C:selectGrid(gridSlot)
   if not self.ready or self.phase ~= 'GARAGE_WARMUP' or self.waiting then return end
   if type(gridSlot) == 'number' and gridSlot >= 1 and gridSlot <= #self.ids then
@@ -551,17 +862,19 @@ end
 function C:requestStart(gridSlot)
   if self.phase ~= 'GARAGE_WARMUP' or not self.ready or self.waiting then return false end
   self:selectGrid(gridSlot)
+  -- Stamp the tyres the run is about to use. The garage reopens in
+  -- GARAGE_WARMUP before the finish is recorded, so reading the live choice at
+  -- record time could credit the run with the next run's compound.
+  self.runTyres = {compound=self.compound, preheatMode=self.preheatMode, preheatTemp=self.preheatTemp}
   self.drivingCamera = core_camera.getActiveCamName and core_camera.getActiveCamName(0) or 'orbit'
   if self.camera ~= 'pit' or self.drivingCamera == 'free' or self.drivingCamera == 'chaseDrone' then self.drivingCamera = 'orbit' end
-  -- The garage pit box parks the free camera on a three-quarter; once the
-  -- start is requested the view has to go back to the driving camera, or the
-  -- whole staging phase would still be looking at the empty box.
-  if self.garagePit then
-    self.garagePit = nil
-    pcall(core_camera.setByName, 0, self.drivingCamera, false)
-  end
+  -- The garage shot stays up until the launch seats the cockpit. Switching the
+  -- camera here would show a stray orbit frame now that the click is not black.
   self.rearmed, self.blockers, self.cameraDip, self.halted = false, nil, false, nil
   self.error = nil
+  -- The starter gets the request's head start, not the first drive copy.
+  local player = be:getObjectByID(self.script.playerVehicleId)
+  if player then player:queueLuaCommand(launchWake) end
   self.waiting = true
   self.requestAge = 0
   self.applied = false
@@ -570,11 +883,249 @@ function C:requestStart(gridSlot)
   return true
 end
 
+-- One owner for the launch state: a retry and a garage restart both clear it
+-- here, so no clock, counter or acknowledgment can leak between attempts. The
+-- attempt number is what makes an in-flight acknowledgment from an earlier
+-- attempt identifiable and inert.
+function C:resetLaunch()
+  bayDoor.lower()
+  self.launchLaneYaw = nil
+  self.launchAge, self.launchRoll = 0, nil
+  self.launchCut, self.cutAt, self.cutAge = false, nil, nil
+  self.launchReleased, self.launchPushes, self.launchPushAge = false, 0, 0
+  self.launchReleases, self.launchMoved, self.launchBoosted = 0, false, false
+  self.pendingFormation = nil
+  self.launchAttempt = (self.launchAttempt or 0) + 1
+end
+
+-- The garage's pit box is off the surveyed route, so this is a short roll
+-- rather than an AI lap: unfreeze the car, drive it out of the box, turn it
+-- onto the pit lane, and let the stock in-car camera ride with it. The start
+-- cover never comes up for the click: the roll stays visible and the cover
+-- returns only at the cut, where it hides the grid teleport.
+function C:beginLaunch(player)
+  self.launchStarted = true
+  self.phase = 'LAUNCH'
+  -- `launchAge` is the shot's clock; `launchRoll` only starts once the car has
+  -- reported its unfreeze, so a late release cannot eat into the roll.
+  self:resetLaunch()
+  self.waiting = false
+  bayDoor.lift()
+  -- The box opens across the lane, so the roll leaves straight and then turns
+  -- onto the lane's heading; driving straight would meet the pit wall. The
+  -- target is fixed here, before anything else in the shot can fail.
+  local dir = player:getDirectionVector()
+  self.launchLaneYaw = (math.deg(math.atan2(dir.x, dir.y)) + launchLaneTurn) % 360
+  -- The pull-out is shown the way the driver sees it: the stock in-car camera
+  -- rides with the car, so nothing has to be positioned per frame and the
+  -- cockpit, wheel and mirrors all move with the roll. The whole garage card is
+  -- unmounted outside GARAGE_WARMUP, so the shot is not covered.
+  self.camera = 'cockpit'
+  -- The garage showcase holds through the click and the wait. Hand it to the
+  -- recorded driving camera in this same tick, then seat the cockpit, so the
+  -- first rendered frame of the launch is the cockpit and never a stray orbit.
+  if self.garagePit and core_camera and core_camera.setByName then
+    pcall(core_camera.setByName, 0, self.drivingCamera or 'orbit', false)
+  end
+  self.garagePit = nil
+  -- The launch owns the shot. A Trackside, Chase or followed-car camera left
+  -- live would keep updateTrackside running and move the view off the cockpit
+  -- on the first frame.
+  self.trackside, self.revealCamera, self.followCar = false, false, nil
+  self.cameraCar = self.script.playerVehicleId
+  self.cameraPosition, self.cameraAim, self.cameraFocus = nil, nil, nil
+  if not self:seatCockpitCamera() then
+    -- No driver camera on this build or car: keep the garage's external shot
+    -- rather than leaving the launch on whatever camera was active. This is
+    -- the same frame shot setCameraMode('frame') builds.
+    self.camera, self.cameraAngle, self.garagePit = 'frame', 1, true
+    switchFreeCamera()
+  end
+  record('I', 'launch roll from the pit box')
+  self:broadcast()
+end
+
+-- The stock 'driver' camera is the cockpit. The garage opens in it and the
+-- launch seats it: the garage draws its two screens over the driver's view.
+-- A silent no-op would leave the view on the orbit camera, so the mode is read
+-- back after it is set; a build that does not switch is caught by the readback
+-- and the garage falls back to the pit box (the launch to the frame shot).
+function C:seatCockpitCamera()
+  if not (core_camera and core_camera.setByName) then return false end
+  pcall(function() if commands and commands.setGameCamera then commands.setGameCamera() end end)
+  if not pcall(core_camera.setByName, 0, 'driver', false) then return false end
+  if not core_camera.getActiveCamName then return true end
+  local ok, active = pcall(core_camera.getActiveCamName, 0)
+  return ok and active == 'driver'
+end
+
+-- Every copy of the drive is queued to the car, and every copy reports back.
+-- Re-sending it with each interval is what recovers a `hold` or a reset that
+-- lands after the first copy had already been read.
+function C:queueLaunchDrive(player)
+  self.launchReleases = (self.launchReleases or 0) + 1
+  -- A copy without a lane heading drives straight out rather than steering to
+  -- a default: the guide is only ever sent with a real target.
+  local guide = ''
+  if self.launchLaneYaw then
+    guide = string.format('    if ai.setGt3LaunchGuide then ai.setGt3LaunchGuide(%.2f, %.1f) end\n',
+      self.launchLaneYaw, launchSteerAt)
+  end
+  player:queueLuaCommand(string.format(launchDrive, launchThrottle, guide,
+    self.token, self.launchAttempt or 0))
+end
+
+-- The cut is when the throttle goes away: the body is still moving, so the
+-- car coasts for the cut lead and is held at the grid by `hold`.
+function C:stopLaunchDrive(player)
+  if not player then return end
+  pcall(function() player:queueLuaCommand(launchStop) end)
+end
+
+function C:releaseConfirmed(attempt)
+  if self.phase ~= 'LAUNCH' or attempt ~= self.launchAttempt then return end
+  self.launchReleased = true
+end
+
+function C:launchPush(player, speed)
+  local dir = player:getDirectionVector()
+  player:applyClusterVelocityScaleAdd(player:getRefNodeId(), 0,
+    dir.x*speed, dir.y*speed, dir.z*speed)
+end
+
+function C:updateLaunch(dt, realDt)
+  bayDoor.update(dt)
+  self.launchAge = (self.launchAge or 0) + dt
+  local player = be:getObjectByID(self.script.playerVehicleId)
+  if not player then
+    -- Never hold the start on a missing car: the grid teleport is next anyway.
+    -- The cut is cleared first, or the cover would stay up for the whole race.
+    self.launchCut = false
+    local ok, err = pcall(self.stage, self)
+    if not ok then
+      self.phase, self.error, self.launchStarted = 'GARAGE_WARMUP', tostring(err), false
+      if not pcall(setCameraMode, self, (self.intent and self.intent.camera) or 'pit') then
+        self.camera, self.garagePit = 'pit', nil
+      end
+      record('E', tostring(err))
+      self:broadcast()
+    end
+    return
+  end
+  self:updateTrackside(dt)
+  local speed = player:getVelocity():length()
+  -- Pull away on a schedule from the request, not from the release report: the
+  -- report can be slow, and the car should already be moving when the roll
+  -- clock starts. Each copy carries another release and the throttle, so a
+  -- late freeze is undone by a copy that lands after it.
+  if not self.cutAt and self.launchAge >= launchPushDelay then
+    self.launchPushAge = (self.launchPushAge or 0) + dt
+    local first = (self.launchPushes or 0) == 0
+    if first or self.launchPushAge >= launchPushInterval then
+      self.launchPushAge = 0
+      self.launchPushes = (self.launchPushes or 0) + 1
+      if self.launchPushes >= launchStuckAttempts and speed < .4 then
+        -- The throttle has had its chance and the car has not moved: nudge it,
+        -- harder after the first try, so a blocked box cannot hang the start.
+        if not self.launchBoosted then record('W', 'launch: the car is not pulling away, nudging it') end
+        self:launchPush(player, self.launchBoosted and launchSpeed * 1.8 or launchSpeed)
+        self.launchBoosted = true
+      end
+      self:queueLaunchDrive(player)
+    end
+  end
+  if not self.launchMoved and player:getVelocity():length() >= launchMoved then
+    self.launchMoved = true
+  end
+  -- The roll clock starts when the car reports the release: a release that
+  -- lands late gets the whole roll instead of spending it frozen. A report that
+  -- never arrives falls back to this timeout so the start cannot hang.
+  if not self.launchRoll then
+    -- The roll clock is motion, not queue time: a starter that catches late
+    -- must not eat the pull-out. The timeout keeps a dead car from hanging.
+    local released = self.launchReleased or self.launchAge >= launchReleaseWait
+    if released and (self.launchMoved or self.launchAge >= launchReleaseWait) then
+      self.launchRoll = 0
+      if not self.launchReleased then
+        record('W', 'launch: no release report from the car, rolling on the timeout')
+      elseif not self.launchMoved then
+        record('W', 'launch: released but not moving, rolling on the timeout')
+      end
+    end
+  end
+  if self.launchRoll then
+    self.launchRoll = self.launchRoll + dt
+    -- The cut is what hides the grid teleport, so it must not arrive while the
+    -- car has not moved at all: wait one grace period, then cut regardless.
+    local rolledOut = self.launchRoll >= launchSeconds and self.launchMoved
+    if not self.cutAt and rolledOut then
+      self.cutAt = self.launchAge
+      self.cutAge = 0
+      self.launchCut = true
+      self:stopLaunchDrive(player)
+      bayDoor.lower()
+      record('I', string.format('launch cut at %.0f km/h after %.1f s', speed*3.6,
+        self.launchRoll))
+      self:broadcast()
+      return
+    elseif not self.cutAt and self.launchRoll >= launchSeconds + launchStallGrace then
+      -- A car that has not moved at all is not a rolling start. Do not cut to
+      -- the grid: return to the garage with a retry, so the failure is visible
+      -- instead of starting the race from the grid.
+      self.phase = 'GARAGE_WARMUP'
+      self.error = 'The car did not pull away. Retry the start.'
+      self.launchStarted = false
+      self:stopLaunchDrive(player)
+      bayDoor.lower()
+      if not pcall(setCameraMode, self, (self.intent and self.intent.camera) or 'pit') then
+        self.camera, self.garagePit = 'pit', nil
+      end
+      record('W', 'launch: the car did not pull away, returning to the garage')
+      self:broadcast()
+      return
+    end
+  end
+  -- The cut lead is wall time: a 3 fps stall must not let the teleport land
+  -- before the black has rendered.
+  if self.cutAt then
+    self.cutAge = (self.cutAge or 0) + (realDt or dt)
+    if self.cutAge >= launchCutLead then
+      self.launchCut = false
+      local ok, err = pcall(self.stage, self)
+      if not ok then
+        -- stage() can throw before it changes phase, so put the garage back.
+        self.phase, self.error, self.launchStarted = 'GARAGE_WARMUP', tostring(err), false
+        self.launchCut = false
+        self:stopLaunchDrive(be:getObjectByID(self.script.playerVehicleId))
+        -- Put the card back on the camera it had, not the launch's frame shot.
+        if not pcall(setCameraMode, self, (self.intent and self.intent.camera) or 'pit') then
+          self.camera, self.garagePit = 'pit', nil
+        end
+        record('E', tostring(err))
+        self:broadcast()
+      end
+    end
+  end
+end
+
 function C:onVehicleSpawned(id)
   if id ~= self.script.playerVehicleId or self.phase ~= 'GARAGE_WARMUP' then return end
   self.spawnAge = 0
   local player = be:getObjectByID(id)
   if player then player:queueLuaCommand(hold) end
+end
+
+-- The car reports its gearbox while a formation start waits for third gear.
+-- The rollout blocker carries the last report, so the card names the cause and
+-- not only the symptom. The car sends one line per change, not per frame.
+function C:gearProbe(id, report)
+  if self.phase ~= 'STAGING_ROLLING' and self.phase ~= 'ROLLING_COUNTDOWN' then return end
+  if self.gearReady and self.gearReady[id] then return end
+  if type(report) ~= 'string' or #report > 200 then return end
+  self.gearDiag = self.gearDiag or {}
+  if self.gearDiag[id] == report then return end
+  self.gearDiag[id] = report
+  record('I', string.format('gear probe car %d: %s', id, report))
 end
 
 function C:gearConfirmed(id, gear)
@@ -621,6 +1172,9 @@ function C:stage()
     self.cameraPosition, self.cameraAim, self.cameraFocus = nil, nil, nil
     self.cameraStation, self.followCar = nil, nil
   end
+  -- The launch parks the free camera on the car; the staging/formation shots
+  -- must not inherit that garage flag, whatever camera the card had chosen.
+  self.garagePit = nil
   self.slots = slots
   self.phase = 'STAGING_ROLLING'
   self.rollingVisible, self.cameraDip, self.revealCamera = false, false, false
@@ -629,6 +1183,7 @@ function C:stage()
   self.wheelsReady, self.lights = {}, 0
   self.elapsed = 0
   self.gearReady = {}
+  self.rearmAge = 0
   self.waiting = false
   self.pendingCamera, self.garageReload, self.reloadWait = nil, nil, nil
   self.reloadSeatLogged = nil
@@ -648,9 +1203,19 @@ function C:armFormationSlot(slot)
     local command = hold..string.format([[
       local main=controller.mainController
       if main.getGearboxMode and gt3PreviousGearboxMode == nil then gt3PreviousGearboxMode=main.getGearboxMode() end
+      -- The formation is driven by the car's own planner. The player's car is
+      -- normally disabled here (the launch restored its human AI mode), so the
+      -- arm must wake the planner before the pace is set; a disabled planner
+      -- never shifts, never reports its wheels and never drives. The engine
+      -- stays off while the car is held in gear at rest; the start lights it
+      -- after the push has the wheels turning.
+      if ai and ai.setParameters then ai.setParameters({gt3StandaloneSoloEnabled=true}) end
+      if ai and ai.setSpeedMode then ai.setSpeedMode('off') end
+      if ai and ai.setMode and ai.mode ~= 'manual' then ai.setMode('manual') end
       if ai.setGt3SessionPace and ai.setGt3SessionPace('formation', %.8f, %.2f, %s, %d) then
         controller.mainController.setGearboxMode('realistic')
       end
+      if ai and ai.reportGt3FormationGear then ai.reportGt3FormationGear() end
     ]],pace,slot.lane,tostring(slot.leader),self.token)
     -- A launch spread over frames keeps one packet per car; the hold and pace
     -- command rides at the end of it, after that car's AI path.
@@ -730,10 +1295,27 @@ local function ease(from, to, dt, rate)
   return from + (to - from) * (1 - math.exp(-math.max(0, dt or 0) * rate))
 end
 
--- Where the free camera is right now, so a mode switch flies from the live
--- view instead of cutting. This build answers with no argument; a camera id
--- raises, so the no-argument call is the documented one. Builds without the
--- reader keep the hard cut.
+-- Where the camera is right now, so a mode switch flies from the live view
+-- instead of cutting. This build answers with no argument; a camera id raises,
+-- so the no-argument call is the documented one. It answers while the stock
+-- driver camera is active too: the position and forward are the driver's eye
+-- and view direction, so leaving the cockpit starts exactly where the player
+-- looked. Builds without the reader keep the hard cut.
+-- Fallback eye for a build that cannot report the driver camera pose: the
+-- authored seat point, .35 m left of centre, .1 m forward and 1.12 m up. Only
+-- the fly's start uses it; the cockpit itself stays the stock driver camera.
+local SEAT_SIDE, SEAT_FORWARD, SEAT_UP = .35, .1, 1.12
+local function cockpitEye(session)
+  local id = session.script and session.script.playerVehicleId
+  local car = id and be and be.getObjectByID and be:getObjectByID(id)
+  if not car then return nil end
+  local pos = car:getPosition()
+  local heading = car:getDirectionVector()
+  local side = heading:cross(vec3(0,0,1))
+  local eye = pos - side * SEAT_SIDE + heading * SEAT_FORWARD + vec3(0,0,SEAT_UP)
+  return eye, eye + heading * 20
+end
+
 local function liveCameraPosition()
   if not (core_camera and core_camera.getPosition) then return nil end
   local ok, position = pcall(core_camera.getPosition)
@@ -742,6 +1324,14 @@ local function liveCameraPosition()
   end
   if ok and position and position.x ~= nil and position.y ~= nil and position.z ~= nil then
     return vec3(position.x, position.y, position.z)
+  end
+end
+
+local function liveCameraAim(position)
+  if not (position and core_camera and core_camera.getForward) then return nil end
+  local ok, forward = pcall(core_camera.getForward)
+  if ok and forward and forward.x and forward.y and forward.z then
+    return position + vec3(forward.x, forward.y, forward.z) * 20
   end
 end
 
@@ -851,6 +1441,15 @@ function C:updateTrackside(dt)
   local target = car:getPosition()
   local heading = car:getDirectionVector()
   local side = heading:cross(vec3(0,0,1))
+  -- The trackside fallback: a low rear three-quarter on the parked car.
+  local parkedPose = target-heading*6.5+side*4+vec3(0,0,2.2)
+  local parkedAim = target+vec3(0,0,1.0)
+  -- The wide pit box: nearly centre and higher than the fallback, but inside
+  -- the bay ceiling (the door top is 3.54 m over the car), so both tyre stacks
+  -- clear the car. The card sits on the right, so the car and its bay stay in
+  -- the left of the frame.
+  local widePose = target-heading*6.2+side*.8+vec3(0,0,3.0)
+  local wideAim = target+vec3(0,0,.9)
   local focus = target+vec3(0,0,showcase and .9 or 1.7)
   local aim = showcase and focus or target+heading*7
   local position
@@ -863,8 +1462,8 @@ function C:updateTrackside(dt)
     -- at. A low three-quarter from the pit wall frames the car; the generic 6 m
     -- fallback climbed into the garage roof and the occlusion ray then pulled
     -- it to 4 m, framing the windscreen from above.
-    position = target-heading*6.5+side*4+vec3(0,0,2.2)
-    focus, aim = target+vec3(0,0,1), target+vec3(0,0,1)
+    position = parkedPose
+    focus, aim = parkedAim, parkedAim
   end
   if not position then
     position = target-heading*11+side*3+vec3(0,0,6)
@@ -872,17 +1471,26 @@ function C:updateTrackside(dt)
       -- Pull back with speed so a fast car does not fill the frame.
       position = target-heading*math.min(14,8+(speed or 0)*.12)+vec3(0,0,3)
     elseif showcase then
-      -- Four authored angles for the garage showcase. The angle is chosen from
-      -- the rail and arrives as `cameraAngle` in the payload.
+      -- The garage shots. The pit box is the wide rear three-quarter that
+      -- shows the whole car and the bay; the Detail angles are the four
+      -- authored close shots chosen from the rail (`cameraAngle`).
       local angle = self.cameraAngle or 1
-      if angle == 2 then
-        position = target-heading*4.5+side*3.4+vec3(0,0,1.35)   -- rear three-quarter
+      -- `garagePit` also carries the launch's no-cockpit fallback, which is a
+      -- Detail shot (`camera == 'frame'`). Only the pit mode gets the wide pose.
+      if self.garagePit and self.camera == 'pit' then
+        position = widePose
+        focus, aim = wideAim, wideAim
+      elseif angle == 2 then
+        position = target-heading*4.5+side*3.4+vec3(0,0,1.5)     -- rear three-quarter
       elseif angle == 3 then
-        position = target-heading*6.2+side*.5+vec3(0,0,1.55)    -- rear wing
+        position = target-heading*6.2+side*.5+vec3(0,0,1.55)     -- rear wing
       elseif angle == 4 then
-        position = target+heading*2.6+side*2.2+vec3(0,0,.7)     -- front wheel
+        position = target+heading*.8+side*2.0+vec3(0,0,.7)       -- front wheel
       else
-        position = target+heading*4.5+side*3.4+vec3(0,0,1.35)   -- front three-quarter
+        -- The shut door is 2.85 m ahead of the car, so the front three-quarter
+        -- stays inside the bay; 2.2 m forward and 2.4 m to the side is the
+        -- widest shot that clears the doorway.
+        position = target+heading*2.2+side*2.4+vec3(0,0,1.35)    -- front three-quarter
       end
     end
   end
@@ -891,7 +1499,9 @@ function C:updateTrackside(dt)
   -- payload frames instead of stepping the view four times a second.
   aim = ease(self.cameraAim, aim, dt, cameraAimRate)
   local ok, obstruction = pcall(castRay,focus,position,true,false)
-  if ok and obstruction and obstruction.pt then
+  -- The showcase angles are authored inside the pit box; a ray from the car
+  -- centre hits the car or a bay wall and drags the shot into the bodywork.
+  if not showcase and ok and obstruction and obstruction.pt then
     position = obstruction.pt+(focus-obstruction.pt):normalized()*.4
   end
   self.cameraPosition, self.cameraFocus, self.cameraAim = position, focus, aim
@@ -922,6 +1532,19 @@ function C:updateDistance()
   self.distanceToLine = math.floor(distance+.5)
 end
 
+-- The starter is a pulse: level 3 cranks a stopped engine and the car drops
+-- back to 2 when it catches. Every exit from the formation must release it,
+-- or a stopped car can keep cranking under a failure card.
+local function stopStarter(slots)
+  for _, slot in ipairs(slots or {}) do
+    if slot.car then
+      pcall(function()
+        slot.car:queueLuaCommand('if electrics and electrics.values.ignitionLevel == 3 then electrics.setIgnitionLevel(2) end')
+      end)
+    end
+  end
+end
+
 function C:rolloutFailed(reason, isBlocked, gearOnly)
   if not self.rearmed then
     self.rearmed = true
@@ -939,12 +1562,24 @@ function C:rolloutFailed(reason, isBlocked, gearOnly)
   for index, slot in ipairs(self.slots or {}) do
     if not isBlocked or isBlocked(slot) then
       local card = (self.script.vehicleRosterMap or {})[slot.id] or {}
-      self.blockers[#self.blockers+1] = {id=slot.id,slot=index,number=card.carNumber,reason=reason}
+      local text = reason
+      if gearOnly then
+        local detail = self.gearDiag and self.gearDiag[slot.id]
+        text = reason..'; '..(detail and ('car reports '..detail) or 'no gear report from the car')
+      end
+      self.blockers[#self.blockers+1] = {id=slot.id,slot=index,number=card.carNumber,reason=text}
     end
     slot.car:queueLuaCommand('if ai then ai.setMode("disabled") end; '..hold)
   end
   self.phase, self.error, self.gearReady = 'STAGING_ROLLING', nil, {}
   self.halted = true
+  -- A stopped rollout must not leave the view on an empty station. The card is
+  -- about the player's car, so put the camera back on it without republishing
+  -- the card from inside this failure.
+  self.revealCamera, self.camera, self.garagePit, self.trackside = false, 'pit', nil, false
+  if commands and commands.setGameCamera then pcall(commands.setGameCamera) end
+  if core_camera and core_camera.setByName then pcall(core_camera.setByName, 0, 'orbit', false) end
+  stopStarter(self.slots)
   self:broadcast()
 end
 
@@ -959,6 +1594,12 @@ function C:update(dt,dtReal)
     record('W', string.format('slow frame %.2fs (sim %.3fs) in %s', uiDt, dt, tostring(self.phase)))
   end
   if self.phase ~= 'FINISHED' then self.elapsed = self.elapsed + dt end
+  -- The cockpit door click sets a short dip; clear it so the overlay cannot
+  -- sit over the garage after the camera change.
+  if self.cameraDip then
+    self.cameraDipAge = (self.cameraDipAge or 0) + uiDt
+    if self.cameraDipAge >= .6 then self.cameraDip, self.cameraDipAge = false, nil end
+  end
   self.publishAge = (self.publishAge or 0) + uiDt
   if self.publishAge >= .25 then self.publishAge=0; self:broadcast() end
   if self.phase == 'FINISHED' then
@@ -974,6 +1615,7 @@ function C:update(dt,dtReal)
       return
     end
     local player = be:getObjectByID(self.script.playerVehicleId)
+    bayDoor.bind()
     if not player then return end
     -- A setup reload is not the start: keep the garage up, stand the camera on
     -- the old car until the respawn lands, then seat whatever was clicked.
@@ -1010,7 +1652,8 @@ function C:update(dt,dtReal)
       return
     end
     self.requestAge = self.requestAge + dt
-    -- Give the HUD time to cover the view before a reload or teleport.
+    -- Give the garage card a moment to show the apply before a reload. The
+    -- black cover is for the grid teleport only, not for this wait.
     if self.requestAge < .30 then return end
     if self.reloadPending and self.spawnAge < .3 then return end
     if self.reloadPending then
@@ -1045,6 +1688,10 @@ function C:update(dt,dtReal)
         return
       end
     end
+    if not self.launchStarted then
+      self:beginLaunch(player)
+      return
+    end
     local ok, err = pcall(self.stage,self)
     if not ok then
       self.waiting = false
@@ -1056,35 +1703,41 @@ function C:update(dt,dtReal)
         self:broadcast()
       end
     end
+  elseif self.phase == 'LAUNCH' then
+    self:updateLaunch(dt, uiDt)
   elseif self.phase == 'STAGING_ROLLING' then
     if self.error or self.halted then return end
-    if self.elapsed < .35 then return end
-    if not self.prepared then
-      local ok, err = pcall(self.prepareRolling,self)
-      if not ok then
-        record('E',tostring(err))
-        self:rolloutFailed('Grid placement or formation control failed')
-        return
-      end
-    end
-    local allReady = true
-    for _, id in ipairs(self.ids) do allReady = allReady and self.gearReady[id] == true end
-    if allReady then
-      -- The launch goes out one car per frame, so the countdown frame does not
-      -- boot six AI stacks at once. The pack cannot go until the last car has
-      -- its path and its formation hold.
-      if self.script.launchPackets and #self.script.launchPackets > 0 then return end
+    if self.pendingFormation then
+      local pending = self.pendingFormation
+      pending.age = pending.age + (dtReal or dt)
+      local waiting = false
       for _, slot in ipairs(self.slots) do
-        local velocity = slot.dir*pace
-        slot.car:applyClusterVelocityScaleAdd(slot.car:getRefNodeId(),0,velocity.x,velocity.y,velocity.z)
-        if slot.id == self.script.playerVehicleId then
-          slot.car:queueLuaCommand('local aids=controller.getController("gt3DriverAids"); if aids then aids.applyGarageSetup('..serialize(self.changes)..') end')
+        if not pending.pushed[slot.id] then
+          if pending.released[slot.id] or pending.age >= .8 then
+            local velocity = slot.dir*pace
+            slot.car:applyClusterVelocityScaleAdd(slot.car:getRefNodeId(),0,velocity.x,velocity.y,velocity.z)
+            if slot.id == self.script.playerVehicleId then
+              slot.car:queueLuaCommand('local aids=controller.getController("gt3DriverAids"); if aids then aids.applyGarageSetup('..serialize(self.changes)..') end')
+            end
+            -- Level 2 only switches the ignition on. A stopped engine needs
+            -- level 3, the starter; the car drops back to 2 by itself when the
+            -- engine catches. A running engine is left alone.
+            slot.car:queueLuaCommand([[if electrics and electrics.setIgnitionLevel then
+              local running = electrics.values.engineRunning
+              if running ~= 1 and running ~= true then electrics.setIgnitionLevel(3) end
+            end]])
+            pending.pushed[slot.id] = true
+          else
+            waiting = true
+          end
         end
-        slot.car:queueLuaCommand(release)
       end
+      if waiting then return end
+      self.pendingFormation = nil
       self.rollingVisible = true
       self.phase = 'ROLLING_COUNTDOWN'
       self.elapsed = 0
+      self.starterAge, self.starterStopped = 0, false
       if commands and core_camera then
         -- The reveal is the station camera, not the old 11 m trailing shot:
         -- it frames the player's car as the pack rolls through the station.
@@ -1097,10 +1750,62 @@ function C:update(dt,dtReal)
       local radio = extensions.gt3CrewChief
       if radio and radio.onRollingCountdown then radio.onRollingCountdown(nil) end
       self:broadcast()
+      return
+    end
+    if self.elapsed < .35 then return end
+    if not self.prepared then
+      local ok, err = pcall(self.prepareRolling,self)
+      if not ok then
+        record('E',tostring(err))
+        self:rolloutFailed('Grid placement or formation control failed')
+        return
+      end
+    end
+    -- A vehicle reset can drop the formation arm command. Re-send it to the
+    -- cars that have not confirmed third gear; the native AI shifts on the
+    -- next tick and the rollout rolls instead of timing out.
+    self.rearmAge = (self.rearmAge or 0) + dt
+    if self.rearmAge >= .75 then
+      self.rearmAge = 0
+      local missing = false
+      for _, slot in ipairs(self.slots) do
+        if not self.gearReady[slot.id] then missing = true; break end
+      end
+      if missing then
+        for _, slot in ipairs(self.slots) do
+          if not self.gearReady[slot.id] then self:armFormationSlot(slot) end
+        end
+      end
+    end
+    local allReady = true
+    for _, id in ipairs(self.ids) do allReady = allReady and self.gearReady[id] == true end
+    if allReady then
+      -- The launch goes out one car per frame, so the countdown frame does not
+      -- boot six AI stacks at once. The pack cannot go until the last car has
+      -- its path and its formation hold.
+      if self.script.launchPackets and #self.script.launchPackets > 0 then return end
+      -- Unfreeze first. A velocity add on a frozen car is thrown away, and the
+      -- field then starts the roll from rest with the engine off: wait for the
+      -- release to run, push the field, then start the engine as it spins.
+      for _, slot in ipairs(self.slots) do
+        slot.car:queueLuaCommand(release..string.format(
+          "obj:queueGameEngineLua('extensions.gt3SessionFlow.formationReleased(%d,%d)')",
+          self.token, slot.id))
+      end
+      self.pendingFormation = {age = 0, released = {}, pushed = {}}
     elseif self.elapsed > 5 and not self.error then
       self:rolloutFailed('Third gear was not confirmed',function(slot) return not self.gearReady[slot.id] end,true)
     end
   elseif self.phase == 'ROLLING_COUNTDOWN' then
+    -- The starter is a pulse, not a held key. The car drops 3 -> 2 when the
+    -- engine catches; if it does not catch, stop it after three seconds.
+    if not self.starterStopped then
+      self.starterAge = (self.starterAge or 0) + uiDt
+      if self.starterAge >= 3 then
+        self.starterStopped = true
+        stopStarter(self.slots)
+      end
+    end
     self.rollingElapsed=(self.rollingElapsed or 0)+dt
     self:updateDistance()
     if self.revealCamera then self:updateTrackside(dt) end
@@ -1172,6 +1877,12 @@ function C:saveIntent()
   intent.camera = self.camera or intent.camera
   intent.driverMode = self.driverMode or intent.driverMode
   intent.driverProfile = self.driverProfile == true
+  -- A compound the card has not chosen is a placeholder; persisting it would
+  -- let it win over the car's own KTS compound on the next open.
+  if self.compoundChosen then intent.compound = self.compound end
+  intent.preheatMode = self.preheatMode or intent.preheatMode
+  intent.preheatTemp = self.preheatTemp
+  intent.compoundChosen = self.compoundChosen == true
   intent.lastRun = self.lastRun or intent.lastRun
   if self.history then intent.history = self.history end
   self.intent = intent
@@ -1202,6 +1913,9 @@ function C:stop()
     pcall(function() if commands and commands.setGameCamera then commands.setGameCamera() end end)
     pcall(core_camera.setByName,0,'orbit',false)
   end
+  bayDoor.lower()
+  bayDoor.despawn()
+  stopStarter(self.slots)
   self.trackside, self.camera = false, 'pit'
   self.garagePit = nil
   self.pendingCamera, self.followCar, self.cameraStation = nil, nil, nil
@@ -1217,7 +1931,7 @@ function C:stop()
   for _, id in ipairs(self.ids or {}) do
     local car = be:getObjectByID(id)
     if car then
-      car:queueLuaCommand('if ai and ai.setGt3SessionPace then ai.setGt3SessionPace(); ai.setMode("disabled") end; '..unlock..release)
+      car:queueLuaCommand(launchStop..'if ai and ai.setGt3SessionPace then ai.setGt3SessionPace(); ai.setMode("disabled") end; '..unlock..release)
     end
   end
   guihooks.trigger('GT3SessionFlow', {})
@@ -1256,6 +1970,49 @@ function M.setDriverMode(token, mode)
   return false
 end
 
+function M.setTyres(token, compoundId, mode, temp)
+  local session = active(token)
+  if not session then return false end
+  return session:setTyres(compoundId, mode, temp)
+end
+
+-- The card sends one field per click. Passing the untouched fields again would
+-- let a preheat click write the compound the card has not read back yet.
+function M.setCompound(token, compoundId)
+  local session = active(token)
+  if not session then return false end
+  return session:setTyres(compoundId, nil, nil)
+end
+
+function M.setPreheatMode(token, mode)
+  local session = active(token)
+  if not session then return false end
+  return session:setTyres(nil, mode, nil)
+end
+
+function M.setPreheatTemp(token, temp)
+  local session = active(token)
+  if not session then return false end
+  return session:setTyres(nil, nil, temp)
+end
+
+-- The KTS tyre menu is the other surface for the same choice. Until the garage
+-- has saved a choice of its own, whatever the mod has on the car wins, so the
+-- launch never overrides a preheat or compound set there.
+function M.receiveTyres(token, data)
+  local session = active(token)
+  if not session or type(data) ~= 'table' then return end
+  session.tyresAvailable = data.available == true
+  -- Only the compound is adopted, and only until the card saves one. The
+  -- preheat is the launch's own decision: the calibrated soak is the default,
+  -- and the card is where it changes, so a value left in the KTS panel must not
+  -- quietly cost the measured gain.
+  if not session.compoundChosen and compounds[data.compound] then
+    session.compound = data.compound
+  end
+  session:broadcast()
+end
+
 function M.resetSetup(token)
   local session = active(token)
   if not session or not session.ready or session.phase ~= 'GARAGE_WARMUP' or session.waiting then return end
@@ -1271,16 +2028,28 @@ function M.resetSetup(token)
 end
 
 function setCameraMode(session, mode)
+  local fromCockpit = session.camera == 'cockpit'
   if mode ~= 'trackside' and mode ~= 'drone' and mode ~= 'gantry'
-    and mode ~= 'chase' and mode ~= 'frame' then mode = 'pit' end
+    and mode ~= 'chase' and mode ~= 'frame' and mode ~= 'cockpit' then mode = 'pit' end
   session.camera = mode
   session.garagePit = nil
   session.trackside = mode == 'trackside' or mode == 'chase'
   -- Fly from the live view into the new shot; the hard cut is the fallback
-  -- when the build does not expose the free camera pose.
-  session.cameraPosition = liveCameraPosition()
-  session.cameraSeed = session.cameraPosition ~= nil
-  session.cameraAim, session.cameraFocus = nil, nil
+  -- when the build exposes no pose. In the cockpit the reader gives the real
+  -- driver eye and view direction, so the pull-out starts exactly where the
+  -- player was looking. A build without the reader falls back to the authored
+  -- seat point instead of cutting. The card slides in while the view pulls back.
+  local from, aim = liveCameraPosition(), nil
+  if fromCockpit then
+    if from then
+      aim = liveCameraAim(from)
+    else
+      from, aim = cockpitEye(session)
+    end
+  end
+  session.cameraPosition = from
+  session.cameraSeed = from ~= nil
+  session.cameraAim, session.cameraFocus = aim, nil
   session.cameraStation = nil
   session.cameraMisses, session.cameraFault = 0, false
   -- The pit box is the neutral view: it also releases a followed car, so the
@@ -1309,20 +2078,30 @@ function setCameraMode(session, mode)
       record('W','camera drone unavailable')
       if ui_message then ui_message('Drone camera unavailable. Enable the FPV Cam mod.',5,'gt3') end
     end
+  elseif mode == 'cockpit' then
+    -- The garage opens in the driver's eye. The cockpit is the stock 'driver'
+    -- camera, not a free-camera pose; the two screens are drawn over it and the
+    -- car is still, so no per-frame camera work is needed.
+    session.trackside, session.followCar = false, nil
+    if not session:seatCockpitCamera() then
+      session.camera, session.garagePit = 'pit', true
+      switchFreeCamera()
+      session:updateTrackside(0)
+      record('W','cockpit camera unavailable; pit box seated')
+    end
+    record('I','camera cockpit')
   elseif mode == 'frame' then
-    -- The showcase camera. One fixed angle for now; the angle set and its
-    -- control arrive with the framing task. It must still be a real shot:
-    -- a whitelisted mode that silently stays on the orbit camera is worse
-    -- than no mode at all.
+    -- The showcase camera. The angle set is live; every angle is authored to
+    -- stay inside the pit bay. It must still be a real shot: a whitelisted
+    -- mode that silently stays on the orbit camera is worse than no mode.
     switchFreeCamera()
     session:updateTrackside(0)
     record('I','camera frame')
   else
-    if session.phase == 'GARAGE_WARMUP' and session.ready then
+    if session.phase == 'GARAGE_WARMUP' then
       -- The stock orbit always centres the car, which parks it under the
-      -- garage card. The pit box therefore uses the same front three-quarter
-      -- pose the showcase camera already proves. The start handover still
-      -- reads a 'free' active camera and falls back to orbit.
+      -- garage card. The pit box therefore uses the free camera. A click made
+      -- before the car is ready is kept and seated again when the garage opens.
       session.garagePit = true
       switchFreeCamera()
       session:updateTrackside(0)
@@ -1339,6 +2118,15 @@ end
 
 local function setTrackside(session, enabled)
   setCameraMode(session, enabled and 'trackside' or 'pit')
+end
+
+-- The car reports that its release has run. The formation pushes that car on
+-- the report, so a slow frame cannot leave the push on a frozen car.
+function M.formationReleased(token, id)
+  local session = active(token)
+  if not session or session.phase ~= 'STAGING_ROLLING' or not session.pendingFormation then return false end
+  session.pendingFormation.released[id] = true
+  return true
 end
 
 function M.openTuning(token)
@@ -1374,7 +2162,11 @@ function M.setCamera(token, mode)
     session.pendingCamera = mode
     return true
   end
-  if (session.camera or 'pit') == mode and not session.cameraFault then return true end
+  -- A mode name alone is not proof the shot is running: the garage can open
+  -- on the orbit camera while the car is still loading, with `camera` already
+  -- 'pit'. A pit click must then seat the shot instead of no-op.
+  if (session.camera or 'pit') == mode and not session.cameraFault
+    and (mode ~= 'pit' or session.garagePit) then return true end
   session.pendingCamera = nil
   setCameraMode(session, mode)
   return true
@@ -1506,7 +2298,7 @@ function M.toggleDriverProfile(token)
   if session then M.setDriverProfile(not session.driverProfile,token) end
 end
 
-local historyKeys = {'track','driver','bestLap','fuelUsed'}
+local historyKeys = {'track','driver','bestLap','fuelUsed','compound'}
 
 -- History exists for one job: the personal best and the versus-previous line.
 local function compactRun(summary)
@@ -1520,6 +2312,12 @@ function M.recordRun(summary)
   if not session or type(summary)~='table' then return end
   session.history=session.history or {}
   local previous=session.lastRun
+  -- The tyre stamp comes from the start, not from the live choice (see
+  -- requestStart): the garage may already hold a different compound by the time
+  -- the finish is recorded.
+  local tyres=session.runTyres or {compound=session.compound, preheatMode=session.preheatMode, preheatTemp=session.preheatTemp}
+  summary.compound, summary.preheatMode, summary.preheatTemp = tyres.compound, tyres.preheatMode, tyres.preheatTemp
+  session.runTyres=nil
   -- A personal best is a human lap at this track. AI runs are recorded and
   -- compared, but they can never set the number the garage calls your best.
   if summary.bestLap and summary.driver=='human' then
@@ -1527,6 +2325,9 @@ function M.recordRun(summary)
     local function consider(run)
       if type(run)~='table' or run.driver~='human' or not run.bestLap or run.bestLap>=pb then return end
       if run.track and run.track~=summary.track then return end
+      -- A lap on another compound is a different car; it must never set the
+      -- number the garage calls your best, or the versus-previous delta.
+      if (run.compound or 'medium') ~= (summary.compound or 'medium') then return end
       pb=run.bestLap
     end
     consider(previous)
@@ -1574,6 +2375,17 @@ end
 function M.gearConfirmed(token, id, gear)
   local session = active(token)
   if session then session:gearConfirmed(id,gear) end
+end
+
+function M.gearProbe(token, id, report)
+  local session = active(token)
+  if session then session:gearProbe(id, report) end
+end
+
+-- The car calls this from its own Lua VM once the queued release has run.
+function M.launchReleased(token, attempt)
+  local session = active(token)
+  if session then session:releaseConfirmed(attempt) end
 end
 
 function M.wheelsConfirmed(token,id)

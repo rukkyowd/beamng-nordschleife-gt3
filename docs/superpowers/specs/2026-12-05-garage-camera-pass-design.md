@@ -1,7 +1,9 @@
 # Garage camera pass — design
 
 **Date:** 2026-12-05
-**Status:** proposed, awaiting approval. No code changes yet.
+**Status:** built (2026-12-09). The 720p and Driver HUD checks in the game are still open.
+
+**Current build (2026-12-09):** `pit` is the wide rear three-quarter (6.5 m back, 4 m side, 2.2 m up); `frame` front three-quarter is 2.2 m forward, 2.4 m side, 1.35 m up (inside the shut 2.85 m door), rear three-quarter 4.5/3.4 at 1.5 m, rear wing 6.2/0.5 at 1.55 m, front wheel 0.8/2.0 at 0.7 m. The old `pit` = stock orbit and the +4.5/3.4 front numbers below are the design baseline, not the built shot.
 **Scope:** shortlist items 1–4 plus 12a (authored framing angles), from the camera shortlist.
 **Size:** a small-to-medium change. One Lua module, one UI app, one new test file, one new harness page.
 

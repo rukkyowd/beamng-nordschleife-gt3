@@ -31,7 +31,7 @@ if grid then
   if grid.threeWideCorner then offsets={2.90,.30,-2.30} end
   for index=1,grid.cars do
     local gridRow=math.ceil(grid.cars/columns)-math.ceil(index/columns)
-    local sample=nearestStation(station+gridRow*12)
+    local sample=nearestStation(station+gridRow*(grid.gapM or 12))
     local offset=offsets[(index-1)%columns+1]
     if grid.contest then
       local starts={50,50,0,-5}

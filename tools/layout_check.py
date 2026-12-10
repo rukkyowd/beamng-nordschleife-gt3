@@ -1,8 +1,8 @@
 """Guard the mission UI layouts against click-swallowing app stacking.
 
-BeamNG stacks every layout app as its own DOM element, in layout order. The
-full-screen ``gt3RaceEvents`` overlay hosts the interactive garage controls
-(the garage card on the left, the camera/preview column top-right). If any
+BeamNG stacks every layout app as its own DOM element, in layout order. The full-screen ``gt3RaceEvents`` overlay hosts the interactive garage controls
+(the cockpit screens, the right-hand card drawer, the Garage/View bay toggle and
+the camera/preview column). If any
 other app is appended after it, that app's element sits above ours and eats
 the clicks: the button never receives the event. That exact failure already
 shipped once (``gt3Timing`` covered the camera buttons, ``gt3CrewChief`` and
@@ -32,10 +32,25 @@ LAYOUTS = (
 )
 
 OVERLAY = 'gt3RaceEvents'
-# Interaction regions of the overlay, in design pixels (x0, y0, x1, y1).
-CARD_REGION = (40, 60, 760, 1060)   # garage card at 690 + 16 px slack
-CAMERA_REGION = (1540, 20, 1900, 400)
-REGIONS = (('garage card', CARD_REGION), ('camera/preview', CAMERA_REGION))
+def regions(width, height):
+    """Interaction regions of the overlay for one design frame (x0,y0,x1,y1).
+
+    The card and rail are sized in CSS: the card is 690 px at 1080p and 636 px
+    in the compact/short layout, both pinned to the same right margin. Fixed
+    1920 numbers missed the 1280 card and rail, so the guard was blind on the
+    compact layouts the garage also runs on.
+    """
+    right = max(14, min(width * .03, 54))
+    compact = width <= 1500 or height <= 800
+    card_w = 636 if compact else 690
+    card_h = min(height - 32, 688)
+    card_top = max(0, (height - card_h) / 2)
+    return (
+        ('garage card', (width - right - card_w - 10, card_top,
+                         width - right + 10, height - 8)),
+        ('garage toggle', (max(14, width * .03), 10, 300, 130)),
+        ('camera/preview', (width - right - 430, 10, width - right + 10, 450)),
+    )
 
 
 def length(value, frame):
@@ -132,7 +147,7 @@ def check(path, width, height):
             '%s: %s is entry %d of %d; it must be last (currently after it: %s)'
             % (path.name, OVERLAY, order + 1, len(names), after))
         for index in range(order + 1, len(names)):
-            for label, region in REGIONS:
+            for label, region in regions(width, height):
                 if overlap(boxes[index], region) > 0:
                     problems.append(
                         '%s: %s (entry %d) overlaps the %s region and is stacked above %s'

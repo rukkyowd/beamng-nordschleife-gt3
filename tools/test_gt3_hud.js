@@ -283,4 +283,20 @@ now += 2000;
 apps.forEach(app => app.tick());
 for (const app of apps) assert.equal(app.scope.hud.feed, false, 'stale broadcast is not live');
 assert.equal(pilot.scope.hud.pilot, null, 'stale pilot disappears');
+
+// The parked grid is not a race: no green flag, no lap number, no zero gaps.
+const grid = {
+  session: {cars: 3, state: 'grid', laps: 3}, playerId: 30, flags: {session: 'grid'},
+  standings: [{id: 10, pos: 1, no: 2, name: 'L. Weber'},
+    {id: 30, pos: 2, isPlayer: true, no: 1, name: 'A. Rossi'},
+    {id: 20, pos: 3, no: 9, name: 'M. Jager'}]
+};
+tower.send(grid);
+leaderboard.send(grid);
+assert.equal(tower.scope.hud.flag, 'grid', 'the tower shows a neutral grid flag');
+assert.equal(tower.scope.hud.lap, null, 'the grid has no lap number');
+assert.equal(tower.scope.hud.field.find(c => c.id === 30).gapText, '\u2014', 'the tower has no zero gap on the grid');
+assert.equal(leaderboard.scope.hud.flag, 'grid', 'the leaderboard shows the grid flag');
+assert.equal(leaderboard.scope.hud.flagText, 'GRID');
+assert.equal(leaderboard.scope.hud.rows.find(c => c.id === 30).gapText, '\u2014', 'the leaderboard has no zero gap on the grid');
 console.log('PASS real split/combined HUD: independent position, shared payload isolation, gaps/lap formatting, pilot selection and stale feed');

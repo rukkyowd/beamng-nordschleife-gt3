@@ -1,6 +1,6 @@
 # Mod State — Scintilla GT3 Nordschleife Racing
 
-_Last updated 2026-12-01_
+_Last updated 2026-12-10_
 
 ## Standalone solo controller
 
@@ -1031,7 +1031,7 @@ The session flow check exercises a gear timeout, one silent re-stage, a numbered
 
 ### Garage to rolling start
 
-The full-screen cover now only hides the setup reload and the grid placement; once the cars are on their slots it drops and the roll-up is watched live. Setup fields that need a config reload (wing, pressures) are applied in the garage one second after the last slider release, so Start has nothing to wait for; the start path only reloads keys that are still unapplied, and `resetSetup` puts the car's captured base config back. Rollout failures no longer set `error`: they publish named `blockers`, stop the loop with `halted`, and route to **Retry rollout** in place. `GT3SessionFlow` carries a `staging` block (`prepared`, `geared`, `total`, `minKmh`, `maxKmh`, `halted`) and the gantry reports `N of M in gear` or the settling speed band instead of a generic "staging" line. `Start Race` stays enabled through it.
+The full-screen cover now only hides the grid teleport and placement; a start click never raises it, so the pit roll and the roll-up are watched live, and once the cars are on their slots it drops. Setup fields that need a config reload (wing, pressures) are applied in the garage one second after the last slider release, so Start has nothing to wait for; the start path only reloads keys that are still unapplied, and `resetSetup` puts the car's captured base config back. Rollout failures no longer set `error`: they publish named `blockers`, stop the loop with `halted`, and route to **Retry rollout** in place. `GT3SessionFlow` carries a `staging` block (`prepared`, `geared`, `total`, `minKmh`, `maxKmh`, `halted`) and the gantry reports `N of M in gear` or the settling speed band instead of a generic "staging" line. `Start Race` stays enabled through it.
 
 A missing garage on load was a layout registration bug, not a payload bug: `aiRaceMissionDriver.uilayout.json` carried `"type": "aiRaceMissionCompact"`, and BeamNG looks a layout up by its `type`, so every `setUsedLayout('aiRaceMissionDriver')` logged `layout not found` and left the HUD with no apps. The layout now declares its own type, `enforceLayout` logs the layout that actually took, and `tools/layout_check.py` fails when a layout's type does not match its file name or is declared twice.
 
@@ -1246,6 +1246,34 @@ The garage records (`settings/gt3-session-intent.json`, `settings/gt3-scintilla-
   `['2026-12-06-cornerpace-keepout']` on the lap, and both missing-identity
   lists empty.
 
+## 2026-12-06 garage compounds and preheat
+
+- The garage now names the two tyre decisions Kagoni's Tyre Simulation already
+  owns: **compound** (SS / S / M / H) and **launch preheat** (quick / soaked /
+  cold, plus an explicit target), written through KTS's own
+  `setSlickCompoundPreset` and `preheatTyres`. The compound is read back from
+  the car (`getSlickCompoundPreset`) and adopted until the card saves one; only
+  a click that changes it counts, so a preheat click cannot overwrite a compound
+  the card has not read back yet. The preheat is the garage's plan: it defaults
+  to the calibrated soak and is not taken from the KTS panel.
+- The launch applies the session's preheat to the field and defaults to the
+  calibrated `{FL=120, FR=120}` soak, so the measured gain is the default rather
+  than something a value left in the KTS panel can remove.
+- The choice is persisted in `settings/gt3-session-intent.json` (`compound`,
+  `preheatMode`, `preheatTemp`, `compoundChosen`) and stamped into the run at
+  `requestStart`, not at record time, because the garage reopens in
+  `GARAGE_WARMUP` before the finish is recorded. `lastRun` and `history` carry
+  the compound; the personal best is computed within one compound only, and the
+  card refuses the versus-previous delta across compounds and says why.
+- All four slick compounds keep `profile.id == 'race'`, so
+  `nativeTirePeakBudget`'s `modelCurveProfile == 'race'` contract still holds.
+  A tyre *class* change (SEMI-SLICK and its relatives) is what would disable
+  the peak budget; the garage does not offer one yet.
+- Verified offline only: `tools/test_gt3_session_flow.py` (choice, refusal,
+  readback adoption, persistence, run stamp, cross-compound PB) and
+  `tools/test_gt3_garage.js` (payload, clicks, KTS-less inert state, `auto`
+  target, cross-compound delta refusal). No in-game run yet.
+
 ## 2026-12-06 pace identity, keepout census and measurement hygiene
 - Field commands carry the pace identity too. The identity was suppressed
   whenever a session existed, so a matched three-car lap proved nothing about
@@ -1379,40 +1407,126 @@ The garage records (`settings/gt3-session-intent.json`, `settings/gt3-scintilla-
   edits. This lap's attack evidence therefore names an attack contract that did
   not change, not an exact file.
 
-## 2026-12-06 corner-grip recovery: the tyre budget blocks it, not the gate
+## 2026-12-07 body-aware line, slip bleed and the pass forecast
 
-The previous section reported that `cornerGripBonus` never fires. Those counts
-still hold, but the conclusion drawn there was wrong, and one sentence in it was
-too strong: `cornerPace()` and `extraGrip` do act on every lap, and only the
-support-gated recovery is dead. Correcting the cause now that it is measured.
+- The best clean solo lap is **418.950 s** (`9bdb5da`): every sector faster
+  than the 422.039 s `2026-12-06-cornerpace-keepout` lap, zero off-track
+  samples, +0.229 m minimum body margin, and the capped three-car grid held
+  +0.50 / +0.53 / +0.52 m with no negative samples. It was recorded on
+  `2026-12-06-body-aware-line`; the working tree has since moved the revision
+  to `2026-12-07-slip-brake-bleed` with no lap recorded on it, so 418.950 s
+  must not be quoted against the newer string.
+- It follows the first clean stable lap under the 420.000 s interim gate,
+  `20261206T170307Z_62477866`, **419.600 s** (144.650 / 144.500 / 130.450) at
+  the default 1.04 reserve with zero added damage, zero off-track and +0.190 m
+  minimum margin, and the clean attack lap `20261206T172609Z_63859939` at
+  **418.897 s** (1,764 would-support samples, 129 suppressed by a keepout,
+  +0.208 m). Both are single laps, so the 420.000 s interim and 416.9028 s
+  model gates still need a repeat at one reserve and one revision. Absolute
+  pace is scored against the 430.464 s calibration lap
+  (`20261201T172127Z_4398711`, repeat 430.560 s); 441.313 s is 10.85 s slower
+  and remains history only.
+- Braking is still the measured loss. The frozen WP0 field lap
+  (`20261204T192532Z_245718`, 432.950 s) spent 94.32 s on the brake across 137
+  applications - 59 under 0.30 s, 38 under 0.15 s, median 0.36 s, longest
+  3.44 s - with a median brake onset 55.2 m before its corner and at least one
+  application beginning 0.4 m from it. 88.2 s of that came from
+  `trajectory_brake` and 2.4 s from `outside_tracking_envelope`, which cost
+  24.6 s in the pre-fix runs.
+- Neither brake candidate has a measured gain. The WP2 lift ladder recorded 41
+  preview samples on the 421.130 s lap - 28 already below the binding corner
+  speed, 13 outside the lift range - and zero activations on the 421.050 s
+  field lap, so neither lap can be credited to it. The WP3 brake-entry margin
+  retired in all three live attempts (`20261205T071450Z_42802875`,
+  `20261205T071748Z_42980934`, `20261205T072309Z_43301683`) without one active
+  sample; the shipped default stays the ordinary in-envelope preview.
+- The banked Karussell failure is a corridor problem, not a speed one. Clean
+  `20261205T063715Z_40547875` and failed `20261205T075408Z_45161192` entered at
+  163.8 and 163.7 km/h; at 13,790 m both slip angles read about 2 deg and
+  1 deg while road-lateral velocity was 4.99 and 1.44 m/s, and the +1 % WP3 run
+  read 0.46 deg of slip while moving sideways at 10.02 m/s. Slip is the wrong
+  first signal there; the transition needs an early corridor prediction from
+  lateral velocity and measured normal load.
+- The battle layer is no longer inert and still completes no pass. Staged
+  `20261206T180624Z_66274292` (caps 42/43/44 m/s, 40 s, stations
+  18,400-20,420) had the fastest car close 40.7 m to 0.8 m, spend 5.5 s in
+  `hold_lane`, commit four passes and lead in 0 of 1,238 paired samples, with
+  180 `insufficient_pass_distance` and 0 `no_exit_advantage` rejections while
+  the leader sat in `clear` for 1,127 samples.
+- The cheap fix was tried first and reverted. `20261206T184138Z_635859`
+  extended `passPreviewDistance` to the next surveyed corner (cap 1500 m):
+  five commitments, 5.2 s alongside, ahead in 0 of 1,397 samples, 14.2 m
+  behind at the end, and `insufficient_pass_distance` up from 180 to 244. The
+  rejections were not on long straights - median runway was 135 m and every
+  high-speed rejection sat at 20,171-20,637 m where both cars ran 43.25 m/s
+  (a 0.02 m/s edge) because the 44 m/s validation cap compresses a 76 m/s
+  clear-air pace. The extension is reverted and that trial's planner stayed on
+  `2026-12-06-cornerpace-wouldsupport`.
+- The pass gate is now a corner forecast (`f563058`, `041b6a3`, `506b715`):
+  with a corner inside `clamp(speed*5, 250, 650)` m, the pass is granted when
+  the candidate arrives 0.15 s earlier than the head-start-adjusted rival with
+  0.30 m/s more exit speed; `gt3CornerPassForecastEnabled=false` restores the
+  exact old gate and `corner_forecast_*` counters name every outcome.
+  `40c679a` stops a laterally clear, already faster rival from setting a
+  following gap or a brake demand. Verified offline and in fixtures only.
+- `9bdb5da` narrowed the line band instead of the pace: the band is the road
+  edge less the body footprint, measured line lag and `MIN_ROAD_MARGIN`, over
+  the tightest of the next 6, 12 and 18 m. At station 20,755 m a defence asked
+  for 1.38 m where the road could not hold the car and a corner ran 0.69 m
+  outside. No pace was given up - the reference lap in the same commit is the
+  418.950 s one.
+- Uncommitted in the working tree: `2026-12-07-slip-brake-bleed`, a pedal
+  bleed from 0.14 to 0.185 of body slip plus an edge response armed on the
+  forecast margin rather than on the deficit (`EDGE_ARM_MARGIN` 0.95,
+  `EDGE_BRAKE_MARGIN` 0.15). Its comment records the failure it answers - a
+  reference attempt holding 0.66 brake through a -10.5 deg slide at 182 km/h,
+  +17,188 engine damage and 8.5 m off its line - but no lap has been recorded
+  on it.
+- Open: step 6 of `docs/agent-work/corner-pass/PLAN.md`. No live staged run has
+  graded the forecast against its eight gates (a completed pass, the rejection
+  profile, overlap and time within one second, `defend_armed`, zero
+  contact/damage/off-track, controller P95 under 15 ms, both spawn assignments,
+  and a stable solo lap within 0.5 s of 419.6 s). Until that is reported with
+  numbers, overtaking is the least verified behaviour in the build.
 
-`tools/planner_bench.py` loads the real `surface_model.json` and the real
-`raceSoloPlanner.lua` under lupa and builds plans at real stations, so the plan
-rows (`pavedClearance`, `kL`, `kN`, `baseReserve`, `cornerGripBonus`) answer
-questions the 25 Hz capture cannot: it only carries the current station. Whole
-track, 50 m step, support forced on, `joined` read back as `attackApproach`:
+## 2026-12-09 garage, bay and start follow-ups
 
-| reserve | corner stations | joined | budget headroom | bonus |
-| --- | --- | --- | --- | --- |
-| 1.04 | 119 | 34 | 6 | 0 |
-| 0.96 | 119 | 34 | 6 | 5 |
-| 0.90 | 119 | 34 | 12 | 28 |
-| 0.78 | 119 | 34 | 34 | 28 |
-
-So `joined` is alive at 34 of 119 corner stations and the keepout margin is not
-the binding term either. The blocker is the last term of the bonus test,
-`row.gripReserve*row.lateralGripScale < .99`: the recovery is refused as soon as
-the row already spends 99% of the measured force budget, and at the shipped 1.04
-race reserve it does so nearly everywhere. The 99% cap is doing its job, since
-granting grip past the measured budget is exactly what puts the car off, so this
-is not a threshold to relax. At the race reserve the attack profile has already
-spent the corner grip the recovery was meant to hand back; that is the honest
-reason for the zero counter, and reserving it differently is the knob, not the
-gate.
-
-Racing consequence: the 0.90 profile engages the recovery at 28 corners, and
-the reserve pair is what to measure next. Separately, both attack retirements
-were at station 3,888 m (Fuchsroehre) under braking, 194 km/h with 18 deg of
-body slip, outside every keepout, with no attack extra active, so a keepout there
-would not have prevented them: that loss is high-speed braking, not the corner
-extra, and belongs to its own experiment.
+- **Pre-race grid feed.** `getRaceState` now returns the parked grid before
+  RACING: the player in the chosen slot, the AI filling the rest, with no lap or
+  gap yet. The bridge sends `flags.session = 'grid'`, so the tower and
+  leaderboard show a neutral GRID flag with no zero gaps. `GT3RaceEvents` keeps the formation stage through `LAUNCH`, and
+  `session.css` shows the tower, leaderboard and ticker while hiding the
+  race-only apps. The AWAITING RACE FEED wall is gone from the pull-out.
+- **Bay art.** The prefab is `deco_bay_v2.prefab`: 13 `bay_slat.dae` slats, 17
+  art props and 2 `PointLight`s. The number board (`bay_sign_v7.dae`), tool
+  cabinet (`bay_cabinet_v7.dae`) and six stacked tyres (`bay_wheel_v8.dae`) are
+  textured meshes; their materials are in
+  `art/shapes/gt3/scintillagt3races_bay.materials.json` and the textures are
+  generated by `tools/make_bay_art.py`. The name is unique because the base
+  game already ships `/art/shapes/gt3/main.materials.json` (bay_white) and
+  shadows a mod file with that path; `gt3/bayDoor` loads the unique file before
+  the prefab spawns, so the shapes import with their materials. The floor lines, hangers, plinth, top plate and
+  ceiling strips use centred vertex-colour copies of the slat box
+  (`bay_art_*_v2.dae`). The first art pass used flat coloured boxes with a
+  base-height origin, so the props sat high and read as black slabs. The
+  shutter still owns exactly the 13 slats. The session spawns the prefab
+  (`bayDoor.ensure`); `info.json` has `prefabActive=false`. Checked live from
+  the Pit box and Drone cameras: 17 props; the Drone shows the textured board,
+  cabinet, tyre stacks and floor lines, and the Pit box shows the board,
+  cabinet and floor lines.
+- **Launch starter.** `requestStart` queues `launchWake` (unfreeze and crank),
+  and `release` restores the AI input allowance and sets ignition 3 for a
+  stopped engine. The roll clock starts on actual movement, with the 1.5 s
+  fallback; `launchDrive` forces `manual` for any non-manual garage camera. Four
+  live launches in a row cut at about 30 km/h after 3.80-3.85 s; the sampler saw
+  no still stretch after the car moved, every run reached the grid, and no retry
+  card appeared. A launch after the textured rebuild also cut at 30.1 km/h
+  after 3.85 s, and the game was left in the garage.
+- **Door sound.** `tools/make_bay_door_sound.py` writes the roller WAV, and the
+  Begin click plays it with the lift, so the browser gesture is present. The
+  sound includes the slat rattles and the stop clunk.
+- **Docs.** The garage card, camera pass and continuous-session specs are marked
+  built; the bay spec carries the deco_bay prefab, the coloured art pass and the live
+  Pit box look. `docs/UI.md` describes the launch grid feed and the door WAV.
+- **Still open.** The door sound was not re-checked here (the user reports it
+  works); the 720p and Driver HUD check.

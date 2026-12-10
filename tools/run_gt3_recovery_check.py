@@ -576,6 +576,16 @@ def main():
     p.add_argument('--grid-unrestricted-pace', action='store_true',
                    help='Skip the scripted speed caps in a bounded two-wide grid check')
     p.add_argument('--grid-contested-pass', action='store_true', help='Stage two attackers behind the same open lane')
+    p.add_argument('--grid-engine-maps', nargs=6, type=int, metavar='MAP',
+                   help='Engine map per grid slot: map 2 is a real, uncapped pace handicap')
+    p.add_argument('--grid-row-gap', type=float, default=12,
+                   help='Metres between grid rows; the default 12 m is nose-to-tail at racing speed')
+    p.add_argument('--grid-no-pace-cap', action='store_true',
+                   help='Stage the grid with no pace cap: each car keeps its real clear-air pace')
+    p.add_argument('--grid-tire-temps', nargs=6, type=float, metavar='C',
+                   help='Tyre preheat per grid slot: a real grip handicap, no pace cap')
+    p.add_argument('--grid-corner-forecast', choices=('on', 'off'), default='on',
+                   help='Corner pass forecast for the grid cars; off keeps the straight gate')
     p.add_argument('--kallenhard-exit-line', action='store_true',
                    help='Test the surveyed standalone line adjustment at Kallenhard exit')
     p.add_argument('--eiskurve-line', action='store_true',
@@ -1237,7 +1247,8 @@ def main():
         if a.grid_cars:
             three_wide = 'true' if a.grid_three_wide else 'false'
             contest = 'true' if a.grid_contested_pass else 'false'
-            section_args = f'18400,{{cars={a.grid_cars},threeWide={three_wide},contest={contest}}}'
+            section_args = (f'18400,{{cars={a.grid_cars},threeWide={three_wide},contest={contest},'
+                            f'gapM={a.grid_row_gap:.1f}}}')
             if a.grid_three_wide_corner:
                 section_args = '17261,{cars=3,threeWide=true,threeWideCorner=true},nil,nil,16'
         elif control_fixture:
@@ -1315,10 +1326,16 @@ def main():
         end
         return true''' % (ids[0],aid_settings))
     grid_pace_caps = None
-    if (a.grid_cars and not (a.grid_full_race or a.grid_unrestricted_pace)) or control_fixture:
-        if a.grid_cars:
+    if a.grid_cars or control_fixture:
+        if a.grid_cars and (a.grid_engine_maps or a.grid_tire_temps or a.grid_no_pace_cap):
+            # The engine maps are the handicap, so no pace cap is written and
+            # the battle model sees each car's real pace.
+            pace_caps = ''
+        elif a.grid_cars and not (a.grid_full_race or a.grid_unrestricted_pace):
             grid_pace_caps = [20, 20, 34, 36] if a.grid_contested_pass else list(range(42, 42 + a.grid_cars))
             pace_caps = ','.join(map(str, grid_pace_caps))
+        elif a.grid_cars:
+            pace_caps = ''
         else:
             pace_caps = (','.join(f'{pace:.3f}' for pace in a.switchback_paces) if a.battle_fixture=='switchback'
                          else '32,47' if a.battle_fixture=='defense-narrow' else '24,34')
@@ -1326,6 +1343,9 @@ def main():
         local s=assert(m.script)
         local launch=s.startRaceLaunch
         local caps={%s}
+        local maps={%s}
+        local temps={%s}
+        local forecastOn=%s
         local contest=%s
         local initialOffsets={0,3.65,-1.70,1}
         local update=s.onUpdate
@@ -1338,7 +1358,28 @@ def main():
               car:queueLuaCommand(string.format('ai.setParameters({gt3ValidationLeadSpeedMps=%%g,gt3ValidationLeadOffsetM=%%g})',
                 caps[index],initialOffsets[index]))
             end
-            car:queueLuaCommand(string.format('ai.setParameters({gt3ValidationPaceLimitMps=%%g})',caps[index]))
+            if caps[index] then
+              car:queueLuaCommand(string.format('ai.setParameters({gt3ValidationPaceLimitMps=%%g})',caps[index]))
+            end
+            car:queueLuaCommand(string.format('ai.setParameters({gt3CornerPassForecastEnabled=%%s})',
+              forecastOn and 'true' or 'false'))
+            if temps[index] then
+              car:queueLuaCommand(string.format([[
+                local tire=assert(rawget(extensions,'luukstyrethermalsandwear'))
+                assert(tire.preheatTyres)('soaked',%%g)
+              ]],temps[index]))
+            end
+            if maps[index] then
+              car:queueLuaCommand(string.format([[
+                local target=%%d
+                local aids=controller.getControllerSafe('gt3DriverAids')
+                if aids then
+                  local guard=0
+                  while electrics.values.gt3EngineMap~=target and guard<4 do
+                    aids.updateGFX(0);aids.nextEngineMap();guard=guard+1
+                  end
+                end]],maps[index]))
+            end
           end
         end
         if contest then
@@ -1353,7 +1394,10 @@ def main():
             contestReleased=true
           end
         end
-        return true''' % (pace_caps, 'true' if a.grid_contested_pass else 'false'))
+        return true''' % (pace_caps, ','.join(str(m) for m in a.grid_engine_maps) if a.grid_engine_maps else '',
+                          ','.join(str(t) for t in a.grid_tire_temps) if a.grid_tire_temps else '',
+                          'true' if a.grid_corner_forecast=='on' else 'false',
+                          'true' if a.grid_contested_pass else 'false'))
     if control_fixture or settled_fixture:
         approach_cap = (a.switchback_paces[1] if a.battle_fixture=='switchback' else
                         {'defense': 34, 'defense-narrow': 47}.get(a.battle_fixture, 0))

@@ -444,6 +444,83 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
       scope.setupGroups.forEach(function (group) {
         group.fields.forEach(function (field) { scope.setupFields.push(field); });
       });
+      /* Tyres belong to Kagoni's Tyre Simulation. The garage names the compound
+         and the launch preheat and the engine writes them through KTS's own
+         setters; this state mirrors the payload so the card and the tyre menu
+         agree. `preheatTemp === null` means the per-wheel default target. */
+      scope.tyres = {
+        available: false,
+        compound: 'medium',
+        preheatMode: 'soaked',
+        preheatTemp: null,
+        compounds: [
+          {id: 'supersoft', short: 'SS', label: 'Super soft'},
+          {id: 'soft', short: 'S', label: 'Soft'},
+          {id: 'medium', short: 'M', label: 'Medium'},
+          {id: 'hard', short: 'H', label: 'Hard'}
+        ],
+        preheats: [
+          {id: 'quick', short: 'Quick', label: 'Quick preheat, surface only'},
+          {id: 'soaked', short: 'Soaked', label: 'Soaked, tyre warmers'},
+          {id: 'cold', short: 'Cold', label: 'Cold tyres, no preheat'}
+        ]
+      };
+      scope.compoundLabel = function (id) {
+        var list = scope.tyres.compounds;
+        for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i].label;
+        return id ? String(id) : '';
+      };
+      /* Compound colours follow the slick ladder the tyre menu uses, so the dot
+         on a button and the tyre on the schematic read the same at a glance. */
+      scope.compoundTone = function (id) { return 'ty-' + (id || 'none'); };
+      scope.preheatLabel = function () {
+        var mode = scope.tyres.preheatMode, list = scope.tyres.preheats;
+        for (var i = 0; i < list.length; i++) if (list[i].id === mode) mode = list[i].short;
+        var temp = scope.tyres.preheatTemp;
+        return temp == null ? mode + ' \u00B7 auto' : mode + ' \u00B7 ' + temp + ' \u00B0C';
+      };
+      function applyTyres(tyres) {
+        if (!tyres || typeof tyres !== 'object') return;
+        scope.tyres.available = tyres.available === true;
+        if (tyres.compound) scope.tyres.compound = String(tyres.compound);
+        if (tyres.preheatMode) scope.tyres.preheatMode = String(tyres.preheatMode);
+        scope.tyres.preheatTemp = tyres.preheatTemp == null ? null : Number(tyres.preheatTemp);
+      }
+      // One field per click. Re-sending the untouched fields would let a
+      // preheat click write the compound the card has not read back yet.
+      function sendPreheatTemp(value) {
+        sendSession('setPreheatTemp', [value == null ? 'auto' : Math.round(Number(value))]);
+      }
+      scope.setTyreCompound = function (id) {
+        if (!scope.tyres.available || (scope.session && scope.session.waiting)) return;
+        for (var i = 0; i < scope.tyres.compounds.length; i++) {
+          if (scope.tyres.compounds[i].id !== id) continue;
+          scope.tyres.compound = id;
+          sendSession('setCompound', [String(id)]);
+          return;
+        }
+      };
+      scope.setTyrePreheat = function (mode) {
+        if (!scope.tyres.available || (scope.session && scope.session.waiting)) return;
+        for (var i = 0; i < scope.tyres.preheats.length; i++) {
+          if (scope.tyres.preheats[i].id !== mode) continue;
+          scope.tyres.preheatMode = mode;
+          sendSession('setPreheatMode', [String(mode)]);
+          return;
+        }
+      };
+      scope.clearPreheatTemp = function () {
+        if (!scope.tyres.available || (scope.session && scope.session.waiting)) return;
+        scope.tyres.preheatTemp = null;
+        sendPreheatTemp(null);
+      };
+      scope.stepPreheatTemp = function (delta) {
+        if (!scope.tyres.available || (scope.session && scope.session.waiting)) return;
+        var base = scope.tyres.preheatTemp == null ? 105 : Number(scope.tyres.preheatTemp);
+        if (!isFinite(base)) base = 105;
+        scope.tyres.preheatTemp = Math.max(60, Math.min(200, Math.round(base) + delta));
+        sendPreheatTemp(scope.tyres.preheatTemp);
+      };
       scope.gantryLamps = [1, 2, 3, 4, 5];
       scope.garage = {setup: null, slot: null, slots: [], gridSize: 0};
       var body = element[0].ownerDocument && element[0].ownerDocument.body;
@@ -780,9 +857,25 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
         scope.garageDriver = mode;
         sendSession('setDriverMode', [String(mode)]);
       };
+      // The roller door lifts in the same tick as the start request, so the
+      // sound must start on the click: a later payload would lose the browser
+      // gesture and CEF could refuse to play it.
+      var bayDoorAudio = null;
+      function playBayDoorSound() {
+        if (typeof Audio === 'undefined') return;
+        try {
+          bayDoorAudio = bayDoorAudio || new Audio('/ui/modules/apps/GT3RaceEvents/audio/bay_door.wav');
+          bayDoorAudio.volume = 0.55;
+          bayDoorAudio.currentTime = 0;
+          var played = bayDoorAudio.play();
+          if (played && played.catch) played.catch(function () {});
+        } catch (e) {}
+      }
       scope.startRollingRace = function () {
+        if (!scope.session || !scope.session.ready || scope.session.waiting) return;
         if (flushTimer) $timeout.cancel(flushTimer);
         flushSetup();
+        playBayDoorSound();
         sendSession('startRace', [Number(scope.garage.slot)]);
       };
 
@@ -796,7 +889,31 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
       };
       var loadedPreset = null;
       scope.previewOnly = false;
-      scope.togglePreview = function () { scope.previewOnly = !scope.previewOnly; };
+      /* The cockpit is the garage's front door: the card starts closed, and
+         the two screens open it as a right-hand drawer. `garageCardFocus`
+         names the pane the screen that opened it belongs to. */
+      scope.garageCardOpen = false;
+      scope.garageCardFocus = 'setup';
+      function focusGaragePane() {
+        var card = element[0] && element[0].querySelector ? element[0].querySelector('.garage-card') : null;
+        if (!card) return;
+        var pane = card.querySelector(scope.garageCardFocus === 'session' ? '.gc-brief' : '.gc-sheet');
+        if (pane) pane.scrollTop = 0;
+      }
+      scope.openGarageCard = function (side) {
+        if (!scope.session || scope.session.phase !== 'GARAGE_WARMUP' || scope.previewOnly) return;
+        scope.garageCardFocus = side === 'session' ? 'session' : 'setup';
+        scope.garageCardOpen = true;
+        $timeout(focusGaragePane, 0);
+        // The card is built for the wide Pit box: ease back from the cockpit
+        // and keep the car clear of the drawer.
+        sendSession('setCamera', ['pit']);
+      };
+      scope.closeGarageCard = function () { scope.garageCardOpen = false; };
+      scope.togglePreview = function () {
+        scope.garageCardOpen = false;
+        scope.previewOnly = !scope.previewOnly;
+      };
       scope.followWarmupCar = function (car) { sendSession('followCar', [car.id]); };
       function referenceFor(field) {
         return loadedPreset && loadedPreset[field.key] != null ? loadedPreset[field.key] : fieldDefault(field);
@@ -860,6 +977,7 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
          angles work before the car is ready, the rest wait for it. The target
          chips only appear where a target is the point of the shot. */
       scope.garageCameras = [
+        {mode: 'cockpit', label: 'Cockpit', short: 'Cockpit'},
         {mode: 'pit', label: 'Pit box', short: 'Pit'},
         {mode: 'trackside', label: 'Trackside', short: 'Track'},
         {mode: 'chase', label: 'AI chase', short: 'Chase'},
@@ -1059,6 +1177,11 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
         var run = scope.session && scope.session.lastRun;
         if (!run) { scope.runView = null; return; }
         var previous = ((scope.session && scope.session.history) || [])[0] || null;
+        // A lap on another compound is a different car. Comparing it would
+        // credit a super-soft lap to a hard-tyre setup, or the reverse, and the
+        // PB filter in Lua already refuses to cross compounds.
+        var sameCompound = !run.compound || run.compound === scope.tyres.compound;
+        if (!sameCompound) previous = null;
         var lapDelta = isNum(run.bestLap) && previous && isNum(previous.bestLap)
           ? run.bestLap - previous.bestLap : null;
         var fuelDelta = isNum(run.fuelUsed) && previous && isNum(previous.fuelUsed)
@@ -1071,6 +1194,8 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
             : (lapDelta <= 0 ? '\u2212' : '+') + Math.abs(lapDelta).toFixed(3) + ' s vs previous',
           fuelDeltaText: fuelDelta == null ? ''
             : (fuelDelta <= 0 ? '\u2212' : '+') + Math.abs(fuelDelta).toFixed(1) + ' L vs previous',
+          compoundText: sameCompound ? ''
+            : 'Last run on ' + (scope.compoundLabel(run.compound) || run.compound) + '; no comparison across compounds',
           changedText: setupChanges(run.setup, scope.garage.setup)
         };
       }
@@ -1143,6 +1268,8 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
             baseline = null;
             loadedPreset = null;
             scope.previewOnly = false;
+            scope.garageCardOpen = false;
+            scope.garageCardFocus = 'setup';
             committed = {};
             lastEdit = null;
             scope.lastEdit = null;
@@ -1154,6 +1281,7 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
           scope.session = payload;
           scope.garageCamera = payload.camera || (payload.trackside ? 'trackside' : 'pit');
           if (payload.cameraAngle != null) scope.garageAngle = Number(payload.cameraAngle) || 1;
+          if (payload.tyres) applyTyres(payload.tyres);
           if (payload.driverChoice === 'ai' || payload.driverChoice === 'human') {
             scope.garageDriver = payload.driverChoice;
           }
@@ -1161,7 +1289,10 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
           var phase = payload.phase;
           var garage = phase === 'GARAGE_WARMUP';
           var staging = phase === 'STAGING_ROLLING';
-          setHudStage(garage, staging || phase === 'ROLLING_COUNTDOWN');
+          // The launch is the cockpit shot, but the broadcast apps still carry
+          // the grid: keep the empty race instruments off, and let the tower,
+          // leaderboard and ticker show the parked field.
+          setHudStage(garage, staging || phase === 'ROLLING_COUNTDOWN' || phase === 'LAUNCH');
           scope.sessionError = String(payload.error || '').replace(/^.*?:\d+:\s*/, '');
           scope.garageStatus = payload.error ? 'Setup interrupted' :
             payload.waiting ? 'Applying setup' : payload.ready ? ((payload.field || []).some(function (car) { return !car.player && car.speed > 8; }) ? 'AI warm-up live' : 'Waiting for cars to roll') : 'Preparing garage';
@@ -1271,6 +1402,7 @@ angular.module('beamng.apps').directive('gt3RaceEvents', ['$interval', '$timeout
          a select keeps its native up/down while left/right moves on. Tab is
          never trapped and Escape just drops focus. */
       function garageFocusables() {
+        if (!scope.garageCardOpen) return [];
         var card = element[0] && element[0].querySelector ? element[0].querySelector('.garage-card') : null;
         if (!card) return [];
         var nodes = card.querySelectorAll('button, input[type=range], select');

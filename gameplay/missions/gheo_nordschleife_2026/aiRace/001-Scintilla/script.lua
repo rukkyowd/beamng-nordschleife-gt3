@@ -1442,6 +1442,24 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
 
   local queue = function(text) packet[#packet+1] = text end
 
+  -- The garage owns the preheat. The launch applies the choice that is on the
+  -- car instead of hard-coding a soak over the setting made in the KTS tyre
+  -- menu; `soaked` with no explicit temperature is the shipped front-axle soak
+  -- the solo pace was calibrated on. It goes to the whole field: the compound
+  -- and the blanket are a session condition, not a per-car upgrade.
+  local sessionFlow = self.sessionFlow
+  local preheatMode = sessionFlow and sessionFlow.preheatMode or 'soaked'
+  local preheatTemp = sessionFlow and sessionFlow.preheatTemp or nil
+  local preheatCall
+  if preheatMode == 'soaked' and preheatTemp == nil then
+    preheatCall = "kts.preheatTyres('soaked', nil, {cornerTargets={FL=120,FR=120}})"
+  else
+    preheatCall = string.format('kts.preheatTyres(%q, %s)', preheatMode,
+      preheatTemp and tostring(math.floor(preheatTemp)) or 'nil')
+  end
+  local preheatNote = 'Tire preheat at launch: '..preheatMode
+    ..(preheatTemp and (' '..math.floor(preheatTemp)..' C') or ' (per-wheel)')
+
 
 
   for index, id in ipairs(ids) do
@@ -1488,13 +1506,16 @@ function C:launchRaceChecked(transData, sessionMode, formationSlots)
         -- drove the warm-up. Bring the whole field back up to temperature.
         local kts=extensions and rawget(extensions,'luukstyrethermalsandwear')
         if kts and kts.preheatTyres then
-          -- The front axle has no drive torque and no brake heat path in KTS
-          -- (race profile brakeConductance is 0), so from the launch soak it
-          -- only cools: -0.028 C/s at 97 percent reserve. Start the fronts
-          -- above the working window so the lap is spent inside it instead of
-          -- below it; the rears keep the default per-profile soak.
-          kts.preheatTyres('soaked', nil, {cornerTargets={FL=120,FR=120}})
-          log('I','GT3-Governor','Tire preheat applied at launch (fronts 120 C, rears default)')
+          -- The garage's choice is emitted below as a literal call. With no
+          -- explicit choice it is the shipped soak: the front axle has no
+          -- drive torque and no brake heat path in KTS (race profile
+          -- brakeConductance is 0), so from the launch soak it only cools
+          -- (-0.028 C/s at 97 percent reserve); starting the fronts above the
+          -- working window keeps the lap inside it, rears on the per-profile
+          -- default.
+          ]] .. preheatCall .. [[
+
+          log('I','GT3-Governor',]] .. string.format('%q', preheatNote) .. [[)
         else
           log('W','GT3-Governor','Tire preheat unavailable; launching on cold tires')
         end
@@ -2842,8 +2863,58 @@ function C:getRaceState()
   end
 
   if self.sessionFlow and self.sessionFlow.phase ~= 'RACING' and self.sessionFlow.phase ~= 'FINISHED' then
-    return {vehicles={},raceActive=false,state='grid',sessionPhase=self.sessionFlow.phase,
-      totalLaps=self.mission.missionTypeData.lapCount}
+    -- The broadcast apps need a field before the green flag: without one they
+    -- show AWAITING RACE FEED through the whole pull-out and formation. Build
+    -- the same grid the garage card shows, with the player in the chosen slot
+    -- and the AI filling the rest. Nothing here is a race result: the rows are
+    -- the parked grid, so lap and gap stay zero until the green flag.
+    local sf = self.sessionFlow
+    local ids = sf.ids or {}
+    local roster = self.vehicleRosterMap or {}
+    local playerId = self.playerVehicleId
+    local gridSize = #ids
+    local totalLaps = (self.mission and self.mission.missionTypeData and self.mission.missionTypeData.lapCount) or 3
+    if gridSize < 1 then
+      return {vehicles={}, raceActive=false, state='grid', sessionPhase=sf.phase, totalLaps=totalLaps}
+    end
+    local playerSlot = math.max(1, math.min(gridSize, tonumber(sf.gridSlot) or 1))
+    local free = {}
+    for pos = 1, gridSize do
+      if pos ~= playerSlot then free[#free + 1] = pos end
+    end
+    local nextFree = 1
+    local rows = {}
+    for _, id in ipairs(ids) do
+      local veh = be:getObjectByID(id)
+      if veh then
+        local pos
+        if id == playerId then
+          pos = playerSlot
+        else
+          pos = free[nextFree] or gridSize
+          nextFree = nextFree + 1
+        end
+        local entry = roster[id] or {}
+        local vel = veh:getVelocity()
+        rows[#rows + 1] = {
+          id = id,
+          isPlayer = id == playerId,
+          aiControlled = id ~= playerId,
+          driverName = entry.driverName or ('Car ' .. id),
+          carNumber = entry.carNumber or tostring(id),
+          position = pos,
+                     lap = nil,
+           lapRaw = nil,
+          speed = vel:length() * 3.6,
+          status = 'grid',
+          gapToLeader = 0,
+          interval = 0,
+        }
+      end
+    end
+    table.sort(rows, function(a, b) return (a.position or gridSize + 1) < (b.position or gridSize + 1) end)
+    return {vehicles=rows, raceActive=false, state='grid', sessionPhase=sf.phase,
+      totalLaps=totalLaps, cars=#rows}
   end
   self:loadNodes()
 

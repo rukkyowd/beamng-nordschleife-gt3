@@ -7,6 +7,10 @@ numerals) and one layout. All colours, fonts and contrast come from
 `ui/modules/apps/GT3Shared/gt3-theme.css` (`--gt3-*`); no app re-declares fonts or tokens.
 Empty fields and chips collapse. Orange marks the player pip, purple marks field-best
 sectors, amber marks personal bests, flag-green marks flags, ahead/loss are white/orange.
+The garage launch keeps this broadcast HUD and the car's own cockpit lens: the stock
+driver camera, no clean-screen layout and no zoom. During LAUNCH and the formation the
+tower, leaderboard and ticker show the parked grid; the race-only apps stay hidden. The
+roller door plays a WAV on the Begin click.
 
 ![Full HUD preview](mockups/apps_harness/preview_full.png)
 
@@ -57,6 +61,15 @@ and preserves saved generic `aiRace` layouts. `isOurLayout(key)` accepts any
 `aiRaceMission*` prefix, so `aiRaceMissionCompact` and user-saved variants are
 not overridden; only packaged base/compact keys are re-asserted.
 
+**Cockpit garage.** The garage card starts closed. In the cockpit, two UI
+screens sit at the top corners: the left is the car (fuel, bias, TC, ABS,
+wing, pressures, tyres) and the right is the session (grid, driver, last run,
+fuel laps, Start Race). A click on either screen seats the wide Pit box and
+opens the card as a right-hand drawer; the card focuses the pane the screen
+names (setup or session), marked by a thin accent line. `View bay` closes the
+drawer. The camera rail hides behind the open card and returns with the bay;
+the cockpit puts it below the right screen so the two never overlap.
+
 **Paint order matters for input.** Every other app is a slot stacked over the
 full-screen `GT3RaceEvents` overlay, and a hidden slot still keeps its hit box:
 `visibility: hidden` panels were swallowing clicks meant for the garage card and
@@ -64,31 +77,37 @@ camera buttons. `gt3RaceEvents` is therefore the **last** entry in every
 layout's `apps` array (topmost), and `session.css` additionally sets
 `pointer-events: none` on `[id^="bng-app-slot_"]` while the garage or
 rolling-start view owns the screen. `python tools/layout_check.py` enforces the
-ordering and fails if a slot overlapping the garage card or camera regions is
-stacked above the overlay. See `docs/TROUBLESHOOTING.md`.
+ordering and fails if a slot overlapping the garage screens, card, toggle or
+camera regions is stacked above the overlay. See `docs/TROUBLESHOOTING.md`.
 
 ### Garage camera modes
 
-The garage camera group offers six views, driven by
-`extensions.gt3SessionFlow.setCamera(token, mode)` and remembered in
-`settings/gt3-session-intent.json`. Every mode except `pit` and `drone` drives the
-**global free camera**: `core_camera.setPosRot` only moves the free camera, so the
+The garage opens in the cockpit: the stock `driver` camera, with the two
+session screens drawn over the driver's eye. The camera group offers seven
+views, driven by `extensions.gt3SessionFlow.setCamera(token, mode)` and
+remembered in `settings/gt3-session-intent.json`. The load always seats the
+cockpit; the remembered camera is only the error fallback after a failed start.
+Every mode except `cockpit`
+and `drone` drives the **global free camera** in the garage (`pit` uses it);
+outside the garage `pit` falls back to the stock orbit. `core_camera.setPosRot` only moves the free camera, so the
 mode switches with `commands.setFreeCamera()` and retries (three times, then logs
 `Trackside camera did not engage`) if it did not take.
 
 | Mode | Camera | Notes |
 | --- | --- | --- |
-| `pit` | `orbit` | Parked view in the pit box (default). Also releases any followed car. |
+| `cockpit` | stock `driver` camera | The garage's default view: the driver's eye, with the two screens at the top corners. The left screen opens the car setup and the right screen the session side; both fly from the driver's eye back to the wide Pit box and open the card as a right-hand drawer. The launch seats the same camera. |
+| `pit` | global free camera | The wide view in the pit box: back and high enough that both tyre stacks clear the car, because the stock orbit centres the car under the garage card. A click made before the car is ready is kept and seated when the garage opens. Also releases any followed car. |
 | `trackside` | global free camera | Surveyed station camera: 60 m ahead of the car (20 m when it is parked), 9 m off the road centre and 3.2 m up, on the **outside of the bend** (centre-drift test over ±12 m) or the wider shoulder on a straight. It holds while the car approaches and passes, then cuts to the next station once the car is 120 m past. The rolling-start reveal uses the same shot: it follows the player's car through one station (about 13 m as the car draws level) and cuts forward for the lamps. When the sightline from the car is blocked (crests and roadside trees, most of the Nordschleife) the station steps back to 45, 30 or 20 m so the shoulder shot survives instead of collapsing onto the road. |
 | `chase` | global free camera | Behind the car, 3 m up: 8 m back at rest, pulling back with speed to 13.1 m at 95 km/h and 14.4 m at 120 km/h (14 m cap plus the 3 m rise; measured in game). |
 | `gantry` | global free camera | Fixed on the start gantry 14 m before the line, 6 m to the side and 5 m up, looking down the approach. |
-| `frame` | global free camera | Showcase shot for the garage: four authored angles (front three-quarter, rear three-quarter, rear wing, front wheel), chosen from the rail and published as `cameraAngle`. Always frames the player's car. |
+| `frame` | global free camera | Showcase shot for the garage: four authored angles (front three-quarter, rear three-quarter, rear wing, front wheel), chosen from the rail and published as `cameraAngle`. The rear angles are the wide shots; the front three-quarter stays inside the shut door 2.85 m ahead of the car. Always frames the player's car. |
 | `drone` | `chaseDrone` | The external **`fpv_cam_drone`** mod's FPV camera mode. The mod must be installed and enabled; without it the button logs `camera drone unavailable` and keeps the current view. The mod owns the in-camera controls (`C` cycles vehicle cameras, `Alt+F` toggles manual FPV / auto chase). |
 
 The rail is live for the whole garage: `pit` and `frame` work before the car is
-ready, the other four wait for it and say so in their tooltip. It adds the
+ready, the other modes (including `cockpit`) wait for it and say so in their
+tooltip. It adds the
 `Me` / `Leader` / `Next` target chips in `trackside` and `chase`, and the angle
-control only in `frame`. Fullscreen preview swaps it for a compact six-button
+control only in `frame`. Fullscreen preview swaps it for a compact seven-button
 strip, and the rail dims after four seconds without a pointer over it. A car parked in its pit
 box is off the surveyed route, so `trackside` there is a low pit-wall three-quarter of that car
 rather than a station shot.
@@ -96,7 +115,12 @@ rather than a station shot.
 Motion is eased, not snapped: the aim point follows the car through a
 frame-rate-independent filter, and a mode change flies from the live camera pose
 over ~0.5 s (a hard cut only when the build does not expose
-`core_camera.getPosition`). A station hand-off stays a deliberate cut.
+`core_camera.getPosition`). A station hand-off stays a deliberate cut. A screen
+click flies from the driver's eye: `core_camera.getPosition()` and
+`core_camera.getForward()` report the live driver camera pose, so the pull-out
+starts exactly where the player was looking. A build that cannot report the pose
+starts from the authored seat offset instead, so the pull-out never cuts. The
+view then eases back to the wide shot.
 
 The shot frames the chosen car through `extensions.gt3SessionFlow.followCar(token, id)`
 (`nil` clears), `followNext(token)` (skips the player, wraps) and
@@ -117,6 +141,39 @@ under the governor after the green flag and takes the arcade gearbox; with **You
 drive** the green flag hands it over. The AI holds the car in the formation
 either way. `extensions.gt3SessionFlow.setDriverMode(token, mode)` refuses a
 change outside `GARAGE_WARMUP` and while a start is being applied.
+
+### Tyres
+
+The garage card carries a **Tyres** group whose values belong to Kagoni's Tyre
+Simulation, not to the mission: **Compound** (SS / S / M / H, KTS's
+`setSlickCompoundPreset`) and **Preheat** (Quick / Soaked / Cold plus an explicit
+target in °C, KTS's `preheatTyres`). Both are read from the car when the garage
+opens (`getSlickCompoundPreset`), so the card and the KTS tyre menu show the
+same compound. The compound is adopted from the tyre menu until the card saves
+one, and only a click that actually changes it counts, so a preheat click cannot
+overwrite a compound the card has not read back yet. The preheat is the garage's
+own plan: it defaults to the calibrated soak (`soaked` with no explicit
+temperature, fronts 120 °C) and the launch applies that, not whatever value the
+panel last held. It goes to the whole field: a session condition, not a per-car
+upgrade. Each control sends only its own field.
+
+The brief pane carries an **As it sits** panel: a top-down car with its four
+tyres in the compound's colour (super soft red, soft yellow, medium white, hard
+blue), named beside it with the preheat as mode plus target. One set per car, so
+all four corners share the tone. The Tyres group is where it changes; cold
+pressures stay in their setup group rather than being repeated here.
+
+With KTS absent the group is inert and says so. All four slick compounds keep
+`profile.id == 'race'`, so the planner's peak-budget contract
+(`modelCurveProfile == 'race'`) still holds for every compound; a change of tyre
+*class* (for example SEMI-SLICK) is what would invalidate it.
+
+`GT3SessionFlow` carries `tyres{available, compound, preheatMode, preheatTemp}`
+and `lastRun.compound` / `lastRun.preheatMode` / `lastRun.preheatTemp`. The run
+stamp is taken at `requestStart`, not at record time, because the garage reopens
+in `GARAGE_WARMUP` before the finish is recorded. The personal best and the
+versus-previous delta are computed within one compound only: a lap on another
+compound is not compared, and the card says which compound it skipped.
 
 ### Diagnostics
 
@@ -320,7 +377,7 @@ node tools/ui/serve-harness.js 8791
 rail's engine calls back into local state, so the six camera modes, the target
 chips, the framing angles and the preview strip can be exercised without the
 game. Flags: `?notready=1` (car still settling), `?frame=1` (detail camera, angle
-3), `?trackside=1`, `?preview=1` (fullscreen camera preview) and `?h=720` (the
+3), `?trackside=1`, `?preview=1` (fullscreen camera preview) and `?h=720` (the
 1280x720 HUD layout, used to check the rail and the sticky card footer).
 
 Open `index.html?radio=1` to preview the Crew Chief call and its eight-second collapse.

@@ -1,7 +1,7 @@
 local M={}
 -- Bumped when the pedal/steering contract changes so a driven run can prove
 -- the vehicle VM loaded this file and not a cached copy.
-M.revision='2026-12-06-body-aware-line'
+M.revision='2026-12-07-edge-arm-slip-exempt'
 M.attackRevision='2026-12-05-traffic-awareness'
 local battlePath=require('gt3/raceSoloBattlePath')
 local abs,min,max,sqrt=math.abs,math.min,math.max,math.sqrt
@@ -16,6 +16,22 @@ local LINE_SCAN_STEP=25
 local LINE_MIN_EXIT_GAIN=.12
 local RISK_TO_RESERVE=.30
 local MAX_RISK_RESERVE=.99
+-- Body slip past roughly eight degrees means the car is rotating, not slowing.
+-- The first reference attempt held 0.66 brake through a -10.5 degree slide at
+-- 182 km/h, added 17,188 engine damage and left the road 8.5 m off its line.
+-- From the start of this band the pedal may only bleed, and by the top of it
+-- the pressure is released; the tyres get the force back as the slide unwinds.
+local SLIP_BLEED_START=.14
+local SLIP_BLEED_FULL=.185
+-- The edge response arms on the forecast body margin, not on the deficit that
+-- only turns negative once 0.65 m of body margin is already spent, so the
+-- throttle easing and the brake release start while the car is drifting rather
+-- than after it is outside. Arming adds no pedal: this line legitimately runs at
+-- 0-0.4 m of body margin (median 0.41 m over a recorded lap), so a brake tagged
+-- to the margin in hand fired on 700-1,000 of 2,943 clean samples and slowed a
+-- car that was not in trouble. The pedal still starts only where the bounded
+-- correction can no longer recover the margin.
+local EDGE_ARM_MARGIN=.95
 -- Nordschleife stations where driven traces lost control. Leave the existing
 -- ceiling and the braking lead into these bends in place.
 local cornerPaceKeepouts={
@@ -918,6 +934,7 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
     -.45*math.atan((offset-lineOffset)/max(8,lookahead))+M.edgeCorrection
   local slideStart=gripReserve and .06 or .08
   local slideWeight=clamp((abs(slip)-slideStart)/.19,0,1)
+  local slipBleed=clamp((abs(slip)-SLIP_BLEED_START)/(SLIP_BLEED_FULL-SLIP_BLEED_START),0,1)
   angle=angle+(-slip-angle)*slideWeight
   -- A slide is caught with roughly the slip angle of countersteer. Clamping the
   -- allowance at .035 rad left the car holding ~5 degrees against an 18 degree
@@ -1164,8 +1181,16 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
     -- Hold that power back if the car is still sliding toward a tighter turn.
     throttle=throttle*(1-clamp((abs(slip)-.035)/.035,0,1))
   end
-  local recoveringMargin,edgeBrake=nil,0
-  if edgeDeficit<0 and speed>10 then
+  local recoveringMargin,edgeBrake,edgeRequest=nil,0,0
+  -- Arm on the margin the body still has ahead of it, not on the deficit that
+  -- only turns negative once that margin is spent. A car merely standing close
+  -- to the edge is left alone; outward drift or an established slide is what
+  -- asks for the response.
+  local edgeDrift=edgeSide*lateralSpeed
+  local closingMargin=max(0,margin-projectedMargin)
+  local edgeArmed=speed>10 and (edgeDeficit<0
+    or (projectedMargin<EDGE_ARM_MARGIN and (edgeDrift>.4 or slideWeight>.35)))
+  if edgeArmed then
     -- Use both forecasts. Steering responds to the uncorrected drift
     -- immediately. Pedals use the margin after a bounded correction
     -- that spends only spare lateral force.
@@ -1180,6 +1205,8 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
     if recoveringMargin<.15 then
       throttle=min(throttle,clamp((recoveringMargin+.25)/.40,0,1))
     end
+    -- Pedal only once the corrected path is actually past the edge; the earlier
+    -- arming above is what buys the lead, and it cannot add pressure.
     edgeBrake=.28*clamp((-.20-recoveringMargin)/.65,0,1)
     request=max(request,edgeBrake)
     -- During an outward slide, braking competes for the same grip needed
@@ -1188,7 +1215,9 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
     local outwardDrift=clamp((edgeSide*lateralSpeed-.8)/2.2,0,1)
     local slideRisk=clamp((abs(slip)-.055)/.07,0,1)
     local marginRisk=clamp(-recoveringMargin/.8,0,1)
-    request=request*(1-.75*min(outwardDrift,slideRisk,marginRisk))
+    local edgeRelease=1-.75*min(outwardDrift,slideRisk,marginRisk)
+    request=request*edgeRelease
+    edgeRequest=edgeBrake*edgeRelease
   end
   -- When slide catch owns steering, release longitudinal force progressively
   -- so the front axle can take a set. The tyre ABS remains in command.
@@ -1199,13 +1228,24 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
   -- Keep most of the authority and refuse to *build* pressure while the car is
   -- rotating instead; the release path is unchanged.
   request=min(request,1-.35*slideWeight,measuredSupport)
+  -- Past eight degrees of body slip, bleed what is there instead of building
+  -- it.  The edge response is exempt: bleeding it too held the pedal at 0.00
+  -- from 7,006 to 7,010 m in 20261207T174242Z while edgeBrake asked 0.28 with
+  -- the body 4.5 m outside, so the one rule that keeps the car off the fence
+  -- was the one the slide switched off.
+  local bleedable=max(0,request-edgeRequest)
+  request=min(request,bleedable*(1-slipBleed)+min(edgeRequest,request))
   local releaseRate=9
   if request<=.015 and not trafficCapBinding and collisionDemand==0 and projectedMargin>=.15
     and slideWeight==0 and surfaceLoad>=.90*G then
     releaseRate=releaseRate+4*currentRow.qualifyingPace
     if liftSupport and first.attackApproach and demand==0 then releaseRate=releaseRate+6 end
   end
-  local buildRate=slideWeight>0 and 4 or 14
+  -- A zero build rate pinned the pedal at zero even when the edge response
+  -- asked for pressure, so the same exemption applies to building it.
+  local bleedBuild=slipBleed
+  if edgeRequest>M.brake then bleedBuild=0 end
+  local buildRate=(slideWeight>0 and 4 or 14)*(1-bleedBuild)
   M.brake=M.brake+clamp(request-M.brake,-dt*releaseRate,dt*buildRate)
   if M.brake>.015 then throttle=0 end
   return {steering=M.steering,throttle=throttle,brake=M.brake,target=battleSpeedCap and min(target,battleSpeedCap) or target,
@@ -1238,8 +1278,11 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
     edgeMargin=path and corridorAt(reference,offset) or margin,roadBodyMarginM=roadBodyMargin,
     roadPathEdgeMarginM=path and margin or nil,
     projectedEdgeMargin=projectedMargin,edgeDeficit=edgeDeficit,gripCondition=M.condition,
-    reachableSpeed=sqrt(plan.rows[index].reachableSq),slideWeight=slideWeight,observedNormalLoad=tires.normalLoad,steeringLimit=steerLimit,edgeSteering=M.edgeCorrection,
-    recoveringEdgeMargin=recoveringMargin,edgeBrake=edgeBrake,speedBrakeDemandMps2=demand,
+    reachableSpeed=sqrt(plan.rows[index].reachableSq),slideWeight=slideWeight,slipBleed=slipBleed>0 and slipBleed or nil,
+    observedNormalLoad=tires.normalLoad,steeringLimit=steerLimit,edgeSteering=M.edgeCorrection,
+    edgeArmed=edgeArmed or nil,edgeClosingMarginM=closingMargin>0 and closingMargin or nil,
+    recoveringEdgeMargin=recoveringMargin,edgeBrake=edgeBrake,
+    edgeRequest=edgeRequest>0 and edgeRequest or nil,speedBrakeDemandMps2=demand,
     brakePreviewDistanceM=previewDistance,brakeLeadReductionSeconds=appliedLead,transientYawDamping=transientYawDamping,
     plannedBrakeReserveReduction=first.brakeReserveReduction+(second.brakeReserveReduction-first.brakeReserveReduction)*t,
     lateralDampingExtra=lateralDampingExtra,yawDampingExtra=yawDampingExtra,

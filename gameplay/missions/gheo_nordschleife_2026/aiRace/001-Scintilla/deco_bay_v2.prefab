@@ -1,0 +1,598 @@
+//--- OBJECT WRITE BEGIN ---
+$ThisPrefab = new SimGroup() {
+   canSave = "1";
+   canSaveDynamicFields = "1";
+      groupPosition = "0 0 0";
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_slat.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.404136 -2369.090925 392.496000";
+      scale = "5.4 0.08 0.292";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_slat.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.404136 -2369.090925 392.788000";
+      scale = "5.4 0.08 0.292";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_slat.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.404136 -2369.090925 393.080000";
+      scale = "5.4 0.08 0.292";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_slat.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.404136 -2369.090925 393.372000";
+      scale = "5.4 0.08 0.292";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_slat.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.404136 -2369.090925 393.664000";
+      scale = "5.4 0.08 0.292";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_slat.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.404136 -2369.090925 393.956000";
+      scale = "5.4 0.08 0.292";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_slat.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.404136 -2369.090925 394.248000";
+      scale = "5.4 0.08 0.292";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_slat.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.404136 -2369.090925 394.540000";
+      scale = "5.4 0.08 0.292";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_slat.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.404136 -2369.090925 394.832000";
+      scale = "5.4 0.08 0.292";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_slat.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.404136 -2369.090925 395.124000";
+      scale = "5.4 0.08 0.292";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_slat.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.404136 -2369.090925 395.416000";
+      scale = "5.4 0.08 0.292";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_slat.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.404136 -2369.090925 395.708000";
+      scale = "5.4 0.08 0.292";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_slat.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.404136 -2369.090925 396.000000";
+      scale = "5.4 0.08 0.292";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_art_orange_v2.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-538.075387 -2369.339766 392.362000";
+      scale = "5.2 0.22 0.024";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_art_orange_v2.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-538.611205 -2366.618480 392.362000";
+      scale = "0.08 4.6 0.024";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_art_orange_v2.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-540.798811 -2368.814926 392.362000";
+      scale = "0.08 4.6 0.024";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_sign_v7.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-539.598729 -2367.822555 394.550000";
+      scale = "2.6 0.1 0.8";
+      rotationMatrix = "0.7056 0.7086 0 -0.7086 0.7056 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_art_orange_v2.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-538.998901 -2367.220303 395.575000";
+      scale = "0.05 0.05 1.18";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_art_orange_v2.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-540.198556 -2368.424806 395.575000";
+      scale = "0.05 0.05 1.18";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_cabinet_v7.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-541.999750 -2369.383034 392.950000";
+      scale = "0.95 0.55 1.1";
+      rotationMatrix = "0.7056 0.7086 0 -0.7086 0.7056 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_art_dark_v2.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-541.999750 -2369.383034 392.380000";
+      scale = "0.85 0.45 0.06";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_art_white_v2.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-541.999750 -2369.383034 393.515000";
+      scale = "0.99 0.59 0.03";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_wheel_v8.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.124288 -2367.605433 392.500000";
+      scale = "1.0 1.0 1.0";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_wheel_v8.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.124288 -2367.605433 392.800000";
+      scale = "1.0 1.0 1.0";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_wheel_v8.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-537.124288 -2367.605433 393.100000";
+      scale = "1.0 1.0 1.0";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_wheel_v8.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-536.630312 -2367.109461 392.500000";
+      scale = "1.0 1.0 1.0";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_wheel_v8.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-536.630312 -2367.109461 392.800000";
+      scale = "1.0 1.0 1.0";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_wheel_v8.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-536.630312 -2367.109461 393.100000";
+      scale = "1.0 1.0 1.0";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_art_light_v2.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-538.929188 -2366.725187 395.900000";
+      scale = "0.26 2.2 0.08";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new PointLight() {
+      position = "-538.929188 -2366.725187 395.450000";
+      rotationMatrix = "1 0 0 0 1 0 0 0 1";
+      isEnabled = "true";
+      color = "1 0.94 0.84 1";
+      brightness = "1.5";
+      radius = "7";
+      castShadows = "true";
+   };
+
+   new TSStatic() {
+      shapeName = "/art/shapes/gt3/bay_art_light_v2.dae";
+      dynamic = "0";
+      playAmbient = "1";
+      meshCulling = "0";
+      originSort = "0";
+      collisionType = "None";
+      decalType = "None";
+      prebuildCollisionData = "0";
+      renderNormals = "1";
+      forceDetail = "-1";
+      position = "-540.693387 -2368.496515 395.900000";
+      scale = "0.26 2.2 0.08";
+      rotationMatrix = "-0.7086 -0.7056 0 0.7056 -0.7086 0 0 0 1";
+      isRenderEnabled = "true";
+      canSave = "1";
+      canSaveDynamicFields = "1";
+   };
+
+   new PointLight() {
+      position = "-540.693387 -2368.496515 395.450000";
+      rotationMatrix = "1 0 0 0 1 0 0 0 1";
+      isEnabled = "true";
+      color = "1 0.94 0.84 1";
+      brightness = "1.5";
+      radius = "7";
+      castShadows = "true";
+   };
+
+};
+//--- OBJECT WRITE END ---

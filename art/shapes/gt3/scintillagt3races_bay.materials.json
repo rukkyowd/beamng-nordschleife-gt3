@@ -1,0 +1,48 @@
+{
+  "gt3_bay_sign_v4": {
+    "name": "gt3_bay_sign_v4",
+    "mapTo": "gt3_bay_sign_v4",
+    "class": "Material",
+    "Stages": [
+      {
+        "baseColorMap": "/art/shapes/gt3/bay_sign_v4.color.png",
+        "metallicFactor": 0.1,
+        "roughnessFactor": 0.55,
+        "emissive": true,
+        "emissiveFactor": [
+          0.35,
+          0.35,
+          0.35
+        ],
+        "emissiveMap": "/art/shapes/gt3/bay_sign_v4.color.png"
+      }
+    ],
+    "version": 1.5
+  },
+  "gt3_bay_cabinet_v4": {
+    "name": "gt3_bay_cabinet_v4",
+    "mapTo": "gt3_bay_cabinet_v4",
+    "class": "Material",
+    "Stages": [
+      {
+        "baseColorMap": "/art/shapes/gt3/bay_cabinet_v4.color.png",
+        "metallicFactor": 0.5,
+        "roughnessFactor": 0.4
+      }
+    ],
+    "version": 1.5
+  },
+  "gt3_bay_wheel_v6": {
+    "name": "gt3_bay_wheel_v6",
+    "mapTo": "gt3_bay_wheel_v6",
+    "class": "Material",
+    "Stages": [
+      {
+        "baseColorMap": "/art/shapes/gt3/bay_wheel_v6.color.png",
+        "metallicFactor": 0.0,
+        "roughnessFactor": 0.95
+      }
+    ],
+    "version": 1.5
+  }
+}

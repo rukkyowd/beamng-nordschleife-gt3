@@ -41,6 +41,15 @@ vehicle:queueLuaCommand([[
   end
   out.snapshotSchema = snapshot.schema
 
+  -- The tyre menu is a CEF app, but the compound lives vehicle-side; list the
+  -- vehicle extension's callable names too, since the preset setter is one of
+  -- them (class RACE/SEMI-SLICK/..., race compound SS/S/M/H, preheat mode).
+  out.moduleFunctions = {}
+  for key, value in pairs(tyre) do
+    if type(value) == 'function' then out.moduleFunctions[#out.moduleFunctions+1] = tostring(key) end
+  end
+  table.sort(out.moduleFunctions)
+
   local applied = tyre._gripRefresh and tyre._gripRefresh.applied or {}
   local targets = tyre._gripRefresh and tyre._gripRefresh.targets or {}
 

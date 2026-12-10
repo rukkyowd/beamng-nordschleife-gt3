@@ -1,10 +1,14 @@
 {
   "attackRevision": {
-    "2026-12-05-traffic-awareness": "0e996f4afd2a61ec184a400d0cd91e202d21dccecca957daadec3dc91dc5b554"
+    "2026-12-05-traffic-awareness": "324cafb24b4d64e2f9882f5379b7a9f7394bb9816b035dba48a03a6695301d75"
   },
   "revision": {
     "2026-12-06-body-aware-line": "0e996f4afd2a61ec184a400d0cd91e202d21dccecca957daadec3dc91dc5b554",
     "2026-12-06-cornerpace-census": "d46c199880761888c886a1b1b689699ab8f1674e02d6b5fde209cf38227d43cc",
-    "2026-12-06-cornerpace-wouldsupport": "3283f5fd4edc5f96ae45c1a6604ec90c4265f1cf2708f2e327a509f705fff648"
+    "2026-12-06-cornerpace-wouldsupport": "3283f5fd4edc5f96ae45c1a6604ec90c4265f1cf2708f2e327a509f705fff648",
+    "2026-12-07-edge-arm-slip-bleed": "4106917b3a42175763b33a2f713a5ddebe4e4429dbfdbcc4abc17fb911a08ad7",
+    "2026-12-07-edge-arm-slip-exempt": "324cafb24b4d64e2f9882f5379b7a9f7394bb9816b035dba48a03a6695301d75",
+    "2026-12-07-guarded-edge-bleed": "34bfdf2781d14013a8c21a12521cc6f90d31cd9f31cffc1991def8824239e909",
+    "2026-12-07-slip-brake-bleed": "c270e417fc406e91824fbef5be5e537129606618d3a804277590b8f9ad3518f7"
   }
 }

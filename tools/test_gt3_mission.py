@@ -141,5 +141,21 @@ assert(c:queueLaunchCommand(101,'hold'), 'a formation hold must join its car pac
 assert(not c:queueLaunchCommand(999,'x'), 'an unknown car must not join a packet')
 assert(#c.launchPackets==1 and #c.launchPackets[1].commands==3
   and c.launchPackets[1].commands[3]=='hold', 'the hold must ride after the launch commands')
+-- Before the green flag the broadcast feed must carry the parked grid, not an
+-- empty field: the tower, leaderboard and ticker show it through the launch.
+local gridCars={}
+for id=201,203 do gridCars[id]={getVelocity=function() return {length=function() return 0 end} end} end
+be={getObjectByID=function(_,id) return gridCars[id] end}
+c.sessionFlow={phase='LAUNCH', ids={201,202,203}, gridSlot=2}
+c.playerVehicleId=201
+c.aiVehIds={202,203}
+c.vehicleRosterMap={[201]={carNumber='1',driverName='A. Rossi'},
+  [202]={carNumber='2',driverName='L. Weber'},[203]={carNumber='9',driverName='M. Jager'}}
+local grid=c:getRaceState()
+assert(#grid.vehicles==3 and grid.vehicles[1].id==202 and grid.vehicles[2].id==201
+  and grid.vehicles[3].id==203, 'the pre-race feed must publish the parked grid, player in P2')
+assert(grid.vehicles[1].carNumber=='2' and grid.vehicles[2].carNumber=='1'
+  and grid.vehicles[2].isPlayer and grid.raceActive==false
+  and grid.sessionPhase=='LAUNCH', 'the pre-race grid must keep the roster and the phase')
 ''')
 print('PASS aiRace registration, closed route, provided Scintilla, start hooks and finish/reset cleanup')

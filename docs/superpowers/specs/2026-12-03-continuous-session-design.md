@@ -1,7 +1,7 @@
 # Continuous session: garage → roll-up → handoff → race → garage
 
 Date: 2026-12-03
-Status: draft for approval
+Status: built (2026-12-09). The garage, rolling start, black cover, green handoff and finish return are live; the checklists below stay as the record.
 
 ## Intent
 

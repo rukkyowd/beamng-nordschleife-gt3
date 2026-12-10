@@ -8,9 +8,12 @@
   pointer-events: none !important;
 }
 
-/* Keep timing and race-only instruments out of the garage and start sequence. */
+/* Keep timing and race-only instruments out of the garage and start sequence.
+   The garage hides the whole broadcast; the launch and formation keep the
+   tower, leaderboard and ticker so the grid is visible instead of an empty
+   race feed. */
 .gt3-garage-preview :is(.gt3lb,.gt3timing,.gt3map,.gt3rel,.gt3draft,.gt3pilot,.gt3tower,.gt3ticker,.gt3crewchief,.gt3cluster,.gt3hud),
-.gt3-formation-preview :is(.gt3lb,.gt3timing,.gt3map,.gt3rel,.gt3draft,.gt3pilot,.gt3tower,.gt3ticker,.gt3crewchief,.gt3hud) {
+.gt3-formation-preview :is(.gt3timing,.gt3map,.gt3rel,.gt3draft,.gt3pilot,.gt3crewchief,.gt3cluster,.gt3hud) {
   visibility: hidden;
 }
 
@@ -397,21 +400,28 @@
    changed gutter and genuine states. Widths are the design-frame numbers:
    690 / 636 at 1080p / 720p, with the brief at 262 / 236. */
 .gt3events .garage-card{
-  position:absolute;left:clamp(14px,3vw,54px);top:50%;transform:translateY(-50%);
-  width:690px;max-width:calc(100% - 28px);max-height:calc(100% - 32px);overflow:auto;
-  display:grid;grid-template-columns:262px minmax(0,1fr);align-items:stretch;
-  scrollbar-width:thin;pointer-events:auto;
+  position:absolute;right:clamp(14px,3vw,54px);top:50%;
+  transform:translate(calc(100% + 96px),-50%);
+  width:690px;max-width:calc(100% - 28px);max-height:calc(100% - 32px);
+  display:grid;grid-template-columns:262px minmax(0,1fr);
+  grid-template-rows:minmax(0,1fr) auto;align-items:stretch;overflow:hidden;
+  pointer-events:none;visibility:hidden;opacity:0;z-index:30;
   background:#0a0c0f;border:1px solid rgba(255,255,255,.12);
   box-shadow:0 26px 80px rgba(0,0,0,.62);
   --gc-pad:24px;
+  transition:transform .32s cubic-bezier(.22,.82,.25,1),opacity .18s ease,visibility 0s .32s;
+}
+.gt3events .garage-card.open{
+  transform:translateY(-50%);pointer-events:auto;visibility:visible;opacity:1;
+  transition:transform .32s cubic-bezier(.22,.82,.25,1),opacity .2s ease .05s,visibility 0s 0s;
 }
 .gt3events .garage-card *{box-sizing:border-box;margin:0;padding:0}
 .gt3events .garage-card .gc-brief{
   padding:var(--gc-pad) 20px calc(var(--gc-pad) - 6px);
   border-right:1px solid rgba(255,255,255,.075);
-  display:flex;flex-direction:column;min-width:0;
+  display:flex;flex-direction:column;min-width:0;overflow:auto;scrollbar-width:thin;
 }
-.gt3events .garage-card .gc-sheet{padding:var(--gc-pad);display:flex;flex-direction:column;min-width:0}
+.gt3events .garage-card .gc-sheet{padding:var(--gc-pad);display:flex;flex-direction:column;min-width:0;overflow:auto;scrollbar-width:thin}
 .gt3events .garage-card .gc-kick{
   display:block;font:700 9px var(--gt3-font);letter-spacing:.15em;text-transform:uppercase;
   color:#69747f;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
@@ -506,6 +516,70 @@
 .gt3events .garage-card .gc-acts{display:flex;align-items:center;gap:18px;margin-top:18px;padding-bottom:10px;border-bottom:1px solid rgba(255,255,255,.075)}
 .gt3events .garage-card .gc-actsnote{margin-left:auto;font:600 9.5px var(--gt3-font);letter-spacing:.03em;color:#a8c9b6}
 
+/* Tyres: KTS owns the compound and the preheat, so the card carries segment
+   rows instead of a stepper per value. */
+.gt3events .garage-card .gc-tyres{margin-top:18px;padding-bottom:2px;border-bottom:1px solid rgba(255,255,255,.075)}
+.gt3events .garage-card .gc-tyres .gc-head{padding:16px 0 0;border-top:1px solid rgba(255,255,255,.075)}
+.gt3events .garage-card .gc-tyresrc{float:right;font:600 9.5px var(--gt3-font);color:#87929d;letter-spacing:.05em;text-transform:none}
+.gt3events .garage-card .gc-tyreline{display:flex;align-items:center;gap:14px;padding:7px 0 7px 10px}
+.gt3events .garage-card .gc-tyreline+.gc-tyreline{border-top:1px solid rgba(255,255,255,.045)}
+.gt3events .garage-card .gc-tyreline .gc-label{flex:1}
+.gt3events .garage-card .gc-tyrebtns{display:flex;gap:4px}
+.gt3events .garage-card .gc-tyrebtns button{
+  min-height:0;padding:3px 8px;border:1px solid #2a333d;border-radius:0;background:none;
+  color:#98a3ae;font:700 10px var(--gt3-font);letter-spacing:.02em;cursor:pointer;
+}
+.gt3events .garage-card .gc-tyrebtns button:hover:not(:disabled){border-color:#ff9c70;color:#f6f8fa;background:none}
+/* Compound ladder: the same four tones the tyre menu uses, carried in one
+   custom property so the dot, the pressed border and the schematic cannot
+   drift apart. Lighter tints keep 11px text legible on the dark card. */
+.gt3events .ty-supersoft{--ty-tone:#e2554a}
+.gt3events .ty-soft{--ty-tone:#e9c93f}
+.gt3events .ty-medium{--ty-tone:#e8edf2}
+.gt3events .ty-hard{--ty-tone:#4f9fe2}
+.gt3events .ty-none{--ty-tone:#7d8893}
+.gt3events .garage-card .gc-tyrebtns button[aria-pressed=true]{border-color:var(--ty-tone,var(--gt3-accent));color:#f6f8fa;background:rgba(255,255,255,.055)}
+.gt3events .garage-card .gc-tyrecmp button:before{
+  content:"";display:inline-block;width:6px;height:6px;margin-right:6px;border-radius:1px;
+  vertical-align:middle;background:var(--ty-tone,#7d8893);
+}
+.gt3events .garage-card .gc-tyretemp{gap:2px}
+.gt3events .garage-card .gc-tyretemp b{min-width:40px}
+/* As it sits: a top-down car carrying the fitted set. KTS fits one compound
+   per car, so all four corners show the same tone and the diagram answers
+   "what is on the car" without reading the buttons below it. */
+.gt3events .garage-card .gc-setrow{display:flex;gap:14px;align-items:center}
+.gt3events .garage-card .gc-carsvg{position:relative;width:46px;height:96px;flex:none}
+.gt3events .garage-card .gc-carbody{
+  position:absolute;left:9px;right:9px;top:8px;bottom:8px;
+  border:1px solid rgba(255,255,255,.16);border-radius:10px 12px 9px 9px;
+  background:linear-gradient(180deg,rgba(255,255,255,.06),rgba(255,255,255,.012));
+}
+.gt3events .garage-card .gc-carbody:before{
+  content:"";position:absolute;left:3px;right:3px;top:16px;height:1px;background:rgba(255,255,255,.12);
+}
+.gt3events .garage-card .gc-cartyre{
+  position:absolute;width:8px;height:20px;border-radius:2px;
+  background:var(--ty-tone,#7d8893);
+}
+.gt3events .garage-card .gc-cartyre.fl{left:0;top:15px}
+.gt3events .garage-card .gc-cartyre.fr{right:0;top:15px}
+.gt3events .garage-card .gc-cartyre.rl{left:0;bottom:15px}
+.gt3events .garage-card .gc-cartyre.rr{right:0;bottom:15px}
+.gt3events .garage-card .gc-tyrefacts{flex:1;min-width:0;display:grid;gap:6px;margin-top:1px}
+.gt3events .garage-card .gc-tyrefacts div{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+.gt3events .garage-card .gc-tyrefacts dt{font:600 10px var(--gt3-font);color:#69747f}
+.gt3events .garage-card .gc-tyrefacts dd{
+  min-width:0;font:700 10.5px/1.35 var(--gt3-mono);color:#dfe4e9;letter-spacing:-.01em;
+  text-align:right;white-space:normal;overflow-wrap:anywhere;
+}
+.gt3events .garage-card .gc-toned:before{
+  content:"";display:inline-block;width:5px;height:5px;margin-right:6px;border-radius:50%;
+  vertical-align:1px;background:var(--ty-tone,#7d8893);
+}
+.gt3events .garage-card.waiting .gc-tyres,
+.gt3events .garage-card.waiting .gc-carset{opacity:.45}
+
 /* A fieldset draws its legend on the border line, which swallowed the rule.
    The legend carries the hairline instead and the fieldset draws nothing. */
 .gt3events .garage-card .gc-group{min-width:0;margin:10px 0 0;padding:0;border:0;background:none}
@@ -548,8 +622,11 @@
 .gt3events .garage-card .gc-skeleton i:nth-child(3){width:66%}
 .gt3events .garage-card .gc-loadnote{margin-top:10px;font:600 10px var(--gt3-font);color:#5f6a75;letter-spacing:.04em}
 
+/* The footer is a fixed row, not a sticky child of a scrolling card: the two
+   panes scroll inside their own columns, so no block added later can sit under
+   the start button. */
 .gt3events .garage-card .garage-footer{
-  grid-column:1/-1;position:sticky;bottom:0;margin:0;padding:0;
+  grid-column:1/-1;margin:0;padding:0;min-height:0;
   border-top:1px solid rgba(255,255,255,.09);background:#0d1116;
 }
 .gt3events .garage-card .garage-checks{
@@ -651,7 +728,101 @@
   .gt3events .garage-card .garage-diag dl{grid-template-columns:66px minmax(0,1fr) 66px minmax(0,1fr);gap:3px 10px;margin-bottom:0}
   .gt3events .garage-card .garage-start{height:50px;padding:0 20px;font-size:14px}
 }
+/* Short screens: the tyre block added 101 px to the sheet, and at 720 the card
+   was 99 px past its 688 px cap with the rear-wing row under the sticky footer.
+   A last run then made the brief the taller column (662 vs 556), which put the
+   HUD toggle under the footer. So at this height the sheet tightens to ~27 px
+   rows and an 18 px gutter, and the brief drops the tyre diagram the sheet
+   already repeats in words beside its controls. Measured at 1280x720: ready 625,
+   applying 647, preset 661, with or without a last run; the error alert is
+   harness-injected (no fixture) at 636. The diagnostics drawer is the one taller
+   state: the card caps at 686 and the two panes scroll instead of the footer
+   covering them. Nothing here applies at 1080p. */
+@media (max-height:800px){
+  /* The brief grew past the sheet as soon as a last run was present (662 vs
+     556), so the card carried the footer over the HUD toggle. The tyre
+     schematic is the one block the sheet already repeats in words right next
+     to its controls, so it is the block that goes at this height. */
+  .gt3events .garage-card .gc-carset{display:none}
+  .gt3events .garage-card .gc-brief{padding:16px 18px 10px}
+  .gt3events .garage-card .gc-sheet{padding:16px 18px}
+  .gt3events .garage-card .gc-preset{margin-top:8px;padding-bottom:8px}
+  .gt3events .garage-card .gc-acts{margin-top:10px;padding-bottom:8px}
+  .gt3events .garage-card .gc-tyres{margin-top:12px}
+  .gt3events .garage-card .gc-tyres .gc-head{padding-top:11px}
+  .gt3events .garage-card .gc-tyreline{padding:4px 0 4px 8px}
+  .gt3events .garage-card .gc-group{margin-top:8px;padding-top:0}
+  .gt3events .garage-card .gc-group legend{padding-top:11px;margin-bottom:3px}
+  .gt3events .garage-card .gc-row{padding:5px 0 5px 8px}
+  .gt3events .garage-card .gc-presetrow{margin-top:8px;padding:6px 10px}
+  .gt3events .garage-card .garage-start{height:46px}
+  .gt3events .garage-card .garage-meta{padding:6px 18px}
+}
+
+/* -------- Cockpit garage: two screens at the top corners of the driver's
+   view. The left door opens the setup sheet, the right door the session side.
+   They are UI panels, not world props: the camera is the stock cockpit, so a
+   panel that moved with the car would need per-frame tracking. */
+.gt3events .garage-screens{position:absolute;inset:0;z-index:5;pointer-events:none}
+.gt3events .garage-screen{
+  position:absolute;top:7.5%;width:clamp(240px,21vw,330px);min-height:0;
+  display:flex;flex-direction:column;padding:14px 16px 12px;
+  pointer-events:auto;text-align:left;color:#e8edf2;cursor:pointer;
+  background:linear-gradient(160deg,rgba(16,21,27,.96),rgba(8,11,15,.94));
+  border:1px solid #46515d;border-radius:2px;
+  box-shadow:0 18px 44px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,255,255,.05);
+  backdrop-filter:blur(6px);
+  transition:border-color .15s ease,transform .2s ease,box-shadow .2s ease;
+}
+.gt3events .garage-screen:before{
+  content:"";position:absolute;inset:4px;border:1px solid rgba(255,255,255,.06);pointer-events:none;
+}
+.gt3events .garage-screen:hover,.gt3events .garage-screen:focus-visible{
+  border-color:var(--gt3-accent);outline:none;
+  box-shadow:0 18px 44px rgba(0,0,0,.6),0 0 0 1px rgba(255,103,38,.35);
+}
+.gt3events .gs-car{left:5.5%;transform:perspective(1100px) rotateY(6deg)}
+.gt3events .gs-session{right:5.5%;transform:perspective(1100px) rotateY(-6deg)}
+.gt3events .gs-car:hover,.gt3events .gs-car:focus-visible{transform:perspective(1100px) rotateY(3deg) translateY(-2px)}
+.gt3events .gs-session:hover,.gt3events .gs-session:focus-visible{transform:perspective(1100px) rotateY(-3deg) translateY(-2px)}
+.gt3events .gs-bezel{position:absolute;left:0;top:0;right:0;height:3px;background:var(--gt3-accent)}
+.gt3events .gs-kick{display:flex;justify-content:space-between;font:700 9px var(--gt3-font);letter-spacing:.16em;text-transform:uppercase;color:#8793a0}
+.gt3events .gs-kick b{color:#c7d0d9;font-weight:700}
+.gt3events .gs-title{margin-top:5px;font:800 24px/1 var(--gt3-font);letter-spacing:-.03em;color:#f6f8fa}
+.gt3events .gs-title em{font-style:normal;font-size:13px;color:#8b96a1;letter-spacing:0}
+.gt3events .gs-grid{display:grid;grid-template-columns:1fr 1fr;gap:7px 14px;margin-top:12px;padding-top:10px;border-top:1px solid rgba(255,255,255,.1)}
+.gt3events .gs-grid span{display:flex;align-items:baseline;justify-content:space-between;gap:8px;min-width:0}
+.gt3events .gs-grid i{font-style:normal;font:600 9.5px var(--gt3-font);letter-spacing:.08em;text-transform:uppercase;color:#77828e}
+.gt3events .gs-grid b{font:700 13px var(--gt3-mono);color:#eef2f6;white-space:nowrap}
+.gt3events .gs-grid em{font-style:normal;font-size:8.5px;color:#7f8b97}
+.gt3events .gs-foot{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-top:12px;padding-top:9px;border-top:1px solid rgba(255,255,255,.1)}
+.gt3events .gs-foot em{font-style:normal;font:600 9.5px var(--gt3-font);color:#7f8b97;letter-spacing:.04em}
+.gt3events .gs-foot b{font:800 10px var(--gt3-font);letter-spacing:.1em;text-transform:uppercase;color:var(--gt3-accent)}
+
+.gt3events .garage-drawer-toggle{
+  position:absolute;left:clamp(14px,3vw,54px);top:clamp(14px,4vh,42px);z-index:31;
+  min-height:36px;padding:7px 14px;pointer-events:auto;cursor:pointer;
+  background:rgba(12,16,21,.94);border:1px solid #434b54;border-left:3px solid var(--gt3-accent);
+  color:#e8edf2;font:700 11px var(--gt3-font);letter-spacing:.12em;text-transform:uppercase;
+  box-shadow:0 8px 24px rgba(0,0,0,.4);
+}
+.gt3events .garage-drawer-toggle:hover{border-color:var(--gt3-accent);background:#20262e}
+.gt3events .garage-card .gc-brief.door,
+.gt3events .garage-card .gc-sheet.door{box-shadow:inset 0 2px 0 var(--gt3-accent)}
+/* The camera rail sits below the right screen so the two panels never
+   overlap in the cockpit. */
+.gt3events .garage-preview.cockpit{top:auto;bottom:clamp(14px,4vh,42px)}
+
+@media (max-width:1500px),(max-height:800px){
+  .gt3events .garage-screen{width:clamp(210px,20vw,280px);top:6%;padding:11px 13px 10px}
+  .gt3events .gs-title{font-size:20px}
+  .gt3events .gs-grid{margin-top:9px;gap:5px 12px}
+  .gt3events .garage-drawer-toggle{top:14px}
+}
+@media (max-height:700px){ .gt3events .garage-screen{display:none} }
+
 @media (prefers-reduced-motion: reduce){
-  .gt3events .garage-card{animation:none}
+  .gt3events .garage-card{animation:none;transition:none}
   .gt3events .garage-card .gc-skeleton i{animation:none}
+  .gt3events .garage-screen,.gt3events .garage-drawer-toggle{transition:none}
 }

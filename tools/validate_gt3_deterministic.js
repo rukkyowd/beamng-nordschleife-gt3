@@ -5,7 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const root = path.resolve(__dirname, '..');
 const editor = path.join(root, 'flowEditor/RaceScenario/customNodes');
-const mission = path.join(root, 'gameplay/missions/ks_nord/flowgraph/001-scintilla-gt3-nordschleife/customNodes');
+const mission = path.join(root, 'gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla');
 const failures = [];
 const checks = [];
 
@@ -67,11 +67,11 @@ const allActiveLua = [
 ].join('\n');
 check(!/PythonBridge|UDP|criticShadow|policy_trained/i.test(allActiveLua), 'active Lua has no RL/UDP bridge dependency');
 check(!read('flowEditor/RaceScenario/customNodes/getCompletePathNode.lua').includes('targetSpeedByCorridor'), 'protected path node not migrated to new pace data');
-JSON.parse(read('levels/ks_nord/scenarios/gt3_ai_model.json'));
+JSON.parse(read('levels/gheo_nordschleife_2026/scenarios/gt3_ai_model.json'));
 JSON.parse(read('flowEditor/RaceScenario/race.flow.json'));
-JSON.parse(read('gameplay/missions/ks_nord/aiRace/001-scintilla-gt3-nordschleife/info.json'));
-JSON.parse(read('gameplay/missions/ks_nord/aiRace/001-scintilla-gt3-nordschleife/race.race.json'));
-JSON.parse(read('gameplay/missions/ks_nord/aiRace/001-scintilla-gt3-nordschleife/racers.vehGroup.json'));
+JSON.parse(read('gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/info.json'));
+JSON.parse(read('gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json'));
+JSON.parse(read('gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/racers.vehGroup.json'));
 check(true, 'core JSON parses');
 
 if (failures.length) {

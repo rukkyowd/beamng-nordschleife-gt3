@@ -33,7 +33,7 @@ official lap timing.
 
 - **BeamNG.drive** (current release, Windows/Linux)
 - **Civetta Scintilla** — base-game vehicle
-- **Nürburgring Nordschleife** — `gheo_nordschleife_2026` (or the `ks_nord` map data it builds on)
+- **Nürburgring Nordschleife** — `gheo_nordschleife_2026` (Gheo's 2026 level, which supersedes the older `ks_nord` map release)
 - **Kagoni's Tyre Simulation v1.5** — `Kagoni_Tyre_Simulation_v150_PUBLIC_HOTFIX2.zip` (or a newer `1.5.x`)
 
 ---
@@ -216,19 +216,38 @@ mod_info/     BeamNG mod-manager metadata (do not rename)
 This is a working calibration project, not a finished product. `docs/STATE.md`
 is the running engineering log; read it before trusting any number below.
 
-- The solo controller can lap quickly but is still being tuned: recent runs lose
-  time to the reference lap in braking and edge control rather than pace.
-- The battle layer used to be almost inert in a train. In 59,951 captured battle
+- Pace has moved well past the lap this package used to quote. The comparison
+  reference is the 7:10.5 calibration lap, **430.464 s**; 441.313 s is 10.85 s
+  slower and is history, and the offline steady model is 404.76 s. The best
+  clean solo lap is **418.950 s**, every sector quicker than the 422.039 s lap
+  it was compared against, with zero off-track samples and +0.229 m minimum
+  body margin. Single laps sit under the 420.000 s interim gate, so it is
+  reached once rather than established.
+- Braking is the measured loss, and neither fix for it is proven. A whole-lap
+  census of the 432.950 s field lap shows 94.32 s of applied brake across 137
+  applications — 59 under 0.30 s, 38 under 0.15 s, median 0.36 s — which is
+  pressure stabbing rather than lifting, and one application starting 0.4 m
+  from its corner. The lift ladder recorded zero activations; the brake-entry
+  margin retired in all three live attempts before it activated. Carrying speed
+  into the banked Karussell is a separate stability failure, not a time loss.
+- The battle layer used to be almost inert in a train: in 59,951 captured battle
   frames it ran clear 44.9%, **follow 34.7%**, formation 16.8%, hold-lane 3.1%,
-  **attack 0.5%**, **defend 0.0%**. Since then the pass sizing for stopped cars,
-  the anchored pass lane, an independent defence decision and the corner attack
-  lines were reworked, and the trailing car now backs off to a gap where a line
-  exists instead of following nose-to-tail. Those changes are verified offline
-  and in synthetic sweeps only — they have **not** yet been measured in a driven
-  run.
+  **attack 0.5%**, **defend 0.0%**. It is no longer inert, and it still does not
+  pass. In staged run `20261206T180624Z_66274292` the fastest car closed 40.7 m
+  to 0.8 m, spent 5.5 s alongside, committed four passes and was **never ahead
+  in 1,238 paired samples**; its rejections were 180
+  `insufficient_pass_distance` against 0 `no_exit_advantage`, while the leader
+  stayed in `clear` for 1,127 of those samples with a car 0.8 m behind it.
+  Extending the runway was tried and reverted (five commitments, ahead in 0 of
+  1,397 samples, rejections up from 180 to 244). The pass is now decided by
+  predicted arrival time at a corner exit and the straight after it, with
+  defence armed by gap and closing rate — verified offline and in fixtures only;
+  the staged run that grades it has not been done.
 - Known jam source still open: `outside_tracking_envelope` in
   `raceSoloPlanner.lua` can commit a car to a lane that ends in a hard stop
-  behind the car ahead.
+  behind the car ahead. It now costs 2.4 s on a field lap where pre-fix runs
+  spent 24.6 s there and left the road, but a stopped car still parks the field
+  — 39.20 s under 5 km/h at Hatzenbach in `20261205T080512Z_45824949`.
 
 ---
 

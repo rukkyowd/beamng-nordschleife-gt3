@@ -88,6 +88,7 @@ assert.strictEqual(scope.cameraReady('pit'), true);
 assert.strictEqual(scope.cameraReady('frame'), true);
 assert.strictEqual(scope.cameraReady('trackside'), false);
 assert.strictEqual(scope.cameraReady('chase'), false);
+assert.strictEqual(scope.cameraReady('cockpit'), false, 'the cockpit waits for the car');
 assert.ok(/ready/.test(scope.cameraHint({mode: 'trackside', label: 'Trackside'})),
   'a disabled mode must say why');
 app.send(session({ready: true, camera: 'pit'}));
@@ -131,6 +132,31 @@ calls = [];
 scope.togglePreview();
 assert.strictEqual(scope.previewOnly, true);
 assert.strictEqual(calls.length, 0, 'the preview toggle must not touch the camera');
+scope.togglePreview();
+
+// The cockpit is the garage front door: two screens, a closed card, and a
+// click that opens the right-hand drawer on the wide Pit box.
+app.send(session({camera: 'cockpit', ready: true}));
+assert.strictEqual(scope.garageCardOpen, false, 'the card must start closed');
+assert.ok(scope.garageCameras.some(function (c) { return c.mode === 'cockpit'; }),
+  'the camera rail must offer the cockpit');
+assert.strictEqual(scope.cameraReady('cockpit'), true);
+calls = [];
+scope.openGarageCard('setup');
+assert.strictEqual(scope.garageCardOpen, true, 'a car screen must open the card');
+assert.strictEqual(scope.garageCardFocus, 'setup', 'the car screen opens the setup sheet');
+assert.ok(calls.indexOf('extensions.gt3SessionFlow.setCamera(7,"pit")') >= 0,
+  'a screen click must seat the wide pit box: ' + calls.join(' | '));
+scope.closeGarageCard();
+assert.strictEqual(scope.garageCardOpen, false, 'View bay must close the card');
+calls = [];
+scope.openGarageCard('session');
+assert.strictEqual(scope.garageCardFocus, 'session', 'the session screen opens the brief');
+assert.ok(calls.indexOf('extensions.gt3SessionFlow.setCamera(7,"pit")') >= 0,
+  'the session screen must ease to the pit box too');
+// A fresh session starts closed, whatever the previous card did.
+app.send(session({token: 8, camera: 'cockpit'}));
+assert.strictEqual(scope.garageCardOpen, false, 'a fresh session must start closed');
 
 // The rail auto-dims after four seconds and wakes on interaction.
 app.advance(4100);
@@ -144,4 +170,73 @@ scope.dumpGarageLog();
 assert.ok(calls.indexOf('extensions.gt3SessionFlow.dumpLog()') >= 0,
   'the diagnostics dump must reach the engine log');
 
-console.log('PASS garage rail: payload state, six modes, targets, angles, preview, auto-dim, dump');
+// Tyres: the payload drives the card and a click reaches the engine through
+// KTS, with 'auto' standing in for the per-wheel preheat target.
+app.send(session({tyres: {available: true, compound: 'soft', preheatMode: 'quick', preheatTemp: 105}}));
+assert.strictEqual(scope.tyres.available, true);
+assert.strictEqual(scope.tyres.compound, 'soft');
+assert.strictEqual(scope.tyres.preheatMode, 'quick');
+assert.strictEqual(scope.tyres.preheatTemp, 105);
+// The as-it-sits panel reads the same state: compound tone, preheat label and
+// the position of an explicit target in the 60-200 C range.
+assert.strictEqual(scope.compoundTone('supersoft'), 'ty-supersoft');
+assert.strictEqual(scope.compoundTone(null), 'ty-none');
+assert.strictEqual(scope.preheatLabel(), 'Quick \u00B7 105 \u00B0C');
+calls = [];
+scope.setTyreCompound('hard');
+assert.ok(calls.indexOf('extensions.gt3SessionFlow.setCompound(7,"hard")') >= 0,
+  'a compound click must send only the compound: ' + calls.join(' | '));
+assert.strictEqual(calls.length, 1, 'a compound click must not resend preheat: ' + calls.join(' | '));
+calls = [];
+scope.stepPreheatTemp(5);
+assert.ok(calls.indexOf('extensions.gt3SessionFlow.setPreheatTemp(7,110)') >= 0,
+  'the preheat stepper must send only the target: ' + calls.join(' | '));
+assert.strictEqual(calls.length, 1, 'a temperature step must not resend the compound');
+calls = [];
+scope.setTyreCompound('intermediate');
+assert.strictEqual(calls.length, 0, 'an unknown compound must not be sent');
+// The rail is inert without KTS, and says so through `available`.
+app.send(session({tyres: {available: false, compound: 'medium', preheatMode: 'soaked', preheatTemp: null}}));
+calls = [];
+scope.setTyreCompound('soft');
+scope.setTyrePreheat('quick');
+assert.strictEqual(calls.length, 0, 'KTS-less tyres must not send engine calls');
+// No explicit target travels as 'auto' so Lua can fall back to the per-wheel one.
+app.send(session({tyres: {available: true, compound: 'medium', preheatMode: 'soaked', preheatTemp: 105}}));
+scope.tyres.preheatTemp = null;
+calls = [];
+scope.setTyrePreheat('cold');
+assert.ok(calls.indexOf('extensions.gt3SessionFlow.setPreheatMode(7,"cold")') >= 0,
+  'a preheat click must send only the mode: ' + calls.join(' | '));
+assert.strictEqual(calls.length, 1, 'a preheat click must not resend the compound');
+// Stepping and then clearing returns to the per-wheel default.
+scope.tyres.preheatTemp = 110;
+calls = [];
+scope.clearPreheatTemp();
+assert.strictEqual(scope.tyres.preheatTemp, null);
+assert.strictEqual(scope.preheatLabel(), 'Cold \u00B7 auto');
+assert.ok(calls.indexOf('extensions.gt3SessionFlow.setPreheatTemp(7,"auto")') >= 0,
+  'clearing the target must send auto: ' + calls.join(' | '));
+
+// A lap on another compound is a different car: no versus-previous delta, and
+// the card names the compound it declined to compare.
+app.send(session({
+  tyres: {available: true, compound: 'medium', preheatMode: 'soaked', preheatTemp: null},
+  garage: {setup: {fuel: 40, bias: 60, tc: 7, abs: 3, frontPressure: 29, rearPressure: 29, wing: 8}},
+  lastRun: {compound: 'soft', driver: 'human', bestLap: 420, fuelUsed: 8, setup: {}},
+  history: [{track: 'nord', driver: 'human', bestLap: 418, fuelUsed: 8, compound: 'soft'}]
+}));
+assert.strictEqual(scope.runView.lapDeltaText, '', 'a lap on another compound must not produce a delta');
+assert.strictEqual(scope.runView.fuelDeltaText, '', 'a lap on another compound must not produce a fuel delta');
+assert.ok(/Soft/.test(scope.runView.compoundText),
+  'the card must name the compound it skipped: ' + scope.runView.compoundText);
+// Same compound compares as before.
+app.send(session({
+  tyres: {available: true, compound: 'soft', preheatMode: 'quick', preheatTemp: 105},
+  lastRun: {compound: 'soft', driver: 'human', bestLap: 420, fuelUsed: 8, setup: {}},
+  history: [{track: 'nord', driver: 'human', bestLap: 418, fuelUsed: 8, compound: 'soft'}]
+}));
+assert.ok(/vs previous/.test(scope.runView.lapDeltaText), 'the same compound must still compare');
+assert.strictEqual(scope.runView.compoundText, '');
+
+console.log('PASS garage rail: payload state, seven modes, targets, angles, preview, auto-dim, dump, tyres');

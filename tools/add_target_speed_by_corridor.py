@@ -62,7 +62,7 @@ def main() -> int:
     parser.add_argument(
         "model",
         nargs="?",
-        default="levels/ks_nord/scenarios/gt3_ai_model.json",
+        default="levels/gheo_nordschleife_2026/scenarios/gt3_ai_model.json",
         help="Path to gt3_ai_model.json",
     )
     parser.add_argument("--check", action="store_true", help="Validate only; do not write")

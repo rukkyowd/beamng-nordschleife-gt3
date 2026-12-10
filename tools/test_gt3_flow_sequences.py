@@ -394,17 +394,32 @@ map.safeTeleport=function(id,x,y,z)
   assert(id==1, 'only the supplied car can be placed on a solo grid')
   positioned=vec3(x,y,z)
 end
-player.getPosition=function() return positioned end
+player.getPosition=function() return positioned or vec3(0,0,0) end
 -- Before the grid is armed the session has no slots yet, and the garage pit
 -- box still frames the car, so the stub keeps its own heading.
 player.getDirectionVector=function() return (f.slots and f.slots[1] and f.slots[1].dir) or vec3(0,1,0) end
 player.getVelocity=function() return velocity or vec3(0,0,0) end
 player.applyClusterVelocityScaleAdd=function(_,_,_,x,y,z) velocity=vec3(x,y,z) end
+player.queueLuaCommand=function(self,command)
+  self.commands[#self.commands+1]=command
+  -- The launch pulls away on its own throttle; this harness has no engine.
+  if command:find("setGearboxMode('arcade')",1,true) then velocity=vec3(0,1.6,0) end
+end
+f:update(.4)
+assert(f.phase=='LAUNCH', 'the start must pull the car out first, not teleport: '..tostring(f.phase))
+assert(not f.launchRoll, 'the roll must wait for the car to report its release')
+sessionModule.launchReleased(f.token,f.launchAttempt)
+assert(f.launchReleased)
+f:update(3.8)
+assert(player:getVelocity():length()>1, 'the launch must pull the car away')
+assert(f.phase=='LAUNCH' and f.launchCut, 'the cut must cover the grid teleport')
 f:update(.4)
 assert(f.phase=='STAGING_ROLLING' and #f.slots==1 and f.slots[1].leader==nil)
 f:update(.4)
 assert(solo.formation and not solo.raceActive)
 sessionModule.gearConfirmed(f.token,1,3)
+f:update(.01)
+assert(sessionModule.formationReleased(f.token,1))
 f:update(.01)
 assert(f.phase=='ROLLING_COUNTDOWN' and math.abs(player:getVelocity():length()*3.6-110)<.001)
 raceNode:work()

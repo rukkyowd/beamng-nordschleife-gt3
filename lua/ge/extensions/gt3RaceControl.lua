@@ -447,6 +447,8 @@ end
 local function buildV4(state)
   local vehicles = state.vehicles or {}
   local totalLaps = state.totalLaps or 3
+  local stateName = state.state or (state.raceActive and 'racing' or 'grid')
+  local grid = stateName == 'grid'
   local playerV, playerId
   local standings = {}
 
@@ -459,13 +461,17 @@ local function buildV4(state)
     if v2no ~= nil and tostring(v2no) == tostring(v.id) then v2no = nil end
     local name = (v.driverName and v.driverName ~= ('Car ' .. tostring(v.id))) and v.driverName
       or ('GT3 ' .. string.format('%02d', order or 1))
+    local gap, interval = v.gapToLeader, v.interval
+    -- A parked grid has no gaps yet; leave them nil so the panels print an em
+    -- dash instead of +0.000 for every car.
+    if not grid then gap, interval = gap or 0, interval or 0 end
     standings[#standings + 1] = {
       id = v.id,
       pos = not v.dnf and (v.position or i) or nil,
       no = v2no or no,
       name = name,
-      gap = v.gapToLeader or 0,
-      interval = v.interval or 0,
+      gap = gap,
+      interval = interval,
       lap = v.lap,
       lapFrac = v.lapFrac,
       node = v.lastNode,
@@ -506,8 +512,8 @@ local function buildV4(state)
     end
   end
 
-  local stateName = state.state or (state.raceActive and 'racing' or 'grid')
-  local leaderLap = state.leaderLap or (standings[1] and standings[1].lap) or 1
+  local leaderLap
+  if not grid then leaderLap = state.leaderLap or (standings[1] and standings[1].lap) or 1 end
   local sessionFinished = stateName == 'finished'
   -- The player's own finish time, not the leader's session clock. A finished
   -- player without a stamped totalTime falls back to the session time.
@@ -618,6 +624,8 @@ local function buildV4(state)
     else
       flags = { session = 'green' }
     end
+  elseif stateName == 'grid' then
+    flags = { session = 'grid' }
   end
 
   return {

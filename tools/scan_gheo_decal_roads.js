@@ -22,8 +22,8 @@
 const fs = require('fs');
 const path = require('path');
 
-const UNPACKED_MAP_BASE = 'C:/Users/Paul/AppData/Local/BeamNG/BeamNG.drive/current/mods/unpacked/Gheo_Nordschleife_2026V27082026';
-const NORDS_ITEMS_FILE = path.join(UNPACKED_MAP_BASE, 'levels/Gheo_Nordschleife_2026/main/MissionGroup/obj/Nav/Nords/items.level.json');
+const UNPACKED_MAP_BASE = 'C:/Users/Paul/AppData/Local/BeamNG/BeamNG.drive/current/mods/unpacked/Gheo_Nordschleife_2026V05112026';
+const NORDS_ITEMS_FILE = path.join(UNPACKED_MAP_BASE, 'levels/Gheo_Nordschleife_2026/main/MissionGroup/OBJs/Nav/Nords/items.level.json');
 
 const MOD_BASE = 'C:/Users/Paul/AppData/Local/BeamNG/BeamNG.drive/current/mods/unpacked/scintillagt3races';
 const MOD_MISSION_DIR = path.join(MOD_BASE, 'gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla');

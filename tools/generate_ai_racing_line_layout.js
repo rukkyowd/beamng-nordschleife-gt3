@@ -1,9 +1,9 @@
 const fs = require('fs');
 const path = require('path');
 
-const DEFAULT_SOURCE = path.join('levels', 'ks_nord', 'scenarios', 'nordschleife_optimized.race.json');
-const DEFAULT_OUTPUT_SVG = path.join('levels', 'ks_nord', 'scenarios', 'gt3_track_layout_ai_racing_line.svg');
-const DEFAULT_OUTPUT_JSON = path.join('levels', 'ks_nord', 'scenarios', 'gt3_track_layout_ai_racing_line.summary.json');
+const DEFAULT_SOURCE = path.join('levels', 'gheo_nordschleife_2026', 'scenarios', 'nordschleife_optimized.race.json');
+const DEFAULT_OUTPUT_SVG = path.join('levels', 'gheo_nordschleife_2026', 'scenarios', 'gt3_track_layout_ai_racing_line.svg');
+const DEFAULT_OUTPUT_JSON = path.join('levels', 'gheo_nordschleife_2026', 'scenarios', 'gt3_track_layout_ai_racing_line.summary.json');
 
 const WIDTH = 2200;
 const HEIGHT = 1500;

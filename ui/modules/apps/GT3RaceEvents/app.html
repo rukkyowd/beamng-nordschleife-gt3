@@ -1,10 +1,40 @@
 <div class="gt3events">
 <link rel="stylesheet" href="/ui/modules/apps/GT3Shared/gt3-theme.css">
-<link rel="stylesheet" href="/ui/modules/apps/GT3RaceEvents/session.css?v=dbf1c12740">
+<link rel="stylesheet" href="/ui/modules/apps/GT3RaceEvents/session.css?v=0f8df04491">
 
 <div class="garage-view" ng-if="session.phase === 'GARAGE_WARMUP'">
-  <section class="garage-card" ng-if="!previewOnly" ng-class="{waiting:session.waiting}" aria-labelledby="gt3-garage-title" ng-attr-aria-busy="{{session.waiting}}">
-    <aside class="gc-brief">
+  <div class="garage-screens" ng-if="!garageCardOpen && !previewOnly && session.ready && garageCamera === 'cockpit' && garage.setup">
+    <button class="garage-screen gs-car" type="button" ng-click="openGarageCard('setup')" aria-label="Open the car setup">
+      <i class="gs-bezel" aria-hidden="true"></i>
+      <span class="gs-kick">CAR <b>GT3</b></span>
+      <span class="gs-title">Scintilla</span>
+      <span class="gs-grid">
+        <span><i>Fuel</i><b>{{garage.setup.fuel | number:0}} <em>L</em></b></span>
+        <span><i>Bias</i><b>{{garage.setup.bias}}<em>%</em></b></span>
+        <span><i>TC</i><b>{{garage.setup.tc}}</b></span>
+        <span><i>ABS</i><b>{{garage.setup.abs}}</b></span>
+        <span><i>Wing</i><b>{{garage.setup.wing}}</b></span>
+        <span><i>Press</i><b>{{garage.setup.frontPressure}}/{{garage.setup.rearPressure}}</b></span>
+      </span>
+      <span class="gs-foot"><em>{{compoundLabel(tyres.compound)}}</em><b>Open setup</b></span>
+    </button>
+    <button class="garage-screen gs-session" type="button" ng-click="openGarageCard('session')" aria-label="Open the session">
+      <i class="gs-bezel" aria-hidden="true"></i>
+      <span class="gs-kick">SESSION <b>Nord</b></span>
+      <span class="gs-title">P{{garage.slot}} <em>/ {{garage.gridSize}}</em></span>
+      <span class="gs-grid">
+        <span><i>Driver</i><b>{{garageDriver === 'ai' ? 'AI' : 'You'}}</b></span>
+        <span><i>Last run</i><b>{{session.lastRun ? runLap(session.lastRun.bestLap) : 'No run'}}</b></span>
+        <span><i>Fuel</i><b>{{fuelLaps() == null ? '--' : fuelLaps()}} <em>laps</em></b></span>
+        <span><i>Tyres</i><b>{{compoundLabel(tyres.compound)}}</b></span>
+      </span>
+      <span class="gs-foot"><em>{{session.waiting ? 'Applying setup' : 'Ready'}}</em><b>Open session</b></span>
+    </button>
+  </div>
+  <button class="garage-drawer-toggle" type="button" ng-if="garageCardOpen" ng-click="closeGarageCard()">View bay</button>
+  <button class="garage-drawer-toggle" type="button" ng-if="!garageCardOpen && garageCamera !== 'cockpit'" ng-click="openGarageCard('session')">Garage</button>
+  <section class="garage-card" ng-if="!previewOnly" ng-class="{waiting:session.waiting, open:garageCardOpen}" aria-labelledby="gt3-garage-title" ng-attr-aria-busy="{{session.waiting}}" ng-attr-aria-hidden="{{!garageCardOpen}}">
+    <aside class="gc-brief" ng-class="{door: garageCardFocus === 'session'}">
       <span class="gc-kick"><span class="gc-reg">N&uuml;rburgring </span>Nordschleife</span>
       <h2 id="gt3-garage-title" class="gc-title">GT3 Garage</h2>
       <p class="garage-status" ng-class="{busy:session.waiting, fault:session.error}" role="status">
@@ -32,10 +62,12 @@
         <dl class="gc-rows">
           <div ng-if="session.lastRun.gridSlot"><dt>Grid</dt><dd>P{{session.lastRun.gridSlot}} / {{session.lastRun.gridSize || garage.gridSize}}</dd></div>
           <div><dt>Best lap</dt><dd>{{runLap(session.lastRun.bestLap)}}</dd></div>
+          <div ng-if="session.lastRun.compound"><dt>Compound</dt><dd class="gc-toned" ng-class="compoundTone(session.lastRun.compound)">{{compoundLabel(session.lastRun.compound)}}</dd></div>
           <div ng-if="session.lastRun.fuelUsed != null"><dt>Fuel used</dt><dd>{{session.lastRun.fuelUsed | number:1}} L</dd></div>
         </dl>
         <p class="gc-note" ng-if="runView.pbText || runView.lapDeltaText || runView.fuelDeltaText"><span ng-if="runView.pbText">{{runView.pbText}}</span><span ng-if="runView.pbText && (runView.lapDeltaText || runView.fuelDeltaText)"> &middot; </span><span ng-if="runView.lapDeltaText">{{runView.lapDeltaText}}</span><span ng-if="runView.lapDeltaText && runView.fuelDeltaText"> &middot; </span><span ng-if="runView.fuelDeltaText">{{runView.fuelDeltaText}}</span></p>
         <p class="gc-note" ng-if="runView.changedText">Setup changed since that run</p>
+        <p class="gc-note" ng-if="runView.compoundText">{{runView.compoundText}}</p>
         <p class="gc-note" ng-if="session.lastRun.sectors">Gap to field best
           <span ng-repeat="(sector, delta) in session.lastRun.sectors" ng-if="delta"> S{{sector * 1 + (session.lastRun.sectors.length ? 1 : 0)}} {{sectorDelta(delta)}}</span>
         </p>
@@ -65,13 +97,31 @@
         </div>
       </section>
 
+      <section class="gc-block gc-carset" ng-if="garage.setup" ng-class="compoundTone(tyres.compound)">
+        <h3 class="gc-head">As it sits</h3>
+        <div class="gc-setrow">
+          <div class="gc-carsvg" role="img"
+            ng-attr-aria-label="{{'Tyres: ' + compoundLabel(tyres.compound) + ' on all four corners, preheat ' + preheatLabel()}}">
+            <span class="gc-carbody"></span>
+            <span class="gc-cartyre fl"></span>
+            <span class="gc-cartyre fr"></span>
+            <span class="gc-cartyre rl"></span>
+            <span class="gc-cartyre rr"></span>
+          </div>
+          <dl class="gc-tyrefacts">
+            <div><dt>Set</dt><dd class="gc-toned" ng-class="compoundTone(tyres.compound)">{{compoundLabel(tyres.compound)}}</dd></div>
+            <div><dt>Preheat</dt><dd>{{preheatLabel()}}</dd></div>
+          </dl>
+        </div>
+      </section>
+
       <div class="gc-brieffoot">
         <button class="gc-link" type="button" ng-click="toggleDriverProfile()"
           ng-attr-aria-pressed="{{session.intent.driverProfile}}">{{session.intent.driverProfile ? 'Driver HUD' : 'Broadcast HUD'}}</button>
       </div>
     </aside>
 
-    <div class="gc-sheet">
+    <div class="gc-sheet" ng-class="{door: garageCardFocus === 'setup'}">
       <div class="gc-sheettop" ng-if="garage.setup">
         <div class="gc-sheetid">
           <span class="gc-kick">Setup</span>
@@ -109,6 +159,38 @@
           ng-disabled="session.waiting"
           ng-attr-title="{{'Fuel shown in ' + (units.volume === 'gal' ? 'gallons' : 'litres')}}">{{units.volume === 'gal' ? 'gal' : 'L'}}</button>
         <span class="gc-actsnote" role="status" ng-if="presetNote">{{presetNote}}</span>
+      </div>
+
+      <div class="gc-tyres" ng-if="garage.setup">
+        <h3 class="gc-head">Tyres<span class="gc-tyresrc" ng-if="!tyres.available">KTS not loaded</span></h3>
+        <div class="gc-tyreline">
+          <span class="gc-label">Compound</span>
+          <div class="gc-tyrebtns gc-tyrecmp" role="group" aria-label="Tyre compound">
+            <button type="button" ng-repeat="c in tyres.compounds track by c.id"
+              ng-class="compoundTone(c.id)"
+              ng-attr-aria-pressed="{{tyres.compound === c.id}}" ng-attr-title="{{c.label}}"
+              ng-click="setTyreCompound(c.id)" ng-disabled="session.waiting || !tyres.available">{{c.short}}</button>
+          </div>
+        </div>
+        <div class="gc-tyreline">
+          <span class="gc-label">Preheat</span>
+          <div class="gc-tyrebtns" role="group" aria-label="Tyre preheat">
+            <button type="button" ng-repeat="p in tyres.preheats track by p.id"
+              ng-attr-aria-pressed="{{tyres.preheatMode === p.id}}" ng-attr-title="{{p.label}}"
+              ng-click="setTyrePreheat(p.id)" ng-disabled="session.waiting || !tyres.available">{{p.short}}</button>
+          </div>
+          <span class="gc-step gc-tyretemp"
+            ng-attr-title="{{tyres.preheatTemp == null ? 'Per-wheel default target' : 'Preheat target'}}">
+            <button type="button" class="gc-stepbtn" aria-label="Lower preheat temperature"
+              ng-click="stepPreheatTemp(-5)" ng-disabled="session.waiting || !tyres.available">&#8249;</button>
+            <b>{{tyres.preheatTemp == null ? 'auto' : tyres.preheatTemp}}</b><i ng-if="tyres.preheatTemp != null">&deg;C</i>
+            <button type="button" class="gc-stepbtn" aria-label="Raise preheat temperature"
+              ng-click="stepPreheatTemp(5)" ng-disabled="session.waiting || !tyres.available">&#8250;</button>
+          </span>
+          <button class="gc-link gc-typereset" type="button" ng-if="tyres.preheatTemp != null"
+            ng-click="clearPreheatTemp()" ng-disabled="session.waiting || !tyres.available"
+            title="Use the per-wheel default target">auto</button>
+        </div>
       </div>
 
       <div class="gc-groups" ng-if="garage.setup">
@@ -261,7 +343,7 @@
       <span class="gt3-results-note" role="status" ng-if="runNote">{{runNote}}</span>
     </footer>
   </dialog>
-  <aside class="garage-preview" ng-if="session && session.phase === 'GARAGE_WARMUP'" aria-label="Garage camera">
+  <aside class="garage-preview" ng-if="session && session.phase === 'GARAGE_WARMUP' && !garageCardOpen" ng-class="{cockpit: garageCamera === 'cockpit'}" aria-label="Garage camera">
     <button class="garage-preview-toggle" type="button" ng-if="session.ready" ng-click="togglePreview()"
       ng-attr-aria-pressed="{{previewOnly}}" ng-disabled="session.waiting">{{previewOnly ? 'Exit preview' : 'Fullscreen preview'}}</button>
     <div class="garage-camera" ng-class="{compact:previewOnly, dim:railDim}" role="group" aria-label="Camera"
@@ -302,7 +384,7 @@
 <div class="rolling-reveal" ng-class="{covered:session.startCover}" ng-attr-aria-hidden="{{!session.startCover}}">
   <div class="rolling-reveal-content" role="status">
     <strong>Rolling start</strong>
-    <span>{{session.waiting ? 'Applying setup' : 'Placing the grid'}}</span>
+    <span>Placing the grid</span>
   </div>
 </div>
 

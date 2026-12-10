@@ -40,6 +40,7 @@ M._gt3Racecraft=require('gt3/nativeRacecraft')
 M._gt3AxleBrake=require('gt3/nativeAxleBrakeControl')
 M._gt3SlidePower=require('gt3/nativeSlidePower')
 M._gt3LineTracking=require('gt3/nativeLineTracking')
+M._gt3LaunchSteering=require('gt3/nativeLaunchSteering')
 M._gt3TirePeakBudget=require('gt3/nativeTirePeakBudget')
 M._gt3Health = require("gt3/nativeRaceHealth")
 M._gt3Coast = require("gt3/nativeCoastPlanner")
@@ -441,6 +442,52 @@ resetParameters()
 
 local function setParameters(data)
   tableMerge(parameters, data)
+end
+
+-- Why the standalone planner is not running. The formation handshake lives
+-- after this check, so a blocked planner is also why third gear is never
+-- selected. The probe below reports the same reason.
+M._formationBlocked=function()
+  if not parameters.gt3StandaloneSoloEnabled then return 'standalone_disabled' end
+  if M.mode~='manual' then return 'standalone_ai_mode' end
+  if M.speedMode and M.speedMode~='off' then return 'standalone_speed_override' end
+  if not M._gt3Surface.activeForce(parameters) or not M._gt3Surface.activeLine(parameters) then
+    return 'standalone_surface_unavailable'
+  end
+end
+
+-- One short line per change while a formation start waits for third gear. The
+-- card and the beacon log then name the blocker (planner state, gearbox mode,
+-- gear and target, freeze), not only "third gear was not confirmed".
+M._reportFormationGear=function(session, blocked)
+  local main=controller.mainController
+  local okGear,gearbox=pcall(powertrain.getDevice,'gearbox')
+  if not okGear then gearbox=nil end
+  local frozen='?'
+  if controller.getFreeze then
+    local ok,value=pcall(controller.getFreeze)
+    if ok then frozen=tostring(value) end
+  end
+  local report=string.format('gear=%s target=%s max=%s mode=%s ai=%s frozen=%s kmh=%.0f blocked=%s',
+    tostring(gearbox and gearbox.gearIndex),tostring(gearbox and gearbox.targetGearIndex),
+    tostring(gearbox and gearbox.maxGearIndex),
+    tostring(electrics.values.gearboxMode or (main and main.gearboxBehavior)),
+    tostring(M.mode),frozen,(ego.speed or 0)*3.6,tostring(blocked or 'none'))
+  local key=tostring(session.token)..'|'..report
+  if key==M.gt3GearReport then return end
+  M.gt3GearReport=key
+  obj:queueGameEngineLua(string.format("extensions.gt3SessionFlow.gearProbe(%d,%d,'%s')",
+    session.token,objectId,report))
+end
+
+-- Called from the queued formation command. That command runs even when the
+-- car's AI mode is disabled, which is the player's normal state before the
+-- start; updateGFX is switched to nop in that state and cannot report.
+M.reportGt3FormationGear=function()
+  local session=M.gt3SessionPace
+  if session and session.mode=='formation' and not session.gearConfirmed then
+    M._reportFormationGear(session,M._formationBlocked())
+  end
 end
 
 function M._applyGt3SessionSettings()
@@ -5727,6 +5774,18 @@ M._gt3SoloOpponents=function(snapshotTime)
   end
   return list
 end
+-- The launch's own throttle: cleared by the cut, so the grid never inherits it.
+-- Starting a drive resets the straight-out distance the guide is measured from.
+M.setGt3LaunchDrive=function(throttle)
+  if throttle and not M.gt3LaunchDrive then M.gt3LaunchOrigin = nil end
+  M.gt3LaunchDrive = throttle
+end
+-- The heading the car turns onto after it has left the box, and how far it
+-- drives straight first.
+M.setGt3LaunchGuide=function(yaw, distance)
+  M.gt3LaunchYaw, M.gt3LaunchSteerAt = yaw, distance
+  if yaw == nil then M.gt3LaunchOrigin = nil end
+end
 M.setGt3SessionPace=function(mode, speed, lane, leader, token, delay)
   M.gt3TacticalDelay = not mode and speed or nil
   M.gt3SessionPace = mode and {mode=mode,speed=speed,lane=lane,leader=leader,token=token,delay=delay} or nil
@@ -5743,13 +5802,7 @@ M._stepGt3SoloPlanner=function()
   local measure=parameters.gt3MeasureStandaloneCost and os.clock()
   local previous=M.gt3SoloPlanState
   M.gt3SoloPlanState=nil
-  local blocked
-  if not parameters.gt3StandaloneSoloEnabled then blocked='standalone_disabled'
-  elseif M.mode~='manual' then blocked='standalone_ai_mode'
-  elseif M.speedMode and M.speedMode~='off' then blocked='standalone_speed_override'
-  elseif not M._gt3Surface.activeForce(parameters) or not M._gt3Surface.activeLine(parameters) then
-    blocked='standalone_surface_unavailable'
-  end
+  local blocked=M._formationBlocked()
   if blocked then
     if parameters.gt3SoloBattleEnabled and ((previous and previous.active) or M.gt3SoloReacquire) then
       M.gt3SoloReacquire=3
@@ -5970,6 +6023,24 @@ local function updateGFX(dtGFX)
   if pace and pace.mode=='warmup' then
     pace.elapsed=(pace.elapsed or 0)+dt
     pace.target=M._gt3SoloPlanner.warmupSpeed(pace)
+  end
+
+  -- The launch drives out of the pit box on a light throttle and turns onto
+  -- the lane. A one-shot input event only lives a frame, so the session sets a
+  -- value the car applies every frame until the cut clears it.
+  if M.gt3LaunchDrive then
+    local steer, throttle = 0, M.gt3LaunchDrive
+    -- The box opens across the pit lane, so the launch drives straight out for
+    -- a few metres and then follows the lane heading instead of the wall.
+    if M.gt3LaunchYaw then
+      local pos = obj:getPosition()
+      if not M.gt3LaunchOrigin then M.gt3LaunchOrigin = vec3(pos) end
+      if M._gt3LaunchSteering.due(M.gt3LaunchOrigin, pos, M.gt3LaunchSteerAt) then
+        steer, throttle = M._gt3LaunchSteering.command(M.gt3LaunchYaw, obj:getDirectionVector(), throttle)
+      end
+    end
+    driveCar(steer, throttle, 0, 0)
+    return
   end
 
   -- Run before map/route/ignition early returns, including route-done holds.

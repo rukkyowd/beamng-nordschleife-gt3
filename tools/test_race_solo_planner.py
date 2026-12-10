@@ -308,6 +308,42 @@ local sliding=pilot.step(surface,ego,.04,0,1,tires)
 assert(sliding.edgeBrake>.2 and sliding.brake<sliding.edgeBrake*.75 and sliding.throttle==0,
   'release brake pressure to recover lateral grip during an outward slide')
 ego.vel.y=0
+-- The edge response arms on the forecast body margin the car still has, not
+-- on the deficit that only turns negative once 0.65 m of it is spent, and its
+-- brake starts while the margin is still closing instead of after it is gone.
+lateralCurve=0
+ego.pos.x=0
+ego.speed,ego.vel.x=50,50
+ego.pos.y,ego.vel.y=1.20,1.60
+pilot.reset()
+local closingEdge=pilot.step(surface,ego,.04,0,1,tires)
+assert(closingEdge.edgeDeficit>0 and closingEdge.projectedEdgeMargin<.95
+  and closingEdge.edgeClosingMarginM>.5 and closingEdge.edgeArmed,
+  'outward drift arms the edge response while the body still has margin')
+assert(closingEdge.edgeBrake==0,
+  'a closing forecast alone must not brake a car that still has road in hand')
+ego.pos.y,ego.vel.y=1.20,0
+pilot.reset()
+local parkedEdge=pilot.step(surface,ego,.04,0,1,tires)
+assert(parkedEdge.edgeDeficit>0 and not parkedEdge.edgeArmed,
+  'a car standing close to the edge is not braked for geometry alone')
+ego.speed,ego.vel.x=55,55
+ego.pos.y,ego.vel.y=2.40,2.0
+pilot.reset()
+local armedEdgeBrake
+for _=1,4 do armedEdgeBrake=pilot.step(surface,ego,.04,0,1,tires) end
+assert(armedEdgeBrake.edgeMargin<.95 and armedEdgeBrake.edgeArmed and armedEdgeBrake.edgeBrake==0,
+  'arming the edge response must not add pedal while the correction still recovers')
+ego.pos.y,ego.vel.y=2.40,2.5
+pilot.reset()
+local spentEdgeBrake
+for _=1,4 do spentEdgeBrake=pilot.step(surface,ego,.04,0,1,tires) end
+assert(spentEdgeBrake.edgeArmed and spentEdgeBrake.edgeBrake>0 and spentEdgeBrake.brake>0,
+  'the edge brake still starts once the corrected path runs past the edge')
+ego.pos.y,ego.vel.y=0,0
+ego.speed,ego.vel.x=55,55
+lateralCurve=0
+
 local reference=surface.sampleAtStation(0)
 local sampleAtStation=surface.sampleAtStation
 surface.sampleAtStation=function(s)
@@ -564,6 +600,31 @@ for _,scenario in ipairs(stableCases) do
   same(approachPedal('stable',unpack(scenario,1,6)),default)
   stableTrace[#stableTrace+1]=default
 end
+-- Past roughly eight degrees of body slip the car is rotating, not slowing:
+-- the first reference attempt held 0.66 brake through a -10.5 degree slide at
+-- 182 km/h and left the road 8.5 m off its line. The pedal has to bleed there.
+local settledPedal=approachPedal(nil,160,55,.6)
+local slidingPedal=approachPedal(nil,160,55,.6,nil,9)
+local deepSlidePedal=approachPedal(nil,160,55,.6,nil,12)
+assert(settledPedal.slipBleed==nil and settledPedal.brake>=.6,
+  'a settled car keeps the brake it asked for')
+assert(slidingPedal.slipBleed and slidingPedal.slipBleed>.4
+  and slidingPedal.brake<settledPedal.brake,
+  'body slip past eight degrees bleeds the pedal instead of adding pressure')
+assert(deepSlidePedal.slipBleed==1 and deepSlidePedal.brake<slidingPedal.brake,
+  'past ten degrees the pressure is released')
+-- That bleed used to swallow the edge response as well: from 7,006 to 7,010 m
+-- in 20261207T174242Z the pedal sat at 0.00 while edgeBrake asked 0.28 with the
+-- body 4.5 m outside the road. The bleed may only remove the speed demand.
+pilot.reset()
+ego.pos,ego.speed,ego.vel=vector(160,2.40,0),55,vector(55,12,0)
+local edgeFromSlide
+for _=1,6 do edgeFromSlide=pilot.step(surface,ego,.04,0,1,tires) end
+assert(edgeFromSlide.slipBleed==1 and edgeFromSlide.edgeBrake>.2,
+  'a deep outward slide still asks the edge response for pressure')
+assert(edgeFromSlide.edgeRequest and edgeFromSlide.edgeRequest>0
+  and edgeFromSlide.brake>=edgeFromSlide.edgeRequest*.9 and edgeFromSlide.brake>.02,
+  'full slip bleed must not zero the edge brake')
 local stable=approachPlan('stable',1,true)
 for _,row in ipairs(stable.rows) do
   stableTrace[#stableTrace+1]={row.ceiling,row.speedSq,row.reachableSq,row.limit,row.gripReserve}

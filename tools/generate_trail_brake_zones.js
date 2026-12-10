@@ -1,8 +1,19 @@
+/**
+ * Brake-zone detector for the aiRoad centerline.
+ *
+ * This yields curvature-peak zones (58 on the current map). The committed
+ * levels/gheo_nordschleife_2026/scenarios/trail_brake_zones.json does not come
+ * from this detector: it is a 73-corner export of gt3_ai_model.json's curated
+ * corner table, which uses apex stations with entry = apex - 85m, release =
+ * apex + 45m and strength = 35 x line-measured curvature. Do not regenerate
+ * over that file unless the curated table is being replaced on purpose.
+ */
+
 const fs = require('fs');
 const path = require('path');
 
-const DEFAULT_SOURCE = 'C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\mods\\unpacked\\ks_nord_v20231124_v2\\levels\\ks_nord\\main\\MissionGroup\\items.level.json';
-const DEFAULT_OUTPUT = path.join('levels', 'ks_nord', 'scenarios', 'trail_brake_zones.json');
+const DEFAULT_SOURCE = 'C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\mods\\unpacked\\Gheo_Nordschleife_2026V05112026\\levels\\Gheo_Nordschleife_2026\\main\\MissionGroup\\OBJs\\Nav\\Nords\\items.level.json';
+const DEFAULT_OUTPUT = path.join('levels', 'gheo_nordschleife_2026', 'scenarios', 'trail_brake_zones.json');
 
 const CONSTANTS = {
   TRAIL_BRAKE_ENABLED: true,
@@ -14,7 +25,9 @@ const CONSTANTS = {
 
 const CURVATURE_WINDOW = 2;
 const MERGE_DISTANCE = 80;
-const DUPLICATE_SAMPLE_DISTANCE = 0.5;
+const STATION_STEP = 12;
+// aiRoad node 54 is the T13 start-line zero the race and gt3_ai_model use.
+const START_NODE_INDEX = 54;
 
 function round(value, decimals = 3) {
   const factor = 10 ** decimals;
@@ -79,8 +92,8 @@ function getDriveableRoads(objects) {
 }
 
 function stitchRoads(roads) {
-  if (roads.length !== 3) {
-    throw new Error(`Expected exactly 3 driveable DecalRoads, found ${roads.length}`);
+  if (roads.length < 1) {
+    throw new Error(`Expected at least 1 driveable DecalRoad, found ${roads.length}`);
   }
 
   const firstRoad = roads.reduce((best, road) => (road.nodeCount > best.nodeCount ? road : best), roads[0]);
@@ -112,34 +125,47 @@ function stitchRoads(roads) {
 }
 
 function buildSamples(orderedRoads) {
-  const samples = [];
-  let station = 0;
-  let lastPoint = null;
-
+  const points = [];
   orderedRoads.forEach((road, orderIndex) => {
-    road.nodes.forEach((node, nodeIndex) => {
-      if (lastPoint) {
-        const segmentLength = dist3d(lastPoint, node);
-        if (segmentLength <= DUPLICATE_SAMPLE_DISTANCE) return;
-        station += segmentLength;
-      }
-
-      samples.push({
-        index: samples.length,
-        roadOrder: orderIndex,
-        roadPersistentId: road.persistentId,
-        nodeIndex,
-        station: round(station, 3),
-        x: round(node.x, 3),
-        y: round(node.y, 3),
-        z: round(node.z, 3),
-        width: round(node.width, 3),
-      });
-      lastPoint = node;
-    });
+    road.nodes.forEach((node) => points.push({ ...node, roadOrder: orderIndex, roadPersistentId: road.persistentId }));
   });
 
-  return samples;
+  // Launch laps from the start line and close the loop: the DecalRoad chain
+  // stops at the last node, so the final segment back to node 0 is implicit.
+  const startIndex = Math.min(START_NODE_INDEX, points.length - 1);
+  const loop = points.slice(startIndex).concat(points.slice(0, startIndex));
+  loop.push(loop[0]);
+
+  const cumulative = [0];
+  for (let i = 1; i < loop.length; i += 1) {
+    cumulative.push(cumulative[i - 1] + dist3d(loop[i - 1], loop[i]));
+  }
+  const totalLength = cumulative[cumulative.length - 1];
+
+  const samples = [];
+  let segment = 0;
+  for (let target = 0; target < totalLength; target += STATION_STEP) {
+    while (segment < loop.length - 2 && cumulative[segment + 1] < target) segment += 1;
+
+    const a = loop[segment];
+    const b = loop[segment + 1];
+    const segmentLength = cumulative[segment + 1] - cumulative[segment];
+    const t = segmentLength > 0 ? (target - cumulative[segment]) / segmentLength : 0;
+
+    samples.push({
+      index: samples.length,
+      roadOrder: a.roadOrder,
+      roadPersistentId: a.roadPersistentId,
+      nodeIndex: segment,
+      station: round(target, 3),
+      x: round(a.x + (b.x - a.x) * t, 3),
+      y: round(a.y + (b.y - a.y) * t, 3),
+      z: round(a.z + (b.z - a.z) * t, 3),
+      width: round(a.width + (b.width - a.width) * t, 3),
+    });
+  }
+
+  return { samples, totalLength };
 }
 
 function signedAngle(a, b, c) {
@@ -164,13 +190,13 @@ function curvatureAt(samples, index) {
   return Math.abs(signedAngle(prev, cur, next)) / span;
 }
 
-function findCurvatureCandidates(samples) {
+function findCurvatureCandidates(samples, minCurvature = CONSTANTS.TRAIL_BRAKE_MIN_CURVATURE) {
   const curvature = samples.map((_, index) => curvatureAt(samples, index));
   const candidates = [];
 
   for (let i = CURVATURE_WINDOW; i < samples.length - CURVATURE_WINDOW; i += 1) {
     const current = curvature[i];
-    if (current < CONSTANTS.TRAIL_BRAKE_MIN_CURVATURE) continue;
+    if (current < minCurvature) continue;
     if (current < curvature[i - 1] || current < curvature[i + 1]) continue;
 
     candidates.push({
@@ -183,12 +209,12 @@ function findCurvatureCandidates(samples) {
   return candidates;
 }
 
-function mergeCandidates(candidates) {
+function mergeCandidates(candidates, mergeDistance = MERGE_DISTANCE) {
   const zones = [];
 
   for (const candidate of candidates) {
     const last = zones[zones.length - 1];
-    if (last && candidate.station - last.station <= MERGE_DISTANCE) {
+    if (last && candidate.station - last.station <= mergeDistance) {
       if (candidate.curvature > last.curvature) {
         zones[zones.length - 1] = candidate;
       }
@@ -200,9 +226,7 @@ function mergeCandidates(candidates) {
   return zones;
 }
 
-function buildZones(samples, mergedCandidates) {
-  const totalLength = samples[samples.length - 1].station;
-
+function buildZones(samples, mergedCandidates, totalLength) {
   return mergedCandidates.map((candidate, zoneIndex) => {
     const sample = samples[candidate.index];
     const strength = clamp((candidate.curvature - CONSTANTS.TRAIL_BRAKE_MIN_CURVATURE) / 0.02, 0, 1);
@@ -233,11 +257,14 @@ function main() {
 
   const objects = readLineDelimitedJson(sourcePath);
   const roads = getDriveableRoads(objects);
-  const orderedRoads = stitchRoads(roads);
-  const samples = buildSamples(orderedRoads);
+  // The Gheo level also exposes GP and tourist link roads in the same file;
+  // the Nordschleife lap itself is the single road named "aiRoad".
+  const mainRoads = roads.filter((road) => /^aiRoad$/i.test(road.name || ''));
+  const orderedRoads = stitchRoads(mainRoads.length ? mainRoads : roads);
+  const { samples, totalLength } = buildSamples(orderedRoads);
   const candidates = findCurvatureCandidates(samples);
   const mergedCandidates = mergeCandidates(candidates);
-  const zones = buildZones(samples, mergedCandidates);
+  const zones = buildZones(samples, mergedCandidates, totalLength);
 
   const output = {
     version: 1,
@@ -250,17 +277,18 @@ function main() {
       nodeCount: road.nodeCount,
       stitchGapFromPrevious: round(road.stitchGapFromPrevious || 0, 3),
     })),
-    totalLength: round(samples[samples.length - 1].station, 3),
+    totalLength: round(totalLength, 3),
     samples,
     zones,
   };
 
   fs.mkdirSync(path.dirname(outputPath), { recursive: true });
-  fs.writeFileSync(outputPath, `${JSON.stringify(output, null, 2)}\n`, 'utf8');
+  fs.writeFileSync(outputPath, JSON.stringify(output, null, 2), 'utf8');
 
   console.log(`Parsed ${objects.length} objects from ${sourcePath}`);
   console.log(`Found ${roads.length} driveable DecalRoads`);
   console.log(`Stitched roads: ${orderedRoads.map((road) => road.nodeCount).join(' -> ')} nodes`);
+  console.log(`Closed lap from node ${START_NODE_INDEX}, ${STATION_STEP}m station step`);
   console.log(`Generated ${samples.length} samples, total length ${output.totalLength}m`);
   console.log(`Curvature candidates: ${candidates.length}, brake zones: ${zones.length}`);
   console.log(`Wrote ${outputPath}`);
