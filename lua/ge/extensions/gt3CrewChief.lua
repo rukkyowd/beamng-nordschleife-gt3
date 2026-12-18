@@ -1530,6 +1530,15 @@ local function publishVehicleHealth()
 end
 
 -- Per-frame pump. One clip at a time, so a phrase never overlaps itself.
+-- The caption carries the exact service plan. Use only recorded cues.
+function M.onPitCall(message,cue)
+  if not enabled or clockMs<mutedUntil then return end
+  guihooks.trigger('GT3PitRadio',{text=message})
+  if cue=='clear' then M.play('phrase.clear',nil,M.PRIORITY.safety,true)
+  elseif cue=='hold' then M.play('cc4.spotter.holdYourLine.1',nil,M.PRIORITY.safety,true)
+  elseif cue=='plan' then M.play('phrase.radioSolid',nil,M.PRIORITY.pace) end
+end
+
 function M.onRollingCountdown(remaining)
   if remaining == nil then
     M.play('cc4.spotter.holdYourLine.1', nil, M.PRIORITY.safety, true)

@@ -30,3 +30,8 @@ ui/modules/apps/GT3CrewChief/audio/*/voicepack.js
 
 # Packaged mod for other PCs: rebuilt by tools/build_release.py
 dist/
+
+# Freebuff internal files
+.freebuff/project-id
+.freebuff/.gitignore
+.cloud-attachments/

@@ -150,6 +150,16 @@
       "settings": {}
     },
     {
+      "appName": "gt3Health",
+      "placement": {
+        "top": "180px",
+        "right": "20px",
+        "width": "384px",
+        "height": "150px"
+      },
+      "settings": {}
+    },
+    {
       "appName": "gt3RaceEvents",
       "placement": {
         "top": "0px",

@@ -3,6 +3,17 @@ local M={}
 local awareness=require('gt3/nativeObstacleAwareness')
 local ROAD_HEIGHT=2
 M.THREAT_SCORE=1
+-- Speed-scaled minimum following gap. A GT3 needs roughly half a second to
+-- react to the car ahead; at 60 m/s that is a 33 m gap. The stopping envelope
+-- alone let a matched-speed train settle at 6-15 m, less than one reaction
+-- time, so any lift or bump put two cars in contact. The correction is capped
+-- to a lift, not a brake, so opening the gap never shocks the car behind.
+local FOLLOW_GAP_MIN=7
+local FOLLOW_GAP_MAX=45
+local FOLLOW_GAP_TIME=.55
+local FOLLOW_GAP_GAIN=.35
+local FOLLOW_GAP_CLOSE_MAX=6
+local FOLLOW_GAP_LIFT_MAX=4.5
 local PASS_TIMEOUT=12
 local PASS_OBSERVATION_GRACE=.75
 local OVERLAP_OBSERVATION_GRACE=1.25
@@ -13,6 +24,14 @@ local DEFEND_HOLD=3
 local OVERTAKE_RANGE=65
 local OVERTAKE_PULL_AWAY=-2.5
 local abs,min,max=math.abs,math.min,math.max
+function M.desiredFollowingGap(speed)
+  return max(FOLLOW_GAP_MIN,min(FOLLOW_GAP_MAX,(tonumber(speed) or 0)*FOLLOW_GAP_TIME))
+end
+function M.followingSpacingSpeed(leadSpeed,gap,speed)
+  local correction=max(-FOLLOW_GAP_LIFT_MAX,min(FOLLOW_GAP_CLOSE_MAX,
+    ((tonumber(gap) or 0)-M.desiredFollowingGap(speed or leadSpeed))*FOLLOW_GAP_GAIN))
+  return max(0,(tonumber(leadSpeed) or 0)+correction)
+end
 function M.reset() M.side=nil;M.base=nil;M.offset=0;M.clearTime=0;M.holdBase=nil;M.holdClear=0;M.holdPositive=false;M.holdNegative=false;M.passOpponent=nil;M.passAge=0;M.passOverlapped=false;M.passUnseen=0;M.passReleaseReason=nil;M.defendHold=0;M.state={mode='racing_line'} end
 M.reset()
 -- Road-frame projection handed over by the planner. Used only to tell
@@ -134,7 +153,10 @@ function M.canCommitOnApproach(plan,ego)
     local node=plan[i]
     local width=node.halfWidth
     local steeringLoad=abs(node.curvature or 0)*speedSq
-    if not width or width<ego.width*1.6 or steeringLoad>9.3 then return false end
+    -- Start a pass only where the car still has grip in hand. 9.3 m/s2 is
+    -- about .95 g, so a pass could begin while the tyres were already at the
+    -- limit; 5.5 m/s2 keeps pull-outs on straights and gentle bends.
+    if not width or width<ego.width*1.6 or steeringLoad>5.5 then return false end
     local speedLimit=min(node.gt3HorizontalSpeed or math.huge,node.gt3VerticalSpeed or math.huge)
     if speedLimit<ego.speed-2 and speedSq-speedLimit*speedLimit>6*max(5,distance) then return false end
     distance=distance+(node.length or 0)
@@ -220,7 +242,12 @@ function M.trafficThreat(ego,car)
 end
 function M.defenseThreat(ego,car)
   local forward,lateral,longitudinal,bodyLength,width,closing=M.vehicleRelation(ego,car)
-  if not forward or longitudinal>=-bodyLength or longitudinal< -ego.length*1.5 or closing<=3 then return 0 end
+  -- Spot a real closing attacker while there is still time to choose and hold
+  -- a defensive line. The old 1.5-car-length cutoff detected the threat only
+  -- after the attacker was already close enough to overlap at racing speed.
+  local gap=longitudinal and -longitudinal-bodyLength
+  local lookahead=max(18,min(45,(ego.speed or 0)*.8))
+  if not forward or longitudinal>=-bodyLength or gap>lookahead or closing<=2 then return 0 end
   return awareness.vehicleThreat(closing,abs(lateral),width)
 end
 function M.followingLimit(objects,ego,braking)
@@ -230,26 +257,35 @@ function M.followingLimit(objects,ego,braking)
   -- 0.15 s reaction and a 1.08x dive-brake boost, which read as phantom
   -- braking from behind and closed the gap too late to actually pass.
   local reaction=.35
+  local desired=M.desiredFollowingGap(ego.speed)
   for _,car in ipairs(objects or {}) do
-    local p=car.posMiddle or car.pos
-    if p and car.vel then
-      local dx,dy,dz=p.x-ego.pos.x,p.y-ego.pos.y,p.z-ego.pos.z
-      local forward=dx*ego.dirVec.x+dy*ego.dirVec.y+dz*ego.dirVec.z
-      local leading=max(0,car.vel.x*ego.dirVec.x+car.vel.y*ego.dirVec.y+car.vel.z*ego.dirVec.z)
+    local forward,lateral,_,_,bodyWidth,closing=M.vehicleRelation(ego,car)
+    if forward and forward>0 and forward<100 and car.vel then
+      -- ego.pos is the front reference; subtract only the other half-body.
+      local gap=max(0,forward-(car.length or ego.length)*.5-.8)
       local score=M.trafficThreat(ego,car)
-      if forward>0 and forward<100 and score>=M.THREAT_SCORE then
-        -- ego.pos is the front reference; subtract only the other half-body.
-        local gap=max(0,forward-(car.length or ego.length)*.5-.8)
+      -- A matched-speed car in my lane is still a following constraint. The
+      -- closing-speed threat score is zero once the car has eased off, so
+      -- gating the gap law on it released the constraint exactly when it was
+      -- needed and let the train close again.
+      local sameLane=abs(lateral or 0)<(bodyWidth or ego.width or 2)*.8
+      -- A car already sliding back is not over-closing; do not slow it again.
+      local held=sameLane and gap<desired+1 and (closing or 0)>=-.2
+      if score>=M.THREAT_SCORE or held then
+        local leading=max(0,car.vel.x*ego.dirVec.x+car.vel.y*ego.dirVec.y+car.vel.z*ego.dirVec.z)
         -- Relative closing distance: reaction*vRel + vRel^2/(2*a).
-        -- A nearby car at the same speed is not a reason to brake. Once
-        -- laterally clear, the overtaking car has no following constraint.
+        -- Also protect a minimum time gap. The stopping envelope alone lets a
+        -- matched-speed train settle into a tiny gap after a failed pass, which
+        -- leaves no room for a lift, a bump, or a car stepping onto the brakes.
+        -- Once laterally clear, the overtaking car has no following constraint.
         local relative=math.sqrt((a*reaction)^2+2*a*gap)-a*reaction
-        local candidate=leading+relative
+        local spacingTarget=M.followingSpacingSpeed(leading,gap,ego.speed)
+        local candidate=min(leading+relative,spacingTarget)
         if candidate<limit then
-          local closing=max(0,ego.speed-leading)
-          local brakeFraction=ego.speed>candidate and min(1,closing^2/(2*max(.25,gap)*a)) or 0
+          local approaching=max(0,ego.speed-leading)
+          local brakeFraction=ego.speed>candidate and min(1,approaching^2/(2*max(.25,gap)*a)) or 0
           limit=candidate
-          reading={speedMps=candidate,gapM=gap,vehicleId=car.id,threatScore=score,brakeFraction=brakeFraction}
+          reading={speedMps=candidate,gapM=gap,vehicleId=car.id,threatScore=max(score,held and .5 or 0),brakeFraction=brakeFraction}
         end
       end
     end

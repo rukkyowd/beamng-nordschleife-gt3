@@ -14508,6 +14508,12 @@
             "useHotlappingApp":true,
             "useWaypointAudio":false
           },
+          "hardcodedPins":{
+            "rolling":{
+              "type":"bool",
+              "value":true
+            }
+          },
           "dynamicMode":"repeat",
           "hiddenPins":{
             "p_in":{

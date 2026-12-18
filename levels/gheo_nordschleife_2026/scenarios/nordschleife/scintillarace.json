@@ -1,14 +1,14 @@
 [
   {
-    "name": "Civetta Scintilla GT3 Nurburgring Nordschleife Race",
-    "description": "1 Lap against 5 GT3 opponents at the Nurburgring Nordschleife with dynamic track aggression, late-braking racecraft, and full-throttle sectors!",
+    "name": "Civetta Scintilla GT3 Legacy Nordschleife Scenario",
+    "description": "Legacy fixed-format one-lap Nordschleife scenario with a preset GT3 field and rolling start. For adjustable race length, AI opponents, skill, and racecraft, use the Scintilla GT3 Races mission.",
     "authors": "Rukky",
     "difficulty": "75",
     "date": 1655764000,
     "flowgraph": "flowEditor/RaceScenario/race.flow.json",
     "variables": {
-      "startTitle": "Civetta Scintilla GT3 Circuit Race",
-      "startText": "1 lap, 5 GT3 opponents. Pass them all and win the race!",
+      "startTitle": "Legacy Scintilla GT3 Race",
+      "startText": "Fixed one-lap event with the preset GT3 field and a rolling start. Use Scintilla GT3 Races for configurable laps, opponents, skill, and racecraft.",
       "levelString": "gheo_nordschleife_2026",
       "playerModel": "scintilla",
       "playerConfig": "sro_gt3_sequential",

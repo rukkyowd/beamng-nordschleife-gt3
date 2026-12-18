@@ -1,6 +1,18 @@
 -- Surveyed physical corridor + load-aware native planner inputs.
 -- No speed/pedal replay. Opt-in line and force modes are independent.
 local M={generation=0}
+-- Line samples are read for the same stations over and over: every plan row,
+-- every repeated plan build and every preview that looks the same distance
+-- ahead. Memoize the sample by station. Callers treat the returned table as
+-- read-only; the lane-offset code copies it before it edits a row.
+local sampleCache,sampleCacheCount={},0
+-- Endpoint samples (t=0 and t=1) are identical for every caller at that
+-- station. Cache them so the repeated projection refinement and chord reads
+-- do not rebuild the spline each time. Cleared together with the sample cache
+-- whenever the line or its repairs change.
+local endpointCache={}
+local SAMPLE_CACHE_MAX=4096
+local function clearSampleCache() sampleCache,sampleCacheCount={},0;endpointCache={} end
 local sqrt,abs,min,max=math.sqrt,math.abs,math.min,math.max
 local G=9.80665
 local function dot(a,b) return a[1]*b[1]+a[2]*b[2]+a[3]*b[3] end
@@ -12,7 +24,27 @@ end
 local function lerp(a,b,t) return a+(b-a)*t end
 local function xyz(v) return {v.x or v[1],v.y or v[2],v.z or v[3]} end
 local function configKey(config) return tostring(config or ''):gsub('\\','/'):match('([^/]+)%.pc$') or config end
+-- The surveyed centre jogs through the GP merge. Join the two straights
+-- with one quintic per horizontal axis. Keep the surveyed elevation, road
+-- edges and station coordinates. The ends match position, slope and bend.
+local joinStart,joinEnd=24800,25020
+local function gpLine()
+  local a,b=M.sampleAtStation(joinStart),M.sampleAtStation(joinEnd)
+  local h=joinEnd-joinStart
+  local line={}
+  for k=1,2 do
+    local start,slope,bend=a.preferred[k],a.derivative[k]*h,a.secondDerivative[k]*h*h*.5
+    local x=b.preferred[k]-start-slope-bend
+    local v=b.derivative[k]*h-slope-2*bend
+    local acc=b.secondDerivative[k]*h*h-2*bend
+    line[k]={start,slope,bend,10*x-4*v+.5*acc,-15*x+7*v-acc,6*x-3*v+.5*acc}
+  end
+  return line
+end
+
 function M.configure(profile,model,config,context)
+  M.gpLine=nil
+  clearSampleCache()
   M.profile=nil;M.grid=nil;M.exitKerbApproach=nil;M.lineRepair=nil;M.rollingLineRepair=nil;M.soloLineRepair=nil;M.gripReserveActive=nil;M.generation=M.generation+1;M.error=nil;M.joinStation=nil;M.joinProgress=0;M.wasTraffic=false;M.connectionLength=nil
   M.kallenhardLineRepair=nil
   M.eiskurveLineRepair=nil
@@ -61,7 +93,11 @@ function M.configure(profile,model,config,context)
       end
     end
   end
-  M.profile=profile;M.grid=grid;M.exitKerbApproach=exitKerbApproach;return true
+  M.profile=profile;M.grid=grid;M.exitKerbApproach=exitKerbApproach
+  if surveyed and context.sourceHash=='d2360d763b0be2c0804e6b4118d083ec5c65e848b73d6fe2cbe739eb8d5bc325' then
+    M.gpLine=gpLine()
+  end
+  return true
 end
 function M.load(path,model,config,context)
   return M.configure(jsonReadFile(path),model,config,context)
@@ -106,6 +142,7 @@ function M.selectLineRepair(parameters,standalone)
     M.hatzenbachLineRepair=hatzenbach
     M.mutkurveExitLineRepair=mutkurveExit
     M.generation=M.generation+1
+    clearSampleCache()
   end
 end
 function M.repairOffset(s,repair)
@@ -128,6 +165,26 @@ local function applyLineRepair(s,repair,p,d1,d2)
     p[k]=p[k]+offset*w;d1[k]=d1[k]+offset*dw;d2[k]=d2[k]+offset*ddw
   end
 end
+-- ADVAN-Bogen, local cubic B-spline in the surveyed bend's cross-track
+-- direction. Zero control points outside the window give C2 joins. Retain
+-- the actual boundaries for footprint checks, traffic and overtaking.
+local advan={0.104,0.238,0.424,0.768,1.249,1.540,1.324,0.370,-1.345,-2.732,-3.105,
+  -2.633,-1.273,0.413,1.370,1.481,1.353,1.264,0.942,0.271,-0.160}
+local advanAxis={-.530,.847,.040}
+local function advanLine(station,p,d1,d2)
+  local u=(station-3080)/20
+  local i=math.floor(u)
+  local t=u-i
+  local a,b,c,d=advan[i] or 0,advan[i+1] or 0,advan[i+2] or 0,advan[i+3] or 0
+  local x,y,z=3*(c-a),3*(a-2*b+c),d-a+3*(b-c)
+  local w=(a+4*b+c+t*(x+t*(y+t*z)))/6
+  local slope=(x+t*(2*y+3*t*z))/120
+  local bend=(2*y+6*t*z)/2400
+  for k=1,3 do
+    local n=advanAxis[k]
+    p[k],d1[k],d2[k]=p[k]+n*w,d1[k]+n*slope,d2[k]+n*bend
+  end
+end
 function M.sample(index,t)
   local model=M.profile;local a=model.stations[index];local b=model.stations[index%#model.stations+1]
   local ds=b.s-a.s;if ds<=0 then ds=ds+model.lengthM end
@@ -143,6 +200,18 @@ function M.sample(index,t)
     center[k]=lerp(a.center[k],b.center[k],t);up[k]=lerp(a.up[k],b.up[k],t);left[k]=lerp(a.left[k],b.left[k],t)
   end
   local station=a.s+t*ds
+  if M.gpLine and station>joinStart and station<joinEnd then
+    local h=joinEnd-joinStart
+    local u=(station-joinStart)/h
+    for k=1,2 do
+      local q=M.gpLine[k]
+      local c,d,e,f=q[3],q[4],q[5],q[6]
+      p[k]=q[1]+u*(q[2]+u*(c+u*(d+u*(e+u*f))))
+      d1[k]=(q[2]+u*(2*c+u*(3*d+u*(4*e+u*5*f))))/h
+      d2[k]=(2*c+u*(6*d+u*(12*e+u*20*f)))/(h*h)
+    end
+  end
+  if M.gpLine and station>3040 and station<3520 then advanLine(station,p,d1,d2) end
   applyLineRepair(station,M.lineRepair,p,d1,d2)
   applyLineRepair(station,M.rollingLineRepair,p,d1,d2)
   applyLineRepair(station,M.soloLineRepair,p,d1,d2)
@@ -201,9 +270,32 @@ function M.project(position,hint)
   if abs(p[3]-result.center[3])>2 then return nil end
   return result
 end
+local function sampleCachedEndpoint(index,t)
+  if t==0 or t==1 then
+    local key=index*2+(t==1 and 1 or 0)
+    local cached=endpointCache[key]
+    if not cached then cached=M.sample(index,t);endpointCache[key]=cached end
+    return cached
+  end
+  return M.sample(index,t)
+end
 function M.projectPreferred(position)
+  -- The battle layer and the planner project the same ego position in one
+  -- step. Return the refined sample already computed for that exact position
+  -- so the spline refinement runs once, not twice.
+  local px,py,pz=position.x,position.y,position.z
+  if px==nil then px=position[1] end
+  if py==nil then py=position[2] end
+  if pz==nil then pz=position[3] end
+  local memo=M.projectedPreferred
+  if memo and memo.generation==M.generation and memo.x==px and memo.y==py and memo.z==pz then
+    return memo.result or nil
+  end
   local seed=M.project(position)
-  if not seed then return nil end
+  if not seed then
+    M.projectedPreferred={generation=M.generation,x=px,y=py,z=pz}
+    return nil
+  end
   if not seed.index or not M.profile or not M.profile.stations then return seed end
   local p=xyz(position);local best,bestDistance
   -- Refine only the local route neighborhood chosen by the surveyed road.
@@ -211,14 +303,14 @@ function M.projectPreferred(position)
   -- spline at that phase can manufacture an along-track connection error.
   for shift=-2,2 do
     local index=(seed.index-1+shift)%#M.profile.stations+1
-    local a=M.sample(index,0);local b=M.sample(index,1)
+    local a=sampleCachedEndpoint(index,0);local b=sampleCachedEndpoint(index,1)
     local chord={};local delta={}
     for k=1,3 do chord[k]=b.preferred[k]-a.preferred[k];delta[k]=p[k]-a.preferred[k] end
     local t=max(0,min(1,dot(delta,chord)/max(1e-12,dot(chord,chord))))
     local ds=M.profile.stations[index%#M.profile.stations+1].s-M.profile.stations[index].s
     if ds<=0 then ds=ds+M.profile.lengthM end
     for _=1,5 do
-      local sample=M.sample(index,t);local error={}
+      local sample=sampleCachedEndpoint(index,t);local error={}
       for k=1,3 do error[k]=sample.preferred[k]-p[k] end
       local denominator=dot(sample.derivative,sample.derivative)+dot(error,sample.secondDerivative)
       if denominator<=1e-10 then break end
@@ -232,6 +324,7 @@ function M.projectPreferred(position)
     if not bestDistance or distance<bestDistance then best,bestDistance=sample,distance end
   end
   best.distanceM=sqrt(bestDistance)
+  M.projectedPreferred={generation=M.generation,x=px,y=py,z=pz,result=best}
   return best
 end
 -- Quintic lateral connection: preserve initial offset and heading, then
@@ -244,11 +337,18 @@ function M.connectionOffset(distance,length,offset,slope)
   return offset*(1-10*t3+15*t4-6*t5)+length*slope*(t-6*t3+8*t4-3*t5)
 end
 function M.sampleAtStation(station)
-  local rows=M.profile.stations;station=station%M.profile.lengthM
+  station=station%M.profile.lengthM
+  local cached=sampleCache[station]
+  if cached then return cached end
+  local rows=M.profile.stations
   local lo,hi=1,#rows
   while lo<hi do local mid=math.floor((lo+hi+1)/2);if rows[mid].s<=station then lo=mid else hi=mid-1 end end
   local nextS=rows[lo%#rows+1].s;if nextS<=rows[lo].s then nextS=nextS+M.profile.lengthM end
-  return M.sample(lo,(station-rows[lo].s)/(nextS-rows[lo].s))
+  local sample=M.sample(lo,(station-rows[lo].s)/(nextS-rows[lo].s))
+  if sampleCacheCount>=SAMPLE_CACHE_MAX then sampleCache,sampleCacheCount={},0 end
+  sampleCache[station]=sample
+  sampleCacheCount=sampleCacheCount+1
+  return sample
 end
 function M.connectionBounds(sample,length,distance,recovery,exitKerbs)
   local low,high=sample.low,sample.high

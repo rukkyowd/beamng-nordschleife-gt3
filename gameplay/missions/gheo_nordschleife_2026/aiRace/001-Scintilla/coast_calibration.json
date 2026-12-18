@@ -15,5 +15,13 @@
       "observedLowQuantileMps2": 2.1719194799705726
     }
   ],
-  "provenance": "Two isolated no-pedal probes, stable same-gear windows10.8\u201312.8s before any damage; grade corrected;50percent low-quantile minus.3 reserve; no extrapolation"
+  "provenance": "Two isolated no-pedal probes, stable same-gear windows10.8–12.8s before any damage; grade corrected;50percent low-quantile minus.3 reserve; no extrapolation",
+  "measurementScope": "Existing Scintilla physical measurements, independent of station. No GP driving data.",
+  "route": {
+    "layout": "Nordschleife_GP_NoArena_24h",
+    "sourceRacePath": "gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json",
+    "routeSha256": "801e66f25ceeb75313cace18c725287f25c792d6917b0de16b13dd185069ada0",
+    "lineSha256": "d2360d763b0be2c0804e6b4118d083ec5c65e848b73d6fe2cbe739eb8d5bc325"
+  },
+  "runtimeValidated": false
 }

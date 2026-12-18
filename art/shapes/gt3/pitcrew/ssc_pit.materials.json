@@ -1,0 +1,262 @@
+{
+  "ssc_pit_carbon": {
+    "name": "ssc_pit_carbon",
+    "mapTo": "ssc_pit_carbon",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "roughnessFactor": 0.65,
+        "metallicFactor": 0.02,
+        "baseColorMap": "/art/shapes/gt3/pitcrew/ssc_pit_carbon.dds"
+      },
+      {},
+      {},
+      {}
+    ]
+  },
+  "ssc_pit_cloth": {
+    "name": "ssc_pit_cloth",
+    "mapTo": "ssc_pit_cloth",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "roughnessFactor": 0.65,
+        "metallicFactor": 0.02,
+        "baseColorMap": "/art/shapes/gt3/pitcrew/ssc_pit_cloth.dds"
+      },
+      {},
+      {},
+      {}
+    ]
+  },
+  "ssc_pit_silver": {
+    "name": "ssc_pit_silver",
+    "mapTo": "ssc_pit_silver",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "roughnessFactor": 0.27,
+        "metallicFactor": 0.58,
+        "baseColorMap": "/art/shapes/gt3/pitcrew/ssc_pit_silver.dds"
+      },
+      {},
+      {},
+      {}
+    ]
+  },
+  "ssc_pit_orange": {
+    "name": "ssc_pit_orange",
+    "mapTo": "ssc_pit_orange",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "roughnessFactor": 0.65,
+        "metallicFactor": 0.02,
+        "baseColorMap": "/art/shapes/gt3/pitcrew/ssc_pit_orange.dds"
+      },
+      {},
+      {},
+      {}
+    ]
+  },
+  "ssc_pit_ice": {
+    "name": "ssc_pit_ice",
+    "mapTo": "ssc_pit_ice",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "roughnessFactor": 0.65,
+        "metallicFactor": 0.02,
+        "baseColorMap": "/art/shapes/gt3/pitcrew/ssc_pit_ice.dds"
+      },
+      {},
+      {},
+      {}
+    ]
+  },
+  "ssc_pit_visor": {
+    "name": "ssc_pit_visor",
+    "mapTo": "ssc_pit_visor",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "roughnessFactor": 0.13,
+        "metallicFactor": 0.58,
+        "baseColorMap": "/art/shapes/gt3/pitcrew/ssc_pit_visor.dds"
+      },
+      {},
+      {},
+      {}
+    ]
+  },
+  "ssc_pit_rubber": {
+    "name": "ssc_pit_rubber",
+    "mapTo": "ssc_pit_rubber",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "roughnessFactor": 0.65,
+        "metallicFactor": 0.02,
+        "baseColorMap": "/art/shapes/gt3/pitcrew/ssc_pit_rubber.dds"
+      },
+      {},
+      {},
+      {}
+    ]
+  },
+  "ssc_pit_gold": {
+    "name": "ssc_pit_gold",
+    "mapTo": "ssc_pit_gold",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "roughnessFactor": 0.65,
+        "metallicFactor": 0.58,
+        "baseColorMap": "/art/shapes/gt3/pitcrew/ssc_pit_gold.dds"
+      },
+      {},
+      {},
+      {}
+    ]
+  },
+  "ssc_pit_red": {
+    "name": "ssc_pit_red",
+    "mapTo": "ssc_pit_red",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "roughnessFactor": 0.65,
+        "metallicFactor": 0.02,
+        "emissive": true,
+        "emissiveFactor": [
+          2,
+          0.036,
+          0.024
+        ],
+        "baseColorMap": "/art/shapes/gt3/pitcrew/ssc_pit_red.dds"
+      },
+      {},
+      {},
+      {}
+    ]
+  },
+  "ssc_pit_mint": {
+    "name": "ssc_pit_mint",
+    "mapTo": "ssc_pit_mint",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "roughnessFactor": 0.65,
+        "metallicFactor": 0.02,
+        "emissive": true,
+        "emissiveFactor": [
+          0.02,
+          2,
+          0.8
+        ],
+        "baseColorMap": "/art/shapes/gt3/pitcrew/ssc_pit_mint.dds"
+      },
+      {},
+      {},
+      {}
+    ]
+  },
+  "ssc_pit_led": {
+    "name": "ssc_pit_led",
+    "mapTo": "ssc_pit_led",
+    "class": "Material",
+    "version": 1.5,
+    "Stages": [
+      {
+        "baseColor": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "roughnessFactor": 0.65,
+        "metallicFactor": 0.02,
+        "emissive": true,
+        "emissiveFactor": [
+          0.04,
+          1.44,
+          2
+        ],
+        "baseColorMap": "/art/shapes/gt3/pitcrew/ssc_pit_led.dds"
+      },
+      {},
+      {},
+      {}
+    ]
+  }
+}

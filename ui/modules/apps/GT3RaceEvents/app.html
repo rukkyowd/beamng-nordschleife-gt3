@@ -1,12 +1,190 @@
 <div class="gt3events">
-<link rel="stylesheet" href="/ui/modules/apps/GT3Shared/gt3-theme.css">
-<link rel="stylesheet" href="/ui/modules/apps/GT3RaceEvents/session.css?v=0f8df04491">
+<link rel="stylesheet" href="/ui/modules/apps/GT3Shared/gt3-theme.css?v=13">
+<link rel="stylesheet" href="/ui/modules/apps/GT3RaceEvents/session.css?v=2026-12-18-service-16">
+
+<aside class="ps-hud" ng-if="session.phase==='RACING' && pitState && pitView && !pitOpen" ng-class="['ps-'+pitView.tone,{'ps-idle':pitState.phase==='TRACK'}]">
+  <div class="ps-row ps-idlebar" ng-if="pitState.phase==='TRACK'">
+    <button type="button" class="ps-call" ng-click="openPitPlan()"><b>P</b>{{pitState.nextLap?'Edit stops':'Pit strategy'}}</button>
+    <span ng-if="pitState.requested || pitState.nextLap"><b>{{pitState.nextLap?'BOX L'+pitState.nextLap:'BOX 01'}}</b> &nbsp; +{{pitState.plan.litres}} L &nbsp;·&nbsp; {{pitState.plan.compound}} &nbsp;·&nbsp; {{pitState.plan.repair?'Repair':'Inspect'}}</span>
+  </div>
+  <div class="ps-panel" ng-if="pitState.phase!=='TRACK'">
+    <div class="ps-row ps-top">
+      <b class="ps-id">BOX &nbsp;01</b>
+      <span ng-if="pitState.limit" ng-class="{'ps-fast':pitView.fast}"><i class="ps-dot"></i>{{pitState.limiter?'LIMITER ON':'CHECK LIMITER'}}</span>
+      <span ng-if="!pitState.limit">{{pitState.phase==='APPROACH'?'PIT REQUESTED':'PIT EXIT'}}</span>
+      <button ng-if="pitState.phase==='APPROACH'" ng-click="openPitPlan()" class="ps-edit">Edit stop</button>
+      <span class="ps-speed" ng-if="pitState.limit" ng-class="{'ps-fast':pitView.fast}"><b>{{pitView.speed}}</b> / {{pitState.limitKmh}} KM/H</span>
+    </div>
+    <div class="ps-main">
+      <div class="ps-map" ng-if="pitView.near || pitView.service" ng-class="{'ps-onmark':pitState.aligned,'ps-fuel':pitView.fuelling}">
+        <div class="ps-dock"></div>
+        <div class="ps-axis" ng-if="!pitView.service">{{pitView.offset}}</div>
+        <div class="ps-phase" ng-if="pitView.service">{{pitView.action}}</div>
+        <div class="ps-car" ng-style="pitView.service ? {} : {transform:'translate('+pitView.alignX+'px,'+pitView.alignY+'px) rotate('+pitView.yaw+'deg)'}">
+        <svg viewBox="0 0 48 96" width="100%" height="100%" aria-hidden="true">
+          <path fill="#899aaa" d="M3 85V20Q3 8 12 5Q24 1 36 5Q45 8 45 20V85L39 90H9Z"/>
+          <path fill="#e2e9ec" d="M5 84V19L9 10L16 7H32L39 10L43 19V84L37 88H11Z"/>
+          <path fill="#14202b" d="M9 35Q24 26 39 35L35 45H13ZM13 61H35L39 73H9ZM7 38L11 47V59L7 66ZM41 38L37 47V59L41 66Z"/>
+          <path fill="#ff662c" d="M20 5H28V29H20ZM20 46H28V60H20ZM20 74H28V86H20Z"/>
+          <path fill="#28303e" d="M10 17L17 19V24L11 22ZM38 17L31 19V24L37 22ZM1 85H47V91H1Z"/>
+          <path fill="#fff" d="M6 16L10 10L16 9L11 15ZM42 16L38 10L32 9L37 15Z"/>
+          <path fill="#fc4640" d="M6 79H15V82H6ZM33 79H42V82H33Z"/>
+        </svg>
+        <i ng-repeat="corner in ['fl','fr','rl','rr']" class="ps-wheel ps-{{corner}}" ng-class="{'ps-working':pitView.wheel && pitView.wheel[corner]==='lock','ps-out':pitView.wheel && pitView.wheel[corner]==='out','ps-fitted':pitView.wheel && pitView.wheel[corner]==='fitted','ps-fail':pitView.tyresDone && pitState.tyresOK===false}"></i>
+      </div>
+      </div>
+      <div class="ps-info">
+        <div class="ps-row ps-title">
+          <div><strong>{{pitView.title}}</strong><span>{{pitView.note}}</span></div>
+          <div class="ps-metric" ng-class="{'ps-word':pitView.metric==='STOP'}">{{pitView.metric}}<small>{{pitView.unit}}</small></div>
+        </div>
+        <div class="ps-progress" ng-if="pitView.near || pitView.service"><i ng-style="{width:(pitView.service ? pitView.percent : pitView.guide*100)+'%'}"></i></div>
+        <div ng-if="pitView.service" class="ps-jobs">
+          <div class="ps-row" ng-repeat="job in pitView.jobs track by $index" ng-class="{'ps-active':job.active,'ps-done':job.done,'ps-error':job.failed}">
+            <i></i><span>{{job.title}}</span><div class="ps-meter" aria-hidden="true"><div ng-style="{width:job.percent+'%'}"></div></div><b>{{job.value}}</b>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="ps-foot ps-row" ng-if="pitView.service"><span>Stationary &nbsp; {{pitState.stationary | number:1}} s</span><b>{{pitState.confirmed===true?'Verified':pitState.phase==='RELEASE'?'Traffic hold':'Do not move'}}</b></div>
+    <div class="ps-foot" ng-if="pitState.requested && !pitView.service && (pitState.phase==='LANE'||pitState.phase==='APPROACH')">+{{pitState.plan.litres}} L &nbsp; / &nbsp; {{pitState.plan.compound}} &nbsp; / &nbsp; {{pitState.plan.repair?'Repair':'Inspect'}}</div>
+    <div class="ps-foot" ng-if="pitState.phase==='EXIT' && pitState.confirmed">+{{pitState.fuelAdded | number:1}} L &nbsp; / &nbsp; {{pitState.plan.compound}} &nbsp; / &nbsp; {{pitState.stationary | number:1}} s stationary</div>
+  </div>
+  <div class="ps-alert" ng-if="pitState.penalty>0">Penalty &nbsp; +{{pitState.penalty | number:1}} s</div>
+  <div class="ps-alert" ng-if="pitState.confirmed===false">Check service readback</div>
+  <div class="ps-radio" ng-if="pitState.crew && pitCaption">{{pitCaption}}</div>
+</aside>
+<section class="ps-layer" ng-if="pitOpen" ng-class="{'ps-live':session.phase==='RACING'}" ng-keydown="$event.keyCode===27 && closePitPlan()">
+  <button class="ps-dismiss" aria-label="Dismiss pit strategy" ng-click="closePitPlan()" type="button"></button>
+  <div class="ps-dialog" role="dialog" aria-labelledby="ps-editor-title" aria-modal="true">
+    <header class="ps-row">
+      <div><small>SCINTILLA &nbsp; / &nbsp; BOX 01</small><h3 id="ps-editor-title">Pit strategy</h3></div>
+      <button type="button" aria-label="Close" ng-click="closePitPlan()">×</button>
+    </header>
+    <div class="ps-itinerary" ng-if="stints">
+      <div class="ps-row"><strong>Pit at end of lap</strong><small>{{stints.laps}} lap race</small></div>
+      <p ng-if="stints.changed">Lap changed. Review the remaining stops before saving.</p>
+      <p ng-if="stints.rebuild">Apply the race length first, then reopen strategy.</p>
+      <p ng-if="!stints.list.length && !stints.rebuild">No pit entry left before the finish.</p>
+      <div class="ps-lapline" ng-if="!stints.rebuild && stints.list.length">
+        <button type="button" ng-repeat="stop in stints.list track by stop.lap" ng-click="editStop(stop.lap)" ng-class="{booked:stop.active,editing:stints.selected===stop.lap}" ng-attr-aria-pressed="{{stop.active}}">
+          <small>LAP</small><b>{{stop.lap}}</b><span>{{stop.active ? '+'+(stints.selected===stop.lap?pitDraft.litres:stop.litres)+' L' : '+ Add'}}</span>
+          <em ng-if="stop.active">{{(stints.selected===stop.lap?pitDraft.compound:stop.compound)}}</em>
+        </button>
+        <div class="ps-finish"><i></i><small>FINISH</small>{{stints.laps}}</div>
+      </div>
+      <div class="ps-row" ng-if="stints.selected && !stints.rebuild"><strong>Lap {{stints.selected}} service</strong><button type="button" ng-click="removeStop()">Remove stop</button></div>
+      <p ng-if="!stints.rebuild && stints.list.length">Select another lap to add a stop. Bookings replace automatic calls for your car.</p>
+      <p class="ps-projection" ng-if="!stints.rebuild">{{stintForecast()}}</p>
+    </div>
+
+    <div class="ps-config" ng-if="stints.selected && !stints.rebuild">
+      <div class="ps-row ps-label"><strong>Refuel</strong><small ng-if="pitState.fuel!=null">{{pitState.fuel | number:1}} L on board</small></div>
+      <div class="ps-row ps-stepper">
+        <button type="button" ng-disabled="pitDraft.litres<=0" ng-click="pitFuel(-5)" aria-label="Remove five litres">−</button>
+        <output>+{{pitDraft.litres}} <small>L</small></output>
+        <button type="button" ng-disabled="pitDraft.litres>=100" ng-click="pitFuel(5)" aria-label="Add five litres">+</button>
+      </div>
+      <div class="gt-fuel-presets"><button ng-repeat="amt in [0,10,20,30,40]" ng-click="pitFuelExact(amt)" ng-attr-aria-pressed="{{pitDraft.litres===amt}}">+{{amt}} L</button><button ng-click="pitFuel(-1)">−1</button><button ng-click="pitFuel(1)">+1</button></div>
+      <p ng-if="pitDraft.litres>pitRoom()">Space now &nbsp; {{pitRoom() | number:1}} L. Fuel is limited to tank capacity.</p>
+      <div class="ps-row ps-label"><strong>Fresh tyres</strong><small ng-if="pitState.condition!=null">Condition {{pitState.condition | number:0}}%</small></div>
+      <div class="ps-compounds">
+        <button type="button" ng-repeat="compound in pitCompounds" ng-click="pitDraft.compound=compound" ng-attr-aria-pressed="{{pitDraft.compound===compound}}">
+          <i>{{['SS','S','M','H'][$index]}}</i>{{compound}}
+        </button>
+      </div>
+      <div class="ps-row ps-label"><strong>Aero &amp; mechanical</strong>
+        <button type="button" class="ps-repair" ng-attr-aria-pressed="{{pitDraft.repair}}" ng-click="pitDraft.repair=!pitDraft.repair">{{pitDraft.repair?'Repair':'Inspect only'}}<i></i></button>
+      </div>
+    </div>
+    <div class="ps-row ps-estimate" ng-if="stints.selected && !stints.rebuild"><div><strong>Estimated stop</strong><p>Before traffic holds</p></div><b>{{pitEstimate() | number:1}} <small>s</small></b></div>
+    <footer class="ps-row">
+      <button type="button" ng-disabled="stints.rebuild" ng-click="saveStops(true)">Clear plan</button>
+      <button type="button" class="ps-confirm" ng-click="saveStops(false)" ng-disabled="stints.rebuild || !stints.selected">{{stints.live?'Update strategy':'Save strategy'}}</button>
+    </footer>
+  </div>
+</section>
+<aside class="wk-live" ng-if="session.phase==='RACING' && wk.live.flag" ng-class="wk.live.flag">
+  <div><strong>{{wk.labels[wk.live.flag]}}</strong> <b>{{wk.live.class}} · P{{wk.live.rank}}</b><em ng-if="wk.live.scenario">TEST {{wk.live.scenario}}</em></div>
+  <div class="wk-radar"><span ng-repeat="wet in wk.live.wet track by $index" ng-class="{active:$index+1===wk.live.sector}">S{{$index+1}} {{wet*100|number:0}}%<i ng-style="{width:(wet*100)+'%'}"></i></span></div>
+  <div>{{wk.weatherName(wk.live.event)}} <span ng-if="wk.live.nextEvent">→ {{wk.weatherName(wk.live.nextEvent)}} · {{wk.time(wk.live.eta)}}</span>
+    <span ng-if="wk.live.hour!=null">{{wk.time(wk.live.hour*60)}} · {{wk.live.temp|number:0}}°C</span></div>
+  <div ng-if="wk.live.damage>.005 || wk.live.warnings || wk.live.penalty"><em ng-if="wk.live.penalty">+{{wk.live.penalty|number:1}} s</em> Limits {{wk.live.warnings}} · Pace loss {{wk.live.damage*100|number:1}}%</div>
+</aside>
+<section class="wk-shell" ng-if="wk.open && session.phase==='GARAGE_WARMUP'" role="dialog" aria-modal="true" aria-label="Race weekend">
+  <div class="wk-panel">
+    <header><div><small>NORDSCHLEIFE &nbsp; / &nbsp; 24H</small><h2>Race weekend</h2></div><button ng-click="wk.close()">Back to garage &nbsp; ×</button></header>
+    <nav><button ng-repeat="p in ['event','season','replay']" ng-click="wk.openPage(p)" ng-class="{selected:p===wk.page}">{{p==='event'?'Race options':p==='season'?'Standings & career':'Replay & data'}}</button></nav>
+    <main ng-if="wk.page==='event'">
+      <div class="wk-grid">
+        <section><h3>Competition</h3>
+          <div class="gt-pickgroup"><strong>Mode</strong><div class="gt-pickers"><button type="button" ng-repeat="item in wk.formats" ng-click="wk.form.format=item[0]" ng-attr-aria-pressed="{{wk.form.format===item[0]}}">{{item[1]}}</button></div></div>
+          <div ng-if="wk.form.format==='series'">
+            <label>Rounds<input type="number" ng-model="wk.form.rounds" min="1" max="24"></label>
+            <label>Drop lowest<input type="number" ng-model="wk.form.drops" min="0" max="{{wk.form.rounds-1}}"></label>
+            <label>Class points<input type="text" ng-model="wk.form.points" maxlength="88"></label>
+            <p>Comma-separated scores by class position. New seasons use these rules. Continue keeps the saved rules.</p>
+          </div>
+          <div ng-if="wk.form.format==='career'"><div class="gt-pickgroup"><strong>Event</strong><div class="gt-pickers"><button type="button" ng-repeat="name in wk.career" ng-click="wk.form.tier=($index+1)" ng-attr-aria-pressed="{{wk.form.tier===($index+1)}}" ng-disabled="$index+1>wk.data.career.unlocked">{{name}}</button></div></div>
+            <p>Finish on the podium or earn {{15*wk.form.tier}} career points to unlock the next event. Mixed fields begin at tier three.</p></div>
+          <label ng-if="wk.form.format!=='career'">GT3 + Cup grid<input type="checkbox" ng-model="wk.form.classes"></label>
+          <label>Adaptive AI · {{wk.data.skill*100|number:1}}%<input type="checkbox" ng-model="wk.form.adaptive"></label>
+          <label>Record race<input type="checkbox" ng-model="wk.form.record"></label>
+          <p>Drive yourself to score points and adapt AI pace. Race laps, field size and grid position stay in Race setup.</p>
+        </section>
+        <section><h3>Conditions</h3>
+          <div class="gt-pickgroup"><strong>Weather</strong><div class="gt-pickers"><button type="button" ng-repeat="item in wk.weather" ng-click="wk.form.weather=item[0]" ng-attr-aria-pressed="{{wk.form.weather===item[0]}}">{{item[1]}}</button></div></div>
+          <label>Full day in minutes<input type="number" min="0" max="1440" ng-model="wk.form.minutes"></label>
+          <label ng-if="wk.form.minutes>0">Start hour<input type="number" min="0" max="23" ng-model="wk.form.hour"></label>
+          <p>Set minutes to zero to retain mission lighting. Changing weather moves from clear skies through rain and back. Dynamic Weather MK supplies visuals when available.</p>
+          <div class="wk-fact"><small>SAVED SEASON</small><b>{{wk.data.rounds ? wk.data.round+' / '+wk.data.rounds+' rounds':'No rounds yet'}}</b><span ng-if="wk.data.rounds && wk.data.round===wk.data.rounds">Season complete</span></div>
+        </section>
+      </div>
+      <footer><button ng-if="wk.form.format==='series' && wk.data.rounds" ng-click="wk.save(true)">{{wk.confirm?'Confirm replacing season':'New season'}}</button>
+        <button class="primary" ng-click="wk.save(false)">{{wk.form.format==='series' && wk.data.rounds?'Continue season':'Save race options'}}</button></footer>
+    </main>
+    <main ng-if="wk.page==='season'">
+      <div class="wk-grid"><section><h3>Season · {{wk.data.round||0}} / {{wk.data.rounds||0}}</h3>
+        <p ng-if="!wk.data.standings.length">Select Championship in Race options and finish a race behind the wheel.</p>
+        <table ng-if="wk.data.standings.length"><thead><tr><th>Class</th><th>Driver</th><th>Wins</th><th>Pts</th></tr></thead>
+        <tbody><tr ng-repeat="d in wk.data.standings"><td>{{d.class}} P{{d.rank}}</td><td>{{d.name}}</td><td>{{d.wins}}</td><td>{{d.points}}</td></tr></tbody></table>
+      </section>
+      <section><h3>Career · {{wk.data.career.points}} pts</h3><p>{{wk.data.career.starts}} finishes · {{wk.data.career.wins}} class wins</p>
+        <label ng-repeat="name in wk.career">{{name}}<b>{{$index+1<=wk.data.career.unlocked?'Unlocked':'Locked'}}</b></label>
+      </section></div>
+    </main>
+    <main ng-if="wk.page==='replay'">
+      <p ng-if="!wk.data.replays.length">Enable Record race and run a session to save a map replay.</p>
+      <div class="wk-recordings"><button ng-repeat="rec in wk.data.replays track by rec.id" ng-click="wk.pick($index)" ng-class="{selected:rec.id===wk.entry.id}">{{rec.date || rec.id}} · {{rec.drivers.length}} cars</button></div>
+      <p ng-if="wk.entry && !wk.current">{{wk.error || 'Loading recording…'}}</p>
+      <div ng-if="wk.current" class="wk-replay">
+        <section><svg viewBox="0 0 400 230" aria-label="Recorded positions">
+          <g ng-attr-transform="{{wk.view}}"><polyline ng-attr-points="{{wk.path}}" fill="none" stroke="#51687b" stroke-width="2"/>
+          <circle ng-repeat="dot in wk.dots track by dot.id" ng-attr-cx="{{dot.x}}" ng-attr-cy="{{dot.y}}" ng-attr-r="{{dot.size}}" ng-attr-fill="{{dot.chosen?'#ffc44a':'#7bddfa'}}"/></g>
+        </svg>
+        <input type="range" aria-label="Replay position" min="0" max="{{wk.frames.length-1}}" ng-model="wk.sample" ng-change="wk.scrub()">
+        <footer><button class="primary" ng-click="wk.play()">{{wk.playing?'Pause':'Play'}}</button><b>{{wk.time(wk.current.t)}}</b>
+          <div class="gt-pickers"><button type="button" ng-repeat="speed in [0.5,1,2,4,8]" ng-click="wk.rate=speed" ng-attr-aria-pressed="{{wk.rate===speed}}">{{speed}}×</button></div>
+          <div class="gt-pickers"><button type="button" ng-repeat="cam in ['Circuit','Follow']" ng-click="wk.camera=cam;wk.seek()" ng-attr-aria-pressed="{{wk.camera===cam}}">{{cam}}</button></div></footer></section>
+        <section>
+          <div class="gt-pickgroup"><strong>Driver</strong><div class="gt-pickers"><button type="button" ng-repeat="item in wk.entry.drivers" ng-click="wk.car=$index;wk.draw()" ng-attr-aria-pressed="{{wk.car===$index}}">{{item.name}}</button></div></div>
+          <div class="gt-pickgroup"><strong>Channel</strong><div class="gt-pickers"><button type="button" ng-repeat="ch in wk.channels" ng-click="wk.channel=$index;wk.draw()" ng-attr-aria-pressed="{{wk.channel===$index}}">{{ch[0]}}</button></div></div>
+          <p>Lap {{wk.selected[11]}} · Sector {{wk.selected[12]}} · {{wk.selected[13]}} · {{wk.weatherName(wk.current.weather)}}</p>
+          <div class="wk-fact"><small>{{wk.channels[wk.channel][0]}}</small><b>{{wk.readout}}</b></div>
+          <svg viewBox="0 0 400 62"><polyline ng-attr-points="{{wk.chart}}" fill="none" stroke="#7bddfa" stroke-width="1.4"/><line ng-attr-x1="{{wk.lineX}}" ng-attr-x2="{{wk.lineX}}" y1="0" y2="62" stroke="#ffc44a"/></svg>
+          <button ng-click="wk.exportCsv()">Export all cars as CSV</button>
+        </section>
+      </div>
+    </main>
+    <p class="wk-message" role="status">{{wk.data.message || 'All changes apply to your next garage start.'}}</p>
+  </div>
+</section>
 
 <div class="garage-view" ng-if="session.phase === 'GARAGE_WARMUP'">
   <div class="garage-screens" ng-if="!garageCardOpen && !previewOnly && session.ready && garageCamera === 'cockpit' && garage.setup">
     <button class="garage-screen gs-car" type="button" ng-click="openGarageCard('setup')" aria-label="Open the car setup">
       <i class="gs-bezel" aria-hidden="true"></i>
-      <span class="gs-kick">CAR <b>GT3</b></span>
+      <span class="gs-kick">01 &nbsp; Car setup <b>GT3</b></span>
       <span class="gs-title">Scintilla</span>
       <span class="gs-grid">
         <span><i>Fuel</i><b>{{garage.setup.fuel | number:0}} <em>L</em></b></span>
@@ -20,56 +198,81 @@
     </button>
     <button class="garage-screen gs-session" type="button" ng-click="openGarageCard('session')" aria-label="Open the session">
       <i class="gs-bezel" aria-hidden="true"></i>
-      <span class="gs-kick">SESSION <b>Nord</b></span>
+      <span class="gs-kick">02 &nbsp; Race setup <b>24H</b></span>
       <span class="gs-title">P{{garage.slot}} <em>/ {{garage.gridSize}}</em></span>
       <span class="gs-grid">
         <span><i>Driver</i><b>{{garageDriver === 'ai' ? 'AI' : 'You'}}</b></span>
-        <span><i>Last run</i><b>{{session.lastRun ? runLap(session.lastRun.bestLap) : 'No run'}}</b></span>
+        <span ng-if="session.intent.eventFormat !== 'qualifying'"><i>AI skill</i><b>{{garageSkillLabel(session.intent.aiSkill)}}</b></span>
+        <span><i>{{session.intent.eventFormat === 'qualifying' ? 'Qualifying' : 'Race'}}</i><b>{{session.intent.eventFormat === 'qualifying' ? 1 : (session.intent.raceLaps || 5)}} <em>{{session.intent.eventFormat === 'qualifying' || session.intent.raceLaps === 1 ? 'lap' : 'laps'}}</em></b></span>
+        <span><i>Rolling position</i><b>P{{garage.slot}} <em>/ {{garage.gridSize}}</em></b></span>
+        <span ng-if="session.intent.eventFormat !== 'qualifying'"><i>Opponents</i><b>{{session.intent.opponentCount || garage.opponentCount}}</b></span>
         <span><i>Fuel</i><b>{{fuelLaps() == null ? '--' : fuelLaps()}} <em>laps</em></b></span>
         <span><i>Tyres</i><b>{{compoundLabel(tyres.compound)}}</b></span>
       </span>
-      <span class="gs-foot"><em>{{session.waiting ? 'Applying setup' : 'Ready'}}</em><b>Open session</b></span>
+      <span class="gs-foot"><em>{{session.rebuildingEvent ? 'Rebuilding field' : session.waiting ? 'Applying setup' : 'Ready'}}</em><b>Open session</b></span>
     </button>
   </div>
   <button class="garage-drawer-toggle" type="button" ng-if="garageCardOpen" ng-click="closeGarageCard()">View bay</button>
-  <button class="garage-drawer-toggle" type="button" ng-if="!garageCardOpen && garageCamera !== 'cockpit'" ng-click="openGarageCard('session')">Garage</button>
-  <section class="garage-card" ng-if="!previewOnly" ng-class="{waiting:session.waiting, open:garageCardOpen}" aria-labelledby="gt3-garage-title" ng-attr-aria-busy="{{session.waiting}}" ng-attr-aria-hidden="{{!garageCardOpen}}">
+  <button class="garage-drawer-toggle" type="button" ng-if="!garageCardOpen && !previewOnly" ng-class="{'short-screen-only':garageCamera === 'cockpit'}" ng-click="openGarageCard('session')">Garage</button>
+  <section class="garage-card" ng-if="!previewOnly" ng-class="{waiting:session.waiting || eventApplyPending, open:garageCardOpen, 'event-tab':garageCardFocus === 'session', 'setup-tab':garageCardFocus !== 'session'}" aria-labelledby="gt3-garage-title" ng-attr-aria-busy="{{session.waiting || eventApplyPending}}" ng-attr-aria-hidden="{{!garageCardOpen}}">
+    <aside class="gt-rail" aria-label="Event overview">
+      <header><span><i></i> SCINTILLA &nbsp; GT3</span><button type="button" ng-click="closeGarageCard()">View bay &nbsp; ×</button></header>
+      <div class="gt-trackhero">
+        <small>GERMANY &nbsp; / &nbsp; 24H LAYOUT</small>
+        <h2>Nordschleife</h2>
+        <svg class="gt-circuit" viewBox="0 0 200 200" aria-label="Nordschleife and Grand Prix circuit">
+          <path ng-attr-d="{{track.path}}" stroke="#273f4f" stroke-width="7" fill="none"/>
+          <path ng-attr-d="{{track.path}}" stroke="#a8e4ec" stroke-width="2.1" fill="none"/>
+          <path ng-attr-d="{{track.path}}" stroke="#ff7445" stroke-width="2.8" stroke-dasharray="15 85" pathLength="100" fill="none"/>
+          <circle cx="60.68" cy="160.11" r="4.2" fill="#ff7544" stroke="#fff" stroke-width="1.2"/>
+        </svg>
+        <div class="gt-dist"><b>{{trackFacts.length}}</b><span>{{trackFacts.sections}} sections</span></div>
+      </div>
+      <div class="gt-profile"><div>Elevation <b>108 – 402 m</b></div>
+        <svg viewBox="0 0 300 58" preserveAspectRatio="none" aria-hidden="true">
+          <polygon points="0,58 0.0,7.7 1.2,7.9 2.4,8.2 3.6,8.7 4.7,9.3 5.9,9.3 7.1,9.4 8.3,9.6 9.5,9.8 10.7,10.3 11.9,10.9 13.0,11.7 14.2,12.6 15.4,13.5 16.6,14.3 17.8,15.1 19.0,15.6 20.2,15.7 21.3,15.4 22.5,14.8 23.7,13.9 24.9,12.6 26.1,11.5 27.3,10.7 28.5,10.1 29.6,9.7 30.8,9.4 32.0,9.3 33.2,9.6 34.4,10.3 35.6,11.2 36.8,11.9 37.9,12.1 39.1,12.1 40.3,11.8 41.5,11.3 42.7,10.5 43.9,9.5 45.1,8.6 46.2,7.8 47.4,7.3 48.6,6.3 49.8,6.1 51.0,7.1 52.2,8.5 53.4,10.0 54.5,11.5 55.7,12.3 56.9,12.8 58.1,13.2 59.3,13.5 60.5,13.6 61.7,13.6 62.8,13.8 64.0,13.6 65.2,13.4 66.4,14.3 67.6,15.6 68.8,16.4 70.0,16.3 71.1,16.8 72.3,16.3 73.5,14.4 74.7,13.7 75.9,13.2 77.1,13.1 78.3,12.8 79.4,12.9 80.6,12.7 81.8,13.2 83.0,14.4 84.2,16.0 85.4,16.7 86.6,16.5 87.7,17.0 88.9,17.5 90.1,18.1 91.3,19.1 92.5,19.7 93.7,20.4 94.9,21.9 96.0,23.3 97.2,24.6 98.4,26.1 99.6,27.6 100.8,29.4 102.0,31.0 103.2,32.6 104.3,33.4 105.5,32.1 106.7,31.0 107.9,30.4 109.1,29.5 110.3,28.9 111.5,29.2 112.6,29.8 113.8,30.3 115.0,30.3 116.2,30.6 117.4,31.1 118.6,31.7 119.8,32.0 120.9,32.0 122.1,31.8 123.3,32.4 124.5,34.0 125.7,35.4 126.9,36.7 128.1,38.1 129.2,39.3 130.4,40.5 131.6,41.7 132.8,42.3 134.0,43.2 135.2,44.2 136.4,45.3 137.5,46.1 138.7,47.3 139.9,48.4 141.1,49.7 142.3,50.4 143.5,50.9 144.7,48.9 145.8,47.5 147.0,47.4 148.2,47.6 149.4,47.1 150.6,46.9 151.8,47.0 153.0,47.2 154.2,47.1 155.3,46.2 156.5,45.2 157.7,44.4 158.9,43.3 160.1,42.7 161.3,42.1 162.5,41.1 163.6,40.6 164.8,40.3 166.0,39.7 167.2,38.8 168.4,37.6 169.6,36.4 170.8,34.8 171.9,33.4 173.1,32.1 174.3,30.8 175.5,29.5 176.7,27.9 177.9,26.4 179.1,25.2 180.2,23.9 181.4,23.2 182.6,22.4 183.8,21.1 185.0,20.3 186.2,19.7 187.4,19.0 188.5,17.9 189.7,17.0 190.9,16.7 192.1,17.0 193.3,17.3 194.5,16.9 195.7,16.3 196.8,14.6 198.0,13.3 199.2,11.4 200.4,9.3 201.6,7.9 202.8,7.9 204.0,8.2 205.1,9.1 206.3,9.9 207.5,10.7 208.7,11.8 209.9,13.1 211.1,12.9 212.3,12.8 213.4,14.5 214.6,16.1 215.8,17.8 217.0,19.3 218.2,19.7 219.4,18.7 220.6,18.1 221.7,17.9 222.9,16.8 224.1,16.3 225.3,17.4 226.5,19.1 227.7,19.7 228.9,20.1 230.0,19.4 231.2,18.5 232.4,18.6 233.6,18.7 234.8,19.9 236.0,20.5 237.2,20.0 238.3,20.1 239.5,20.5 240.7,20.8 241.9,20.6 243.1,20.2 244.3,19.9 245.5,18.9 246.6,18.0 247.8,18.2 249.0,17.8 250.2,17.7 251.4,18.1 252.6,17.4 253.8,16.3 254.9,15.9 256.1,17.0 257.3,17.4 258.5,17.2 259.7,17.3 260.9,17.4 262.1,17.7 263.2,18.0 264.4,18.1 265.6,18.0 266.8,17.9 268.0,17.8 269.2,17.8 270.4,17.7 271.5,17.4 272.7,16.9 273.9,16.2 275.1,15.3 276.3,14.6 277.5,14.0 278.7,13.4 279.8,12.8 281.0,12.4 282.2,12.3 283.4,12.5 284.6,12.9 285.8,13.3 287.0,12.3 288.1,11.2 289.3,10.2 290.5,9.3 291.7,8.4 292.9,7.5 294.1,7.1 295.3,7.1 296.4,7.2 297.6,7.3 298.8,7.4 300.0,7.6 300,58" fill="#ff794027"/>
+          <polyline points="ELEVATION" stroke="#ff8855" fill="none" stroke-width="1.7"/>
+        </svg>
+      </div>
+      <dl class="gt-keyvals">
+        <div><dt>Race</dt><dd>{{session.intent.raceLaps}} laps · {{garage.gridSize}} cars</dd></div>
+        <div><dt>Grid</dt><dd>P{{garage.slot}} · {{session.driverMode==='ai'?'AI':'You'}}</dd></div>
+        <div><dt>Weather</dt><dd>{{wk.weatherName(wk.data.options.weather)}}</dd></div>
+        <div><dt>Tyres</dt><dd>{{compoundLabel(tyres.compound)}}</dd></div>
+        <div><dt>Fuel</dt><dd>{{garage.setup.fuel | number:0}} L · {{fuelLaps() || '—'}} laps</dd></div>
+      </dl>
+      <button type="button" class="gt-book" ng-if="session.intent.eventFormat!=='qualifying' && session.intent.raceLaps>1" ng-click="openPitPlan()" ng-disabled="session.waiting || eventApplyPending"><small>PIT STRATEGY</small><strong>{{stopSummary()}} &nbsp; ›</strong></button>
+    </aside>
+
+    <nav class="garage-tabs" aria-label="Garage sections">
+      <button type="button" ng-click="selectGarageTab('session')" ng-class="{active:garageCardFocus === 'session'}" ng-attr-aria-current="{{garageCardFocus === 'session' ? 'page' : undefined}}">Race setup <span>Event · AI · rolling position</span></button>
+      <button type="button" ng-click="selectGarageTab('setup')" ng-class="{active:garageCardFocus !== 'session'}" ng-attr-aria-current="{{garageCardFocus !== 'session' ? 'page' : undefined}}">Car setup <span>Preset · tyres · adjustments</span></button>
+      <button type="button" ng-if="wk.data" ng-click="wk.openPage('event')">Race weekend<span>Rules · weather · replay</span></button>
+    </nav>
     <aside class="gc-brief" ng-class="{door: garageCardFocus === 'session'}">
       <span class="gc-kick"><span class="gc-reg">N&uuml;rburgring </span>Nordschleife</span>
-      <h2 id="gt3-garage-title" class="gc-title">GT3 Garage</h2>
+      <h2 id="gt3-garage-title" class="gc-title">Race setup</h2>
       <p class="garage-status" ng-class="{busy:session.waiting, fault:session.error}" role="status">
         <i aria-hidden="true"></i><span>{{garageStatus}}</span>
       </p>
-
-      <section class="gc-block" ng-if="garage.setup">
-        <div class="gc-track">
-          <svg class="gt3-track-outline" viewBox="0 0 200 200" aria-hidden="true">
-            <path class="gt3-track-base" ng-attr-d="{{track.path}}"></path>
-            <circle class="gt3-track-start" cx="75.7" cy="170.3" r="3.4"></circle>
-          </svg>
-          <dl class="gc-facts">
-            <div><dt>Length</dt><dd>{{trackFacts.length}}</dd></div>
-            <div><dt>Sections</dt><dd>{{trackFacts.sections}}</dd></div>
-            <div><dt>Climb</dt><dd>{{trackFacts.climb}}</dd></div>
-            <div><dt>Surface</dt><dd>Asphalt</dd></div>
-          </dl>
-        </div>
-      </section>
 
       <section class="gc-block" ng-if="session.lastRun">
         <h3 class="gc-head">Last run</h3>
         <p class="gc-verdict">{{runResult(session.lastRun)}}</p>
         <dl class="gc-rows">
-          <div ng-if="session.lastRun.gridSlot"><dt>Grid</dt><dd>P{{session.lastRun.gridSlot}} / {{session.lastRun.gridSize || garage.gridSize}}</dd></div>
+          <div ng-if="session.lastRun.gridSlot && session.lastRun.eventFormat !== 'qualifying'"><dt>Rolling position</dt><dd>P{{session.lastRun.gridSlot}} / {{session.lastRun.gridSize || garage.gridSize}}</dd></div>
+          <div ng-if="session.lastRun.raceLaps"><dt>Event</dt><dd>{{session.lastRun.eventFormat === 'qualifying' ? 'Qualifying · solo · 1 lap' : session.lastRun.raceLaps + ' laps · ' + session.lastRun.opponentCount + ' opponents'}}</dd></div>
+          <div ng-if="session.lastRun.aiSkill && session.lastRun.eventFormat !== 'qualifying'"><dt>AI skill</dt><dd>{{garageSkillLabel(session.lastRun.aiSkill)}} · {{garageRacecraftLabel(session.lastRun.aiRacecraft)}}</dd></div>
           <div><dt>Best lap</dt><dd>{{runLap(session.lastRun.bestLap)}}</dd></div>
           <div ng-if="session.lastRun.compound"><dt>Compound</dt><dd class="gc-toned" ng-class="compoundTone(session.lastRun.compound)">{{compoundLabel(session.lastRun.compound)}}</dd></div>
           <div ng-if="session.lastRun.fuelUsed != null"><dt>Fuel used</dt><dd>{{session.lastRun.fuelUsed | number:1}} L</dd></div>
         </dl>
         <p class="gc-note" ng-if="runView.pbText || runView.lapDeltaText || runView.fuelDeltaText"><span ng-if="runView.pbText">{{runView.pbText}}</span><span ng-if="runView.pbText && (runView.lapDeltaText || runView.fuelDeltaText)"> &middot; </span><span ng-if="runView.lapDeltaText">{{runView.lapDeltaText}}</span><span ng-if="runView.lapDeltaText && runView.fuelDeltaText"> &middot; </span><span ng-if="runView.fuelDeltaText">{{runView.fuelDeltaText}}</span></p>
+        <p class="gc-note" ng-if="runView.comparisonText">{{runView.comparisonText}}</p>
         <p class="gc-note" ng-if="runView.changedText">Setup changed since that run</p>
         <p class="gc-note" ng-if="runView.compoundText">{{runView.compoundText}}</p>
         <p class="gc-note" ng-if="session.lastRun.sectors">Gap to field best
-          <span ng-repeat="(sector, delta) in session.lastRun.sectors" ng-if="delta"> S{{sector * 1 + (session.lastRun.sectors.length ? 1 : 0)}} {{sectorDelta(delta)}}</span>
+          <span ng-repeat="(sector, delta) in session.lastRun.sectors track by $index" ng-if="delta"> S{{sector * 1 + (session.lastRun.sectors.length ? 1 : 0)}} {{sectorDelta(delta)}}</span>
         </p>
         <div class="gc-links">
           <button class="gc-link" type="button" ng-click="loadRunSetup()"
@@ -78,22 +281,105 @@
         </div>
       </section>
 
-      <section class="gc-block" ng-if="garage.setup">
-        <h3 class="gc-head">Who drives</h3>
-        <div class="gc-seg" role="group" aria-label="Who drives">
-          <button type="button" ng-click="setGarageDriver('human')" ng-attr-aria-pressed="{{garageDriver === 'human'}}"
-            ng-disabled="session.waiting">You</button>
-          <button type="button" ng-click="setGarageDriver('ai')" ng-attr-aria-pressed="{{garageDriver === 'ai'}}"
-            ng-disabled="session.waiting">AI</button>
-        </div>
-      </section>
+      <section class="gc-block gc-options" ng-if="garage.setup">
+        <button type="button" class="pit-setup" ng-if="eventForm.raceLaps>1 && eventForm.eventFormat==='race'" ng-click="openPitPlan()" ng-disabled="session.waiting || eventApplyPending">
+          <span>Pit strategy</span><b>{{stopSummary()}} &nbsp; ›</b></button>
+        <div class="wk-link" ng-if="wk.data"><button type="button" class="wk-launch" ng-click="wk.openPage('season')">Standings</button>
+          <button type="button" class="wk-launch" ng-click="wk.openPage('replay')">Replay &amp; data</button>
+          <span>{{wk.data.options.format==='race'?'Single race':wk.data.options.format==='series'?'Championship':'Career'}} · {{wk.weatherName(wk.data.options.weather)}} · {{wk.data.options.classes?'GT3 + Cup':'GT3'}}</span></div>
+        <h3 class="gc-head">Event options</h3>
+        <div class="gc-option-grid">
+          <div class="gc-option gc-option-wide">
+            <h4 class="gc-head">Format</h4>
+            <div class="gc-seg gc-seg-choice" role="group" aria-label="Event format">
+              <button type="button" ng-click="setEventFormat('race')" ng-attr-aria-pressed="{{eventForm.eventFormat === 'race'}}" ng-disabled="session.waiting || eventApplyPending">Race</button>
+              <button type="button" ng-click="setEventFormat('qualifying')" ng-attr-aria-pressed="{{eventForm.eventFormat === 'qualifying'}}" ng-disabled="session.waiting || eventApplyPending">Qualifying</button>
+            </div>
+            <p class="gc-note gc-start-note" role="status" aria-live="polite" ng-if="eventForm.eventFormat === 'race'">Rolling start · {{eventForm.raceLaps}} {{eventForm.raceLaps === 1 ? 'lap' : 'laps'}} · {{eventForm.opponentCount}} AI opponents · {{garageSkillLabel(eventForm.aiSkill)}} skill · {{garageRacecraftLabel()}} racecraft · P{{garage.slot || 1}} in formation · {{garageDriver === 'ai' ? 'AI driven' : 'you drive'}}</p>
+            <p class="gc-note gc-start-note" role="status" aria-live="polite" ng-if="eventForm.eventFormat === 'qualifying'">One solo timed lap from a rolling start · {{garageDriver === 'ai' ? 'AI driven' : 'you drive'}}.</p>
+          </div>
+          <div class="gc-option gc-option-wide">
+            <h4 class="gc-head">Race-control feed</h4>
+            <button class="gc-feed-toggle" type="button" ng-click="setRaceControlFeedEnabled(!raceControlFeedEnabled)"
+              ng-attr-aria-pressed="{{raceControlFeedEnabled}}"
+              ng-attr-aria-label="{{raceControlFeedEnabled ? 'Pause race-control feed' : 'Resume race-control feed'}}">{{raceControlFeedEnabled ? 'Enabled' : 'Paused'}}</button>
+            <p class="gc-note">Show live standings and driver updates across the GT3 apps.</p>
+          </div>
+          <div class="gc-option gc-option-wide">
+            <h4 class="gc-head">Race diagnostics</h4>
+            <button class="gc-feed-toggle" type="button" ng-click="setRaceDiagnostics(!raceDiagnostics)"
+              ng-attr-aria-pressed="{{raceDiagnostics}}"
+              ng-attr-aria-label="{{raceDiagnostics ? 'Disable race diagnostics' : 'Enable race diagnostics'}}">{{raceDiagnostics ? 'Enabled' : 'Off'}}</button>
+            <p class="gc-note">When enabled, records each AI’s pass state, nearby traffic, and the reason a move was held back. Leave off for normal races.</p>
+          </div>
+          <div class="gc-option gc-option-wide" ng-if="eventForm.eventFormat !== 'qualifying'">
+            <h4 class="gc-head">Race length</h4>
+            <div class="gc-seg gc-seg-choice gc-seg-laps" role="group" aria-label="Race length in laps">
+              <button type="button" ng-repeat="laps in eventLapOptions" ng-click="selectEventLaps(laps)" ng-attr-aria-pressed="{{eventForm.raceLaps === laps}}" ng-attr-aria-label="{{laps === 1 ? 'One lap sprint' : laps + ' lap race'}}" ng-disabled="session.waiting || eventApplyPending">{{laps === 1 ? '1 lap · sprint' : laps + ' laps'}}</button>
+            </div>
+          </div>
+          <div class="gc-option gc-option-wide" ng-if="eventForm.eventFormat !== 'qualifying'">
+            <h4 class="gc-head">AI skill</h4>
+            <div class="gc-seg gc-seg-choice gc-seg-skill" role="group" aria-label="AI skill preset">
+              <button type="button" ng-repeat="skill in aiSkillOptions" ng-click="selectEventSkill(skill)" ng-attr-aria-pressed="{{eventForm.aiSkill === skill}}" ng-disabled="session.waiting || eventApplyPending">{{garageSkillLabel(skill)}}</button>
+            </div>
+            <p class="gc-note" ng-if="eventForm.aiSkill === 'club'">Club lowers the opponent skill baseline for a more forgiving field. Driver styles and racecraft stay distinct.</p>
+            <p class="gc-note" ng-if="eventForm.aiSkill === 'sport'">Sport uses a mid-range opponent skill baseline. Driver styles and racecraft stay distinct.</p>
+            <p class="gc-note" ng-if="eventForm.aiSkill === 'pro'">Pro keeps the full opponent skill baseline for the strongest challenge. Driver styles and racecraft stay distinct.</p>
+          </div>
+          <div class="gc-option gc-option-wide" ng-if="eventForm.eventFormat !== 'qualifying'">
+            <h4 class="gc-head">AI opponents</h4>
+            <div class="gc-seg gc-seg-choice gc-seg-opponents" role="group" aria-label="Number of AI opponents">
+              <button type="button" ng-repeat="count in opponentCountOptions" ng-click="selectEventOpponentCount(count)" ng-attr-aria-pressed="{{eventForm.opponentCount === count}}" ng-disabled="session.waiting || eventApplyPending">{{count}}</button>
+            </div>
+            <p class="gc-note gc-field-live" ng-if="session.ready && !fieldOpponentCountMismatch()" role="status">Loaded field: {{liveOpponentCount()}} AI + you ({{garage.gridSize}} cars).</p>
+          </div>
+          <div class="gc-option gc-option-wide">
+            <p class="gc-note" ng-if="eventSettingsChanged()">Apply your race choices with the footer button before beginning the rolling start.</p>
+            <p class="gc-note gc-field-warning" ng-if="fieldOpponentCountMismatch()" role="status">Loaded field: {{liveOpponentCount()}} AI. This event needs {{eventForm.eventFormat === 'qualifying' ? 0 : eventForm.opponentCount}} AI. Apply settings to rebuild it before starting.</p>
+            <p class="gc-note gc-event-error" role="alert" ng-if="session.eventError">Event change failed: {{session.eventError}}. The current setup is still available.</p>
+            <p class="gc-note" ng-if="!eventSettingsChanged() && !session.rebuildingEvent">Changes apply before the next rolling start.</p>
+          </div>
+          <div class="gc-option">
+            <h4 class="gc-head">Who drives</h4>
+            <div class="gc-seg gc-seg-choice" role="group" aria-label="Who drives">
+              <button type="button" ng-click="setGarageDriver('human')" ng-attr-aria-pressed="{{garageDriver === 'human'}}"
+                ng-disabled="session.waiting || eventApplyPending">You</button>
+              <button type="button" ng-click="setGarageDriver('ai')" ng-attr-aria-pressed="{{garageDriver === 'ai'}}"
+                ng-disabled="session.waiting || eventApplyPending">AI</button>
+            </div>
+          </div>
 
-      <section class="gc-block" ng-if="garage.setup">
-        <h3 class="gc-head">Starting position</h3>
-        <div class="gc-seg gc-seg-pos" role="group" aria-label="Starting position">
-          <button type="button" ng-repeat="slot in garage.slots track by slot" ng-click="selectGarageSlot(slot)"
-            ng-attr-aria-pressed="{{slot === garage.slot}}" ng-attr-aria-label="{{'Position ' + slot}}"
-            ng-disabled="session.waiting">P{{slot}}</button>
+          <div class="gc-option gc-option-wide" ng-if="eventForm.eventFormat !== 'qualifying'">
+            <h4 class="gc-head">Rolling position</h4>
+            <div class="gc-seg gc-seg-pos" role="group" aria-label="Position in the rolling formation">
+              <button type="button" ng-repeat="slot in garage.slots track by slot" ng-click="selectGarageSlot(slot)"
+                ng-attr-aria-pressed="{{slot === garage.slot}}" ng-attr-aria-label="{{'Rolling position ' + slot}}"
+                ng-disabled="session.waiting || eventApplyPending">P{{slot}}</button>
+            </div>
+            <p class="gc-note" ng-if="fieldOpponentCountMismatch()">Positions are for the loaded field. Apply settings to rebuild it before choosing your rolling position.</p>
+            <p class="gc-note" ng-if="!fieldOpponentCountMismatch() && eventSettingsChanged()">Apply your event choices before beginning the rolling start.</p>
+            <p class="gc-note" ng-if="!fieldOpponentCountMismatch() && !eventSettingsChanged()">P1–P{{garage.gridSize}} are available in this rolling formation.</p>
+          </div>
+
+          <div class="gc-option gc-option-wide" ng-if="garage.gridSize > 1 && eventForm.eventFormat !== 'qualifying'">
+            <h4 class="gc-head">AI racecraft</h4>
+            <div class="gc-seg gc-seg-choice gc-seg-racecraft" role="group" aria-label="AI racecraft preset">
+              <button type="button" ng-click="setGarageRacecraft('patient')"
+                ng-attr-aria-pressed="{{garageRacecraft === 'patient'}}"
+                ng-disabled="session.waiting || eventApplyPending">Patient</button>
+              <button type="button" ng-click="setGarageRacecraft('clean')"
+                ng-attr-aria-pressed="{{garageRacecraft === 'clean'}}"
+                ng-disabled="session.waiting || eventApplyPending">Clean</button>
+              <button type="button" ng-click="setGarageRacecraft('assertive')"
+                ng-attr-aria-pressed="{{garageRacecraft === 'assertive'}}"
+                ng-disabled="session.waiting || eventApplyPending">Assertive</button>
+            </div>
+            <p class="gc-note" ng-if="garageRacecraft === 'patient'">Leaves more room and favors predictable, low-risk moves.</p>
+            <p class="gc-note" ng-if="garageRacecraft === 'clean'">Passes when there is a clear overlap and room to finish it.</p>
+            <p class="gc-note" ng-if="garageRacecraft === 'assertive'">Takes more safe chances and defends more firmly.</p>
+            <p class="gc-note">Racecraft changes apply immediately to the current AI field.</p>
+          </div>
         </div>
       </section>
 
@@ -131,32 +417,32 @@
       </div>
 
       <div class="gc-preset" ng-if="garage.setup">
-        <label class="gc-presetlabel" for="gt3-preset-select">Preset</label>
-        <select id="gt3-preset-select" class="gc-select" ng-model="presetSelected" ng-change="applyPreset()"
-          ng-options="p.name as p.name for p in presets" ng-disabled="session.waiting" aria-label="Setup preset"></select>
-        <button class="gc-link" type="button" ng-click="beginPresetSave()" ng-disabled="session.waiting">Save</button>
+        <div class="gt-pickers" aria-label="Setup preset">
+          <button type="button" ng-repeat="p in presets track by p.name" ng-disabled="session.waiting || eventApplyPending" ng-click="pickSetup(p.name)" ng-attr-aria-pressed="{{presetSelected===p.name}}">{{p.name}}</button>
+        </div>
+        <button class="gc-link" type="button" ng-click="beginPresetSave()" ng-disabled="session.waiting || eventApplyPending">Save</button>
         <button class="gc-link" type="button" ng-click="deletePreset()"
-          ng-disabled="session.waiting || !presetCustom">Delete</button>
+          ng-disabled="session.waiting || eventApplyPending || !presetCustom">Delete</button>
       </div>
 
       <div class="gc-presetrow" ng-if="presetSaving">
-        <input type="text" ng-model="presetName" maxlength="24"
+        <input type="text" ng-model="presetDraft.name" maxlength="24"
           placeholder="Preset name" aria-label="Preset name" ng-keydown="presetKeydown($event)">
         <span class="gc-hint">Enter to save</span>
-        <button type="button" ng-click="savePreset()" ng-disabled="!presetName">Save</button>
+        <button type="button" ng-click="savePreset()" ng-disabled="!presetDraft.name">Save</button>
         <button type="button" ng-click="cancelPresetSave()">Cancel</button>
       </div>
 
       <div class="gc-acts" ng-if="garage.setup">
         <button class="gc-link" type="button" ng-if="lastEdit" ng-click="undoGarageChange()"
-          ng-disabled="session.waiting" ng-attr-title="{{'Undo the last change to ' + lastEdit.key}}">Undo</button>
+          ng-disabled="session.waiting || eventApplyPending" ng-attr-title="{{'Undo the last change to ' + lastEdit.key}}">Undo</button>
         <button class="gc-link" type="button" ng-click="resetGarageSetup()"
-          ng-disabled="session.waiting || !(diffSummary() || session.edited)">Revert</button>
+          ng-disabled="session.waiting || eventApplyPending || !(diffSummary() || session.edited)">Revert</button>
         <button class="gc-link" type="button" ng-click="togglePressureUnits()"
-          ng-disabled="session.waiting"
+          ng-disabled="session.waiting || eventApplyPending"
           ng-attr-title="{{'Tire pressure shown in ' + (units.pressure === 'bar' ? 'bar' : 'psi')}}">{{units.pressure === 'bar' ? 'bar' : 'psi'}}</button>
         <button class="gc-link" type="button" ng-click="toggleVolumeUnits()"
-          ng-disabled="session.waiting"
+          ng-disabled="session.waiting || eventApplyPending"
           ng-attr-title="{{'Fuel shown in ' + (units.volume === 'gal' ? 'gallons' : 'litres')}}">{{units.volume === 'gal' ? 'gal' : 'L'}}</button>
         <span class="gc-actsnote" role="status" ng-if="presetNote">{{presetNote}}</span>
       </div>
@@ -169,7 +455,7 @@
             <button type="button" ng-repeat="c in tyres.compounds track by c.id"
               ng-class="compoundTone(c.id)"
               ng-attr-aria-pressed="{{tyres.compound === c.id}}" ng-attr-title="{{c.label}}"
-              ng-click="setTyreCompound(c.id)" ng-disabled="session.waiting || !tyres.available">{{c.short}}</button>
+              ng-click="setTyreCompound(c.id)" ng-disabled="session.waiting || eventApplyPending || !tyres.available">{{c.short}}</button>
           </div>
         </div>
         <div class="gc-tyreline">
@@ -177,18 +463,18 @@
           <div class="gc-tyrebtns" role="group" aria-label="Tyre preheat">
             <button type="button" ng-repeat="p in tyres.preheats track by p.id"
               ng-attr-aria-pressed="{{tyres.preheatMode === p.id}}" ng-attr-title="{{p.label}}"
-              ng-click="setTyrePreheat(p.id)" ng-disabled="session.waiting || !tyres.available">{{p.short}}</button>
+              ng-click="setTyrePreheat(p.id)" ng-disabled="session.waiting || eventApplyPending || !tyres.available">{{p.short}}</button>
           </div>
           <span class="gc-step gc-tyretemp"
             ng-attr-title="{{tyres.preheatTemp == null ? 'Per-wheel default target' : 'Preheat target'}}">
             <button type="button" class="gc-stepbtn" aria-label="Lower preheat temperature"
-              ng-click="stepPreheatTemp(-5)" ng-disabled="session.waiting || !tyres.available">&#8249;</button>
+              ng-click="stepPreheatTemp(-5)" ng-disabled="session.waiting || eventApplyPending || !tyres.available">&#8249;</button>
             <b>{{tyres.preheatTemp == null ? 'auto' : tyres.preheatTemp}}</b><i ng-if="tyres.preheatTemp != null">&deg;C</i>
             <button type="button" class="gc-stepbtn" aria-label="Raise preheat temperature"
-              ng-click="stepPreheatTemp(5)" ng-disabled="session.waiting || !tyres.available">&#8250;</button>
+              ng-click="stepPreheatTemp(5)" ng-disabled="session.waiting || eventApplyPending || !tyres.available">&#8250;</button>
           </span>
           <button class="gc-link gc-typereset" type="button" ng-if="tyres.preheatTemp != null"
-            ng-click="clearPreheatTemp()" ng-disabled="session.waiting || !tyres.available"
+            ng-click="clearPreheatTemp()" ng-disabled="session.waiting || eventApplyPending || !tyres.available"
             title="Use the per-wheel default target">auto</button>
         </div>
       </div>
@@ -203,17 +489,32 @@
               <button type="button" class="gc-stepbtn" ng-attr-aria-label="{{'Lower ' + field.label}}"
                 ng-click="stepClick(field, -1)" ng-mousedown="stepHold(field, -1)" ng-mouseup="stepRelease()"
                 ng-mouseleave="stepRelease()" ng-keydown="stepKeydown($event, field)"
-                ng-disabled="session.waiting || garage.setup[field.key] <= field.min">&#8249;</button>
+                ng-disabled="session.waiting || eventApplyPending || garage.setup[field.key] <= field.min">&#8249;</button>
               <b>{{fieldValue(field)}}</b><i>{{fieldUnit(field)}}</i>
               <button type="button" class="gc-stepbtn" ng-attr-aria-label="{{'Raise ' + field.label}}"
                 ng-click="stepClick(field, 1)" ng-mousedown="stepHold(field, 1)" ng-mouseup="stepRelease()"
                 ng-mouseleave="stepRelease()" ng-keydown="stepKeydown($event, field)"
-                ng-disabled="session.waiting || garage.setup[field.key] >= field.max">&#8250;</button>
+                ng-disabled="session.waiting || eventApplyPending || garage.setup[field.key] >= field.max">&#8250;</button>
             </span>
             <span class="gc-range">{{fieldRangeShort(field)}}</span>
             <span class="gc-delta" ng-if="fieldChanged(field)">{{fieldDelta(field)}}</span>
           </div>
         </fieldset>
+      </div>
+
+      <div class="gc-tyres" ng-if="garage.setup">
+        <h3 class="gc-head">Bay</h3>
+        <div class="gc-tyreline">
+          <span class="gc-label">Door</span>
+          <span>{{session.bay ? (session.bay.found ? session.bay.state : 'MISSING') : 'NO STATUS'}}
+            <span ng-if="session.bay && session.bay.found"> &middot; {{session.bay.count}} slats &middot; {{session.bay.open ? 'open' : 'closed'}}</span></span>
+        </div>
+        <div class="gc-tyreline">
+          <span class="gc-label">Seated</span>
+          <span>{{session.warmupSeated || 0}}/{{session.warmupTotal || (session.field ? session.field.length : 0)}}</span>
+          <span>{{playerParkedText()}}</span>
+        </div>
+        <p class="gc-read" ng-if="bayWarning()">{{bayWarning()}}</p>
       </div>
 
       <p class="gc-read" ng-if="garage.setup || session.lastRun"><span ng-if="session.lastRun.fuelUsed != null">{{session.lastRun.fuelUsed | number:1}} L used last run<span ng-if="fuelRequired() || fuelLaps() == null"> &middot; </span></span><span ng-if="fuelRequired()">{{fuelRequired()}} L for the race<span ng-if="fuelLaps() == null"> &middot; </span></span><span ng-if="fuelLaps() == null">{{fuelRange()}}</span></p>
@@ -224,16 +525,33 @@
       <p class="gc-loadnote" ng-if="!garage.setup">Waiting for the session handshake</p>
     </div>
 
-    <footer class="garage-footer" ng-if="session.ready || session.error || (garage.setup && readyChecks && !readyAll)">
-      <ul class="garage-checks" ng-if="readyChecks && !readyAll" role="status" aria-label="Start race readiness">
-        <li ng-repeat="check in readyChecks track by check.label" ng-class="check.state">
-          <i aria-hidden="true"></i><span>{{check.label}}</span>
+    <footer class="garage-footer">
+      <div class="garage-actions" aria-label="Race actions">
+        <button class="garage-apply-quick" type="button" ng-if="eventSettingsChanged()"
+          ng-click="applyEventSettings()" ng-disabled="session.waiting || eventApplyPending">
+          {{session.rebuildingEvent ? 'Rebuilding race field…' : 'Apply race settings'}}
+        </button>
+
+        <button class="garage-start" type="button" ng-if="!session.error"
+          ng-click="startRollingRace()" ng-disabled="!session.ready || session.waiting || eventApplyPending || eventSettingsChanged() || !!startBlock">
+          <i class="gc-hold" ng-if="hold.active" ng-style="{width: hold.progress + '%'}"></i>
+          <span class="gc-startlabel">{{hold.active ? 'Hold\u2026' : (session.rebuildingEvent ? 'Rebuilding race field\u2026' : (session.waiting ? 'Applying setup\u2026' : (!session.ready ? 'Preparing garage\u2026' : (startBlock ? startBlock.reason : (eventSettingsChanged() ? 'Apply event settings first' : 'Begin race · rolling start')))))}}</span>
+          <span class="gc-startkey" ng-if="padPresent">hold A</span>
+        </button>
+      </div>
+
+      <ul class="garage-checks" ng-if="readyChecks && !readyAll && !session.rebuildingEvent" role="status" aria-label="Start race readiness">
+        <li ng-repeat="check in readyChecks track by check.label" ng-class="check.state"
+          ng-attr-title="{{check.reason}}">
+          <i aria-hidden="true"></i><span>{{check.label}}</span><em ng-if="check.info">{{check.info}}</em>
         </li>
       </ul>
 
       <div class="gc-alert" role="alert" ng-if="session.error">
-        <p><b>Setup not applied</b><span>{{sessionError}}</span></p>
-        <button type="button" ng-if="!session.ready" ng-click="retryGarage()">Restart session</button>
+        <p><b>{{session.phase === 'GARAGE_WARMUP' ? 'Unable to start' : 'Setup not applied'}}</b><span>{{sessionError}}</span></p>
+        <button type="button" ng-if="!session.ready || session.phase === 'GARAGE_WARMUP'" ng-click="retryGarage()">
+          {{session.ready ? 'Reload garage' : 'Restart session'}}
+        </button>
       </div>
 
       <section class="garage-diag" ng-if="diagOpen" role="dialog" aria-label="GT3 diagnostics">
@@ -256,7 +574,7 @@
 
       <div class="garage-meta">
         <button class="gc-link" type="button" ng-if="session.ready" ng-click="openGarageTuning()"
-          ng-disabled="session.waiting">Native tuning</button>
+          ng-disabled="session.waiting || eventApplyPending">Native tuning</button>
         <span class="gc-pad" ng-if="padPresent"><b>A</b> hold &middot; start race</span>
         <button class="garage-stamp" type="button" ng-click="toggleDiag()"
           ng-attr-aria-expanded="{{diagOpen}}" ng-attr-title="{{link.title}} &middot; click for diagnostics">
@@ -264,20 +582,13 @@
           <span>{{build.label}}</span>
         </button>
       </div>
-
-      <button class="garage-start" type="button" ng-if="!session.error"
-        ng-click="startRollingRace()" ng-disabled="!session.ready || session.waiting">
-        <i class="gc-hold" ng-if="hold.active" ng-style="{width: hold.progress + '%'}"></i>
-        <span class="gc-startlabel">{{hold.active ? 'Hold\u2026' : (session.waiting ? 'Applying setup\u2026' : 'Begin rolling start')}}</span>
-        <span class="gc-startkey" ng-if="padPresent">hold A</span>
-      </button>
     </footer>
   </section>
   <dialog class="gt3-results" aria-labelledby="gt3-results-title">
     <header class="garage-header">
-      <div class="garage-circuit">N&Uuml;RBURGRING NORDSCHLEIFE</div>
+      <div class="garage-circuit">N&Uuml;RBURGRING 24H</div>
       <div class="gt3-results-heading">
-        <h2 id="gt3-results-title">Race Results</h2>
+        <h2 id="gt3-results-title">{{session.lastRun.eventFormat === 'qualifying' ? 'Qualifying Results' : 'Race Results'}}</h2>
         <button class="garage-text-button" type="button" ng-click="closeResults()" autofocus>Back to Garage</button>
       </div>
     </header>
@@ -296,8 +607,8 @@
             <tr ng-repeat="row in classification track by $index"
                 ng-class="{'gt3-results-player': row.isPlayer, 'gt3-results-retired': row.status === 'DNF' || row.status === 'DSQ'}">
               <td class="gt3-results-pos">{{row.pos || '—'}}<small class="gt3-results-move" ng-class="row.moveCls" ng-if="row.moveText" ng-attr-title="{{row.moveTitle}}">{{row.moveText}}</small></td>
-              <th scope="row"><span ng-if="row.no != null">#{{row.no}} </span>{{row.name}}<small ng-if="row.isPlayer"> You</small><small ng-if="row.ai"> AI</small></th>
-              <td>{{resultsGap(row)}}</td>
+              <th scope="row"><span ng-if="row.no != null">#{{row.no}} </span>{{row.name}}<small ng-if="row.isPlayer"> You</small><small ng-if="row.ai"> AI</small><small ng-if="row.ai && row.driverStyle">{{driverStyleLabel(row.driverStyle)}} style</small></th>
+              <td>{{resultsGap(row)}}<small ng-if="row.raceClass">{{row.raceClass}} P{{row.classPos}}</small><small ng-if="row.penaltySeconds">+{{row.penaltySeconds|number:1}} s</small></td>
               <td ng-class="{'gt3-results-fastest': row.fastest}">{{runLap(row.bestLap)}}<small ng-if="row.fastest"> Fastest</small></td>
               <td>{{row.statusText}}<small ng-if="row.status === 'Unfinished' && row.lap">Lap {{row.lap}}</small></td>
             </tr>
@@ -307,11 +618,11 @@
       <aside aria-labelledby="gt3-your-run-title">
         <h3 id="gt3-your-run-title">Your run</h3>
         <p class="gt3-results-position">{{runResult(session.lastRun)}}</p>
-        <p class="gt3-results-driver">{{runView.driver}}<span ng-if="session.lastRun.gridSize"> &middot; {{session.lastRun.gridSize}} cars</span></p>
+        <p class="gt3-results-driver">{{runView.driver}}<span ng-if="session.lastRun.eventFormat === 'qualifying'"> &middot; Qualifying · solo · rolling start</span><span ng-if="session.lastRun.eventFormat !== 'qualifying' && session.lastRun.gridSize"> &middot; {{session.lastRun.gridSize}}-car field</span><span ng-if="session.lastRun.eventFormat !== 'qualifying' && session.lastRun.raceLaps"> &middot; {{session.lastRun.raceLaps}} laps</span><span ng-if="session.lastRun.aiSkill && session.lastRun.eventFormat !== 'qualifying'"> &middot; {{garageSkillLabel(session.lastRun.aiSkill)}} skill</span></p>
         <div class="gt3-sector-map-wrap" ng-if="sectorMap.length">
           <svg class="gt3-sector-map" viewBox="0 0 200 200" role="img" aria-label="Sectors coloured by gap to the field best">
             <path class="gt3-sector" ng-repeat="sector in sectorMap track by sector.label" ng-attr-d="{{sector.d}}" ng-class="sector.cls"></path>
-            <circle class="gt3-track-start" cx="75.7" cy="170.3" r="3.4"></circle>
+            <circle class="gt3-track-start" cx="60.68" cy="160.11" r="3.4"></circle>
           </svg>
           <dl class="gt3-sector-keys">
             <div ng-repeat="sector in sectorMap track by sector.label" ng-class="sector.cls">
@@ -327,7 +638,7 @@
         </dl>
         <h4 ng-if="session.lastRun.sectors && (session.lastRun.sectors.length || session.lastRun.sectors[1])">Gap to field best</h4>
         <dl>
-          <div ng-repeat="(sector, delta) in session.lastRun.sectors">
+          <div ng-repeat="(sector, delta) in session.lastRun.sectors track by $index">
             <dt>Sector {{sector * 1 + (session.lastRun.sectors.length ? 1 : 0)}}</dt>
             <dd>+{{delta | number:3}} s</dd>
           </div>
@@ -335,9 +646,10 @@
       </aside>
     </div>
     <footer class="gt3-results-actions">
+      <button type="button" ng-if="wk.data.replays.length && session.phase==='GARAGE_WARMUP'" ng-click="closeResults();wk.openPage('replay');wk.pick(0)">Latest replay</button>
       <button class="gt3-results-primary" type="button" ng-click="raceAgain()"
         ng-disabled="!session.ready || session.waiting">
-        <span>Race again</span>
+        <span>{{session.lastRun.eventFormat === 'qualifying' ? 'Qualify again' : 'Race again'}}</span>
       </button>
       <button type="button" ng-click="loadRunSetup()" ng-disabled="setupMatchesRun() || session.waiting">Load this setup</button>
       <span class="gt3-results-note" role="status" ng-if="runNote">{{runNote}}</span>
@@ -345,7 +657,7 @@
   </dialog>
   <aside class="garage-preview" ng-if="session && session.phase === 'GARAGE_WARMUP' && !garageCardOpen" ng-class="{cockpit: garageCamera === 'cockpit'}" aria-label="Garage camera">
     <button class="garage-preview-toggle" type="button" ng-if="session.ready" ng-click="togglePreview()"
-      ng-attr-aria-pressed="{{previewOnly}}" ng-disabled="session.waiting">{{previewOnly ? 'Exit preview' : 'Fullscreen preview'}}</button>
+      ng-attr-aria-pressed="{{previewOnly}}" ng-disabled="session.waiting || eventApplyPending">{{previewOnly ? 'Exit preview' : 'Fullscreen preview'}}</button>
     <div class="garage-camera" ng-class="{compact:previewOnly, dim:railDim}" role="group" aria-label="Camera"
       ng-mouseenter="wakeRail()" ng-focus="wakeRail()">
       <button type="button" ng-repeat="camera in garageCameras track by camera.mode"
@@ -368,14 +680,14 @@
         ng-attr-title="{{angle.label}}" ng-attr-aria-label="{{angle.label}}">{{angle.short}}</button>
     </div>
     <div class="garage-field-feed" ng-if="!previewOnly && warmupCars.length">
-      <h3>AI warm-up <small>{{warmupMoving}} / {{warmupCars.length}} rolling</small></h3>
+      <h3>Pit boxes <small>{{session.warmupSeated || 0}} / {{warmupCars.length}} parked</small></h3>
       <button class="garage-car" type="button" ng-repeat="car in warmupCars track by car.id"
-        ng-click="followWarmupCar(car)" ng-disabled="session.waiting"
+        ng-click="followWarmupCar(car)" ng-disabled="session.waiting || eventApplyPending"
         ng-attr-aria-pressed="{{session.followCar === car.id}}"
-        ng-attr-aria-label="{{'Follow ' + (car.name || 'car ' + car.number)}}">
+        ng-attr-aria-label="{{'Follow ' + (car.name || 'car ' + car.number) + (car.style ? ', ' + driverStyleLabel(car.style) + ' driver' : '')}}">
         <b>{{car.number ? '#' + car.number : 'AI'}}</b>
-        <span>{{car.name || 'Scintilla GT3'}}</span>
-        <strong>{{car.speed}} <small>km/h &middot; {{car.state}}</small></strong>
+        <span>{{car.name || 'Scintilla GT3'}}<small ng-if="car.style">{{driverStyleLabel(car.style)}} driver</small></span>
+        <strong>Box {{car.box}} <small>{{car.parked ? "Parked" : car.state}}</small></strong>
       </button>
     </div>
   </aside>
@@ -384,7 +696,7 @@
 <div class="rolling-reveal" ng-class="{covered:session.startCover}" ng-attr-aria-hidden="{{!session.startCover}}">
   <div class="rolling-reveal-content" role="status">
     <strong>Rolling start</strong>
-    <span>Placing the grid</span>
+    <span>Forming the rolling order</span>
   </div>
 </div>
 
@@ -411,6 +723,14 @@
   </ul>
   <button class="gantry-retry" type="button" ng-if="session.blockers" ng-click="retryRollout()">Retry rollout</button>
 </section>
+<aside class="garage-return-wait" ng-if="session.phase === 'FINISHED' && session.returning" role="status" aria-live="polite">
+  Returning to the Garage…
+</aside>
+<aside class="garage-return-error" ng-if="session.phase === 'FINISHED' && session.error && !session.returning" role="alert">
+  <strong>Could not return to the Garage</strong>
+  <span>{{sessionError}}</span>
+  <button type="button" ng-click="returnToGarage()" ng-disabled="session.waiting || eventApplyPending">Retry</button>
+</aside>
 
 <style>
 .gt3events{position:relative;width:100%;height:100%;overflow:hidden;pointer-events:none;
@@ -467,6 +787,13 @@
 .gt3events .flag-band .wb-tag{background:var(--fc);color:#08090b}
 .gt3events .flag-band .wb-tail i{background:var(--fc)}
 .gt3events .flag-main{font-family:var(--gt3-font);font-weight:800;font-size:14px;line-height:1;letter-spacing:.04em;white-space:nowrap}
+.gt3events .garage-return-wait{position:absolute;z-index:80;left:50%;bottom:24px;transform:translateX(-50%);padding:13px 18px;border:1px solid rgba(255,255,255,.18);border-radius:3px;background:rgba(12,15,19,.96);box-shadow:0 12px 36px rgba(0,0,0,.45);color:#dfe4e9;font:700 11px var(--gt3-font);letter-spacing:.04em;pointer-events:auto}
+.gt3events .garage-return-error{position:absolute;z-index:80;left:50%;bottom:24px;transform:translateX(-50%);display:grid;grid-template-columns:1fr auto;gap:6px 16px;align-items:center;min-width:min(420px,calc(100% - 32px));padding:14px 16px;border:1px solid rgba(240,162,150,.45);border-radius:3px;background:rgba(12,15,19,.96);box-shadow:0 12px 36px rgba(0,0,0,.45);pointer-events:auto}
+.gt3events .garage-return-error strong{font:800 12px var(--gt3-font);color:#f0a296}
+.gt3events .garage-return-error span{grid-column:1;color:#c3ccd4;font:600 10px/1.45 var(--gt3-font)}
+.gt3events .garage-return-error button{grid-column:2;grid-row:1/3;min-width:72px;min-height:32px;border:1px solid #75432d;border-radius:2px;background:#302016;color:#fff;font:700 10px var(--gt3-font);text-transform:uppercase;cursor:pointer}
+.gt3events .garage-return-error button:hover:not(:disabled){background:#432918;border-color:#a45c39}
+.gt3events .garage-return-error button:disabled{opacity:.5;cursor:default}
 .gt3events .finish{position:absolute;left:50%;top:80px;transform:translateX(-50%);z-index:50;display:flex;align-items:center;justify-content:center;pointer-events:auto;cursor:pointer}
 .gt3events .finish-card{width:640px;background:rgba(8,10,14,.42);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.22);clip-path:polygon(0 0,100% 0,100% calc(100% - 18px),calc(100% - 18px) 100%,0 100%);animation:gt3-finishIn .5s cubic-bezier(.2,.9,.2,1) both}
 @keyframes gt3-finishIn{from{opacity:0;transform:translateY(38px) scale(.985)}to{opacity:1;transform:none}}

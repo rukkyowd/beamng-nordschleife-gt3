@@ -5,7 +5,7 @@
  */
 angular.module('beamng.apps').directive('gt3TrackMap', ['$interval', '$timeout', function ($interval, $timeout) {
   return {
-    templateUrl: '/ui/modules/apps/GT3TrackMap/app.html',
+    templateUrl: '/ui/modules/apps/GT3TrackMap/app.html?v=2026-12-16-gp24h-01',
     restrict: 'EA',
     replace: true,
     scope: true,
@@ -13,11 +13,11 @@ angular.module('beamng.apps').directive('gt3TrackMap', ['$interval', '$timeout',
       var DASH = '\u2014';
       var STALE_MS = 1500;
       var DESIGN_H = 220;
-      var NODE_COUNT = 1039;           // pathnodes in race.race.json
+      var NODE_COUNT = 1268;           // pathnodes in race.race.json
 
       var hud = scope.hud = {
         feed: false,
-        trackName: 'NORDSCHLEIFE',
+        trackName: 'NORDSCHLEIFE 24H',
         lapFrac: null, lap: null, laps: null, pos: null, total: 0, gapLeader: null, gapText: '',
         sectorFracs: [1 / 3, 2 / 3],
         yellowSector: null, yellowLeft: null, yellowWidth: null,
@@ -158,16 +158,10 @@ angular.module('beamng.apps').directive('gt3TrackMap', ['$interval', '$timeout',
 
       /* feed watchdog + lifecycle */
       var lastMessage = 0;
-      function wake() {
-        bngApi.engineLua("if not extensions.gt3RaceControl then extensions.load('gt3RaceControl') end; " +
-          "if extensions.gt3RaceControl and extensions.gt3RaceControl.publish then extensions.gt3RaceControl.publish() end");
-      }
-      wake();
       var timer = $interval(function () {
         if (hud.feed && Date.now() - lastMessage > STALE_MS) {
           hud.feed = false; hud.dots = []; hud.meDot = null;
         }
-        if (!hud.feed) wake();
         updateFrame();
       }, 1000);
       var onResize = function () { scope.$evalAsync(function () { updateFrame(); if (hud.dots.length) updateMap(NODE_COUNT); }); };

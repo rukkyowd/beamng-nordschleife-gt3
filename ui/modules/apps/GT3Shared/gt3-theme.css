@@ -1,5 +1,5 @@
 /*
- * GT3 broadcast HUD theme (v5).
+ * GT3 broadcast HUD theme (v6).
  *
  * One source of truth for the frosted-glass broadcast language shared by every
  * GT3 app. Apps link this file instead of re-declaring fonts and colour tokens
@@ -13,30 +13,58 @@
 
 :root{
   /* surfaces */
-  --gt3-panel:rgba(6,8,11,.58);
-  --gt3-panel-2:rgba(4,6,9,.68);
+  --gt3-panel:rgba(8,16,24,.84);
+  --gt3-panel-2:rgba(5,11,17,.91);
   --gt3-line:rgba(255,255,255,.10);
   --gt3-line-2:rgba(255,255,255,.06);
 
   /* text */
   --gt3-white:#f4f6f8;
   --gt3-dim:#c3ccd4;
-  --gt3-faint:#a8b3bd;
+  --gt3-faint:#b5c4d1;
   --gt3-ink:#060709;
 
   /* broadcast accents */
-  --gt3-accent:#FF5A14;
+  --gt3-accent:#ff753e;
   --gt3-accent-2:#ff8a3d;
-  --gt3-gain:#f4f6f8;
+  --gt3-gain:#55e6b2;
   --gt3-loss:#FF5A14;
   --gt3-amber:#FFB800;
   --gt3-yellow:#FFB800;
-  --gt3-purple:#C040FF;
-  --gt3-blue:#a9bccd;
+  --gt3-purple:#d392ff;
+  --gt3-blue:#87cbff;
   --gt3-flag-green:#35d07f;
 
   /* type */
   --gt3-font:'GT3 Archivo','Archivo SemiExpanded','Bahnschrift SemiCondensed','Arial Narrow',Arial,sans-serif;
   --gt3-mono:'GT3 Mono',ui-monospace,'Cascadia Mono',Consolas,'SF Mono','DejaVu Sans Mono',monospace;
   --gt3-text-shadow:0 1px 2px rgba(0,0,0,.98),1px 0 1px rgba(0,0,0,.9),-1px 0 1px rgba(0,0,0,.9),0 -1px 1px rgba(0,0,0,.9);
+}
+
+/* GT3 shared broadcast surfaces. Keep flag colours and app dimensions local. */
+:is(.gt3tower,.gt3hud,.gt3lb,.gt3map,.gt3timing,.gt3rel,.gt3health,.gt3draft,.gt3pilot,.gt3crewchief,.gt3ticker,.gt3cluster,.gt3events){
+  --gt3-line:rgba(194,218,242,.17);--gt3-line-2:rgba(194,218,242,.085);
+  --gt3-shell:linear-gradient(112deg,rgba(19,33,46,.96),rgba(6,13,21,.94));
+  --gt3-focus:#8ce8ff;font-variant-numeric:tabular-nums;
+}
+:is(.gt3tower,.gt3hud,.gt3rel,.gt3map) .hud.panel,
+.gt3timing .hud.timing-wrap,.gt3lb .hud.board,.gt3pilot .hud.pilot,.gt3health .gh,
+.gt3draft .hud.draft,.gt3crewchief .hud.radio-panel,.gt3ticker .hud.ticker{
+  border-radius:5px;box-shadow:inset 0 0 0 1px #cdeaff25,0 5px 16px #0003;
+  background:var(--gt3-shell);backdrop-filter:none
+}
+:is(.gt3tower,.gt3hud,.gt3map,.gt3lb,.gt3pilot,.gt3timing,.gt3rel,.gt3crewchief)
+:is(.tower-head,.map-head,.board-head,.pilot-head,.live-strip,.rel-head,.top-bar){
+  box-shadow:inset 3px 0 var(--gt3-accent),inset 0 -1px #aac5e029;
+  background-color:#152537;letter-spacing:.025em
+}
+:is(.gt3tower,.gt3hud,.gt3lb,.gt3map,.gt3timing,.gt3rel,.gt3health,.gt3draft,.gt3pilot,.gt3crewchief,.gt3events)
+:is(button,input,select,[tabindex]):focus-visible{
+  outline:2px solid var(--gt3-focus);outline-offset:-3px
+}
+:is(.gt3tower,.gt3hud,.gt3lb,.gt3map,.gt3timing,.gt3rel,.gt3health,.gt3draft,.gt3pilot,.gt3crewchief,.gt3events)
+:is(button,select):disabled{cursor:default}
+.gt3cluster .gear-col,.gt3ticker .clock,.gt3health .gh-gap,.gt3rel .r-pos{font-variant-numeric:tabular-nums;text-shadow:0 2px 3px #0009}
+@media(prefers-reduced-motion:reduce){
+  :is(.gt3tower,.gt3hud,.gt3lb,.gt3map,.gt3timing,.gt3rel,.gt3health,.gt3draft,.gt3pilot,.gt3crewchief,.gt3ticker,.gt3cluster,.gt3events) *{transition-duration:0s!important;animation-duration:1ms!important;animation-iteration-count:1!important}
 }

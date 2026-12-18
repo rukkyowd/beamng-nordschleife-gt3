@@ -4,6 +4,12 @@
 
 local C = {}
 
+-- The GT3 broadcast can switch cars while a lap is running. The stock
+-- timer has one checkpoint stream and cannot compare different cars.
+local function stockHotlap(self)
+  return self.useHotlappingApp and not (self.path and self.path.gt3TimingOwned)
+end
+
 function C:init()
   self.path = nil
   self.vehIds = {}
@@ -338,7 +344,7 @@ end
 
 function C:doSuspend(sus)
   self.suspended = sus
-  if self.useHotlappingApp then
+  if stockHotlap(self) then
     if sus then
       guihooks.trigger('HotlappingTimerPause')
     else
@@ -477,7 +483,7 @@ end
 
 function C:startRace()
 
-  if self.useHotlappingApp then
+  if stockHotlap(self) then
     -- load hotlapping for the hotlapping app.
     if not core_hotlapping then
       extensions.load({'core_hotlapping'})
@@ -489,7 +495,7 @@ function C:startRace()
   -- A GT3 session marks its timing path as owned: the broadcast HUD and the
   -- native progress tracker are its timing, so it must not load the stock Lap
   -- Times app or rebuild that app's static stream here. Both are one-off,
-  -- synchronous work for the whole 1039-node route and landed on the green
+  -- synchronous work for the whole dense route and landed on the green
   -- flag frame, stalling the race for about a second.
   local gt3TimingOwned = self.path and self.path.gt3TimingOwned == true
 
@@ -623,6 +629,7 @@ function C:prepareForGreen()
       end
       state.startTime = 0
       state.endTime = 0
+      state.gt3PitPenaltySec = nil
       state.currentLap = 0
       state.placement = 0
       state.isDNF = nil
@@ -642,7 +649,7 @@ end
 
 function C:stopRace()
   self.started = false
-  if self.useHotlappingApp and core_hotlapping then
+  if stockHotlap(self) and core_hotlapping then
     core_hotlapping.newRaceStop()
   end
 
@@ -757,7 +764,7 @@ function C:completeLap(id, endTime)
     state.active = false
     state.placement = self.finishCount -- accurate finish placement
     state.events.raceComplete = true
-    state.endTime = endTime
+    state.endTime = endTime + (state.gt3PitPenaltySec or 0)
 
     local veh = getObjectByID(id)
     if veh and self.states[id].isAiVeh then -- lower aggression past the finish line
@@ -1087,7 +1094,7 @@ function C:digestEvents(id, dt)
   local state = self.states[id]
   local events = state.events
   --digest hotlapping event exclusively
-  if self.useHotlappingApp and core_hotlapping and id == be:getPlayerVehicleID(0) then -- assumes that the UI should only trigger for the player vehicle
+  if stockHotlap(self) and core_hotlapping and id == be:getPlayerVehicleID(0) then -- assumes that the UI should only trigger for the player vehicle
     if events.raceStarted  then
       if state.waitingForRollingStart then
         guihooks.trigger('setQuickRaceMode')

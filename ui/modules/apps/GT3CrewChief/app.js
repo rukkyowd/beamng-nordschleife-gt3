@@ -2342,14 +2342,6 @@
 
           bngLog('I', 'GT3CrewChief directive linked (instance ' + token + ', mode ' + (player.mode || 'webaudio') + ')');
 
-          function wake() {
-            if (root.bngApi && root.bngApi.engineLua) {
-              root.bngApi.engineLua("if not extensions.gt3RaceControl then extensions.load('gt3RaceControl') end; " +
-                "if extensions.gt3RaceControl and extensions.gt3RaceControl.publish then extensions.gt3RaceControl.publish() end");
-            }
-          }
-          wake();
-
           player.load(pack, function (err, stats) {
             if (err) {
               API.audioError = String(err);

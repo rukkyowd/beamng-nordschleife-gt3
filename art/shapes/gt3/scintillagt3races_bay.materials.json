@@ -44,5 +44,18 @@
       }
     ],
     "version": 1.5
+  },
+  "gt3_bay_banner_v1": {
+    "name": "gt3_bay_banner_v1",
+    "mapTo": "gt3_bay_banner_v1",
+    "class": "Material",
+    "Stages": [
+      {
+        "baseColorMap": "/art/shapes/gt3/bay_banner_v1.color.png",
+        "metallicFactor": 0.12,
+        "roughnessFactor": 0.72
+      }
+    ],
+    "version": 1.5
   }
 }

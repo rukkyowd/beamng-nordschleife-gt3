@@ -1,5 +1,18 @@
 -- Mission-local garage and rolling start. The flowgraph owns official results.
 local surface = require('gt3/nativeSurface650')
+local pitDirector = require('gt3/pitDirector')
+local schedule = require('gt3/pitSchedule')
+local weekend=require('gt3/raceWeekend')
+local function weekendCall(s,method,...)
+  local ok,result=pcall(weekend[method],s,...)
+  if ok then return result end
+  local message=tostring(result)
+  if message~=s.weekError then
+    log('E','GT3-Series','car=0 t=0 value='..message..' reason='..method)
+    s.weekError=message
+  end
+  if s.weekend then s.weekend.report.error=message end
+end
 local bayDoor = require('gt3/bayDoor')
 -- The bay is spawned by the session on the first garage tick: the aiRace flow's
 -- prefab node does not run before the garage in this mission (checked live), so
@@ -9,13 +22,40 @@ local M = {}
 local C = {}
 C.__index = C
 
+-- Measurement is optional. A missing module or a failed observer must never
+-- interrupt garage setup, change a control command or prevent a race finishing.
+local loaded, report = pcall(require,'gt3/overhaulReport')
+local function observe(session,event,...)
+  if event~='begin' and not session.overhaulRun then return end
+  local ok, err = loaded, report
+  if loaded then ok,err=pcall(report[event],session,...) end
+  if not ok then
+    session.overhaulRun=nil
+    log('E','GT3-Perf',string.format('car=%s t=%.3f value=%s reason=observer_%s',
+      tostring(session.script.playerVehicleId),session.elapsed or 0,tostring(err),event))
+  end
+end
+
 local fuelHistory
 local fuelFile = "settings/gt3-scintilla-fuel.json"
 local intentFile = "settings/gt3-session-intent.json"
-local intentVersion = 1
+local intentVersion = 2
 local cameraModes = {cockpit=true, pit=true, trackside=true, gantry=true, chase=true, drone=true, frame=true}
 local driverModes = {ai=true, human=true}
+local racecraftPresets = {patient=true, clean=true, assertive=true}
+local skillPresets = {club=true, sport=true, pro=true}
+local raceLapChoices = {[1]=true, [2]=true, [3]=true, [5]=true}
+local opponentCountChoices = {[1]=true, [3]=true, [6]=true, [9]=true, [12]=true}
 local pace = 110 / 3.6
+-- The roll is a straight-line speed, but the formation still has to drive the
+-- lane it is given. A fixed 110 km/h carried the field into the last bend at a
+-- speed the corner cannot take, so the pace is capped by the roll's tightest
+-- corner. 8.5 m/s^2 is about a GT3's dry lateral limit with the pack's margin.
+local formationLateralG = 8.5
+-- Keep the start roll at a believable GT3 formation speed even when a noisy
+-- survey sample in the approach curve reports an unrealistically low limit.
+-- The roll still slows for a genuinely tighter surveyed corner above this floor.
+local formationMinPace = 85 / 3.6
 -- The car the mission puts in the player slot. A menu or test start can leave
 -- the player's last freeroam car there; the garage would tune and launch a car
 -- the field does not run, and its setup card would compare against that car's
@@ -53,10 +93,15 @@ local launchSteerAt = 6.5
 -- The map doorway plane must stay at or behind launchSteerAt minus the car's
 -- rear overhang (2.355 m) = 4.145 m. It is 2.85 m ahead, so the rear face
 -- crosses at 5.20 m, 1.30 m before the turn; keep this budget next to the turn.
-local launchLaneTurn = 90
+-- World bearing of the GP pit lane from aiRoad_G4 at the bay exit.
+local launchLaneYaw = 224.773538
 local launchStallGrace = 1.2
 local countdownSeconds = 5
--- Clear the gantry on the wide approach, before the final Tiergarten bend.
+-- A fallback full mission reload can take longer on a modest system; leave
+-- enough time before surfacing a retry instead of mistaking slow loading for a
+-- failed return.
+local returnTimeoutSeconds = 30
+-- Release the field on the GP pit straight before the timing line.
 local greenDistance = 190
 local setupLimits = {
   fuel={1,120}, bias={50,68}, tc={0,10}, abs={0,12},
@@ -121,7 +166,20 @@ local launchDrive = release..[[
   local main=controller.mainController
   if main then
     if gt3LaunchGearboxMode==nil then gt3LaunchGearboxMode=electrics.values.gearboxMode end
-    if electrics.values.gearboxMode~='arcade' and main.setGearboxMode then main.setGearboxMode('arcade') end
+    -- A setup reload respawns the car in neutral. Arcade will not pull away
+    -- from rest until it sees drive, so engage first explicitly, then hand
+    -- the box back to arcade once a gear is in. Set each value once: a copy
+    -- lands every 200 ms and resetting the controller would drop a shift that
+    -- is still in progress.
+    local gearbox=powertrain.getDevice('gearbox')
+    local mode=main.getGearboxMode and main.getGearboxMode() or main.gearboxBehavior
+      or electrics.values.gearboxMode
+    if gearbox and gearbox.setGearIndex and gearbox.gearIndex==0 then
+      if mode~='realistic' and main.setGearboxMode then main.setGearboxMode('realistic') end
+      if gearbox.targetGearIndex~=1 then gearbox:setGearIndex(1) end
+    elseif mode~='arcade' and main.setGearboxMode then
+      main.setGearboxMode('arcade')
+    end
   end
   if ai then
     -- The car's per-frame driver only runs while the AI is active, and the
@@ -192,11 +250,13 @@ local function sanitiseSetup(values)
 end
 
 function M.readIntent()
-  local intent = {setup={}, camera='pit', driverMode='human', driverProfile=true,
+  local intent = {setup={}, camera='pit', driverMode='human', driverProfile=true, aiRacecraft='clean', aiSkill='pro',
+    raceDiagnostics=false,
+    eventFormat='race', raceLaps=5, opponentCount=3,
     compound='medium', preheatMode=defaultPreheat.mode, preheatTemp=defaultPreheat.temp,
     compoundChosen=false}
   local raw = readJson(intentFile)
-  if type(raw) ~= 'table' or raw.version ~= intentVersion then return intent end
+  if type(raw) ~= 'table' or (raw.version ~= 1 and raw.version ~= intentVersion) then return intent end
   intent.setup = sanitiseSetup(raw.setup)
   if type(raw.gridSlot) == 'number' and raw.gridSlot >= 1 then
     intent.gridSlot = math.floor(raw.gridSlot)
@@ -204,6 +264,14 @@ function M.readIntent()
   if cameraModes[raw.camera] then intent.camera = raw.camera end
   if driverModes[raw.driverMode] then intent.driverMode = raw.driverMode end
   if type(raw.driverProfile)=='boolean' then intent.driverProfile=raw.driverProfile end
+  if type(raw.raceDiagnostics)=='boolean' then intent.raceDiagnostics=raw.raceDiagnostics end
+  if racecraftPresets[raw.aiRacecraft] then intent.aiRacecraft=raw.aiRacecraft end
+  if skillPresets[raw.aiSkill] then intent.aiSkill=raw.aiSkill end
+  if raw.eventFormat == 'qualifying' then intent.eventFormat='qualifying' end
+  if raceLapChoices[raw.raceLaps] then intent.raceLaps=raw.raceLaps end
+  intent.pitStops=schedule.clean(raw.pitStops,5)
+  if raceLapChoices[raw.raceLapsBeforeQualifying] then intent.raceLapsBeforeQualifying=raw.raceLapsBeforeQualifying end
+  if opponentCountChoices[raw.opponentCount] then intent.opponentCount=raw.opponentCount end
   if compounds[raw.compound] then intent.compound = raw.compound end
   if preheatModes[raw.preheatMode] then intent.preheatMode = raw.preheatMode end
   local preheatTemp = tonumber(raw.preheatTemp)
@@ -224,6 +292,14 @@ function M.writeIntent(intent)
     version = intentVersion, setup = sanitiseSetup(intent.setup),
     gridSlot = intent.gridSlot, camera = intent.camera,
     driverMode = intent.driverMode, driverProfile = intent.driverProfile == true,
+    raceDiagnostics = intent.raceDiagnostics == true,
+    aiRacecraft = racecraftPresets[intent.aiRacecraft] and intent.aiRacecraft or 'clean',
+    aiSkill = skillPresets[intent.aiSkill] and intent.aiSkill or 'pro',
+    eventFormat = intent.eventFormat == 'qualifying' and 'qualifying' or 'race',
+    raceLaps = raceLapChoices[intent.raceLaps] and intent.raceLaps or 5,
+    pitStops=schedule.clean(intent.pitStops,5),
+    raceLapsBeforeQualifying = raceLapChoices[intent.raceLapsBeforeQualifying] and intent.raceLapsBeforeQualifying or nil,
+    opponentCount = opponentCountChoices[intent.opponentCount] and intent.opponentCount or 3,
     compound = intent.compoundChosen == true and intent.compound or nil,
     preheatMode = intent.preheatMode,
     preheatTemp = intent.preheatTemp, compoundChosen = intent.compoundChosen == true,
@@ -261,7 +337,7 @@ function M.new(missionScript)
     compoundChosen=false}, C)
 end
 
-local function alignTimingCheckpoints(path)
+local function alignTimingCheckpoints(path,enablePit)
   local ids = path.config.linearPathnodes
   local count = #ids
   if ids[count] == ids[1] then count = count-1 end
@@ -269,9 +345,15 @@ local function alignTimingCheckpoints(path)
   for index=1,count do
     local previous = nodes[ids[(index-2)%count+1]]
     local following = nodes[ids[index%count+1]]
-    -- The authored normals point across the road. BeamNG treats them as the
-    -- direction of the timing plane, which must face along the route.
-    nodes[ids[index]]:setNormal(following.pos-previous.pos)
+    -- Keep each timing plane aligned with the loaded route in both directions.
+    local checkpoint=nodes[ids[index]]
+    checkpoint:setNormal(following.pos-previous.pos)
+    -- Include the parallel pit lane and its apron in the original timing
+    -- planes. A car must still cross every plane in the correct direction.
+    local p=checkpoint.pos
+    if enablePit and (index<=11 or index>count-30) and p.x< -285 and p.x> -815 and p.y< -2150 then
+      checkpoint.radius=math.max(checkpoint.radius or 0,27)
+    end
   end
 end
 
@@ -340,7 +422,7 @@ function C:patchGraph()
     -- this flag and skips loading the Lap Times app and rebuilding its static
     -- stream on the green flag frame.
     path.gt3TimingOwned = true
-    alignTimingCheckpoints(path)
+    alignTimingCheckpoints(path,(self.raceLaps or 1)>1)
     path:autoConfig()
     timingRoute = {path:getAiPath()}
     timingPath = path
@@ -448,12 +530,27 @@ function C:broadcast()
       local kmh=car:getVelocity():length()*3.6
       -- Newly spawned vehicles can report uninitialized velocity while paused.
       local speed=kmh>=0 and kmh<1000 and math.floor(kmh+.5) or 0
+      local seat=self.garageSlots and self.garageSlots[id]
+      local errorM=seat and self.phase=='GARAGE_WARMUP' and car:getPosition():distance(seat.pos) or nil
       field[#field+1] = {
+        box=seat and seat.slot or 1, boxError=errorM, parked=errorM and errorM<1 and speed<2 or false,
         id=id, player=id == self.script.playerVehicleId, number=entry.carNumber,
-        name=entry.driverName, speed=speed, state=speed>=15 and "moving" or speed>=2 and "slow" or "stopped",
+        name=entry.driverName, style=entry.driverStyle,
+        speed=speed, state=speed>=15 and "moving" or speed>=2 and "slow" or "stopped",
       }
     end
   end
+  local fieldOpponentCount = 0
+  for _, car in ipairs(field) do
+    if not car.player then fieldOpponentCount = fieldOpponentCount + 1 end
+  end
+  -- The garage card's bay block. Broadcast scalars only: the shutter's rest
+  -- position is a vector and must not cross the bridge.
+  local bay = bayDoor.status()
+  local bayPayload = bay and {found = bay.found == true, state = bay.state, t = bay.t,
+    open = bay.open == true, count = bay.count, span = bay.span} or nil
+  local warmupSeated=0
+  for _,entry in ipairs(field) do if entry.parked then warmupSeated=warmupSeated+1 end end
   local geared, total, minKmh, maxKmh = 0, #(self.ids or {}), nil, nil
   for _, car in ipairs(field) do
     if self.gearReady[car.id] then geared = geared + 1 end
@@ -462,12 +559,20 @@ function C:broadcast()
   end
   guihooks.trigger('GT3SessionFlow', {
     token=self.token, phase=self.phase, setup=self.setup, gridSize=self.ids and #self.ids,
-    gridSlot=self.gridSlot, lights=self.lights or 0, green=self.green == true,
+    weekend=(self.phase=='GARAGE_WARMUP' or self.phase=='FINISHED') and weekendCall(self,'view') or nil,
+    raceDiagnostics=self.raceDiagnostics == true,
+    fieldOpponentCount=fieldOpponentCount,
+    gridSlot=self.gridSlot, bay=bayPayload, warmupSeated=warmupSeated,
+    pitPlan=self.pitPlan,pitRequested=self.pitRequested==true,pitStops=self.pitStops,
+    warmupTotal=#(self.warmupGrid or {}), lights=self.lights or 0, green=self.green == true,
     countdown=self.phase=='ROLLING_COUNTDOWN' and self.stable and not self.formationLost
       and math.max(0,countdownSeconds-self.elapsed) or nil,
     countdownDuration=countdownSeconds, formationLost=self.formationLost==true,
     blockers=self.blockers, cameraRestore=self.drivingCamera, cameraDip=self.cameraDip == true,
-    error=self.error, waiting=self.waiting == true, trackside=self.trackside == true,
+    error=self.error, eventError=self.eventError, waiting=self.waiting == true,
+    retrying=self.retrying == true, returning=self.returning == true,
+    rebuildingEvent=self.rebuildingEvent == true,
+    trackside=self.trackside == true,
     -- The cover hides the grid teleport only. A start click must not raise it:
     -- the pit roll is the shot, and a black screen over it looks like a fault.
     startCover=not self.error and not self.halted and (self.launchCut == true
@@ -482,17 +587,40 @@ function C:broadcast()
       preheatMode=self.preheatMode or defaultPreheat.mode, preheatTemp=self.preheatTemp},
     driverMode=(self.phase=='STAGING_ROLLING' or self.phase=='ROLLING_COUNTDOWN') and 'ai' or (self.driverMode or 'human'), driverChoice=self.driverMode or 'human',
     intent={gridSlot=self.gridSlot, camera=self.camera, driverMode=self.driverMode,
-      driverProfile=self.driverProfile == true},
+      driverProfile=self.driverProfile == true, aiRacecraft=self.aiRacecraft or 'clean',
+      aiSkill=self.aiSkill or 'pro',
+      eventFormat=self.eventFormat or 'race', raceLaps=self.raceLaps or 5,
+      raceLapsBeforeQualifying=self.raceLapsBeforeQualifying, opponentCount=self.opponentCount or 3},
     lastRun=self.lastRun, history=self.history or {},
     staging={prepared=self.prepared == true, halted=self.halted == true, geared=geared,
       total=total, minKmh=minKmh, maxKmh=maxKmh},
   })
 end
 
+-- Use the map author's 24h cones, barriers and decals. Track them with the
+-- flowgraph so collision refresh and teardown follow the mission lifetime.
+local layoutPrefab = '/gameplay/missions/gheo_nordschleife_2026/timeTrial/003-24hourTT/mainPrefab.prefab.json'
+local function loadLayout(session)
+  local mgr = session.script.mission.mgr
+  local id = mgr.gt3Layout24h
+  if not (id and scenetree.findObjectById(id)) then
+    local group = assert(spawnPrefab(Sim.getUniqueName('gt3_gp24h'), layoutPrefab,
+      '0 0 0', '0 0 1 0', '1 1 1', true), 'The map 24h layout prefab is missing')
+    group.canSave = false
+    scenetree.MissionGroup:add(group)
+    id = group:getID()
+    mgr.modules.prefab:addPrefab(id)
+    mgr.gt3Layout24h = id
+  end
+  session.layoutId, session.layoutPrefab = id, layoutPrefab
+end
+
 function C:park(player)
   local pit = scenetree.findObject('SpawnSphere_Pits')
   assert(pit, 'The level has no GP pit spawn point')
-  spawn.safeTeleport(player, vec3(pit:getPosition()), quat(pit:getRotation()) * quat(0,0,1,0))
+  -- Centre the car between the GP pit jambs, half a metre left of the map marker.
+  self.pitPoint = vec3(pit:getPosition()) + vec3(0.35283977, 0.35426557, 0)
+  spawn.safeTeleport(player, self.pitPoint, quat(pit:getRotation()) * quat(0,0,1,0))
   player:queueLuaCommand(hold..'electrics.setIgnitionLevel(2)')
   core_camera.setByName(0,'orbit',false)
 end
@@ -559,8 +687,25 @@ function C:applySetupReload()
   -- One apply can seat more than one queued click (a click may arrive between
   -- the respawn and the first seat); the log line is per apply, not per seat.
   self.reloadSeatLogged = nil
+  self.gearRestored, self.gearRestoreAt = false, nil
   self:broadcast()
   return true
+end
+
+-- A setup reload respawns the car in neutral. Put it back in first as soon as
+-- the new car exists, so the garage never shows N. The launch keeps its own
+-- recovery as the fallback for a reload that lands later.
+function C:restoreGarageGear(player)
+  if not player or not player.queueLuaCommand then return end
+  player:queueLuaCommand([[
+    local main=controller.mainController
+    local gearbox=powertrain.getDevice('gearbox')
+    if gearbox and gearbox.setGearIndex and gearbox.gearIndex==0 and gearbox.targetGearIndex==nil then
+      local mode=main and (main.getGearboxMode and main.getGearboxMode() or main.gearboxBehavior)
+      if mode~='realistic' and main and main.setGearboxMode then main.setGearboxMode('realistic') end
+      gearbox:setGearIndex(1)
+    end
+  ]])
 end
 
 function C:restoreBaseSetup()
@@ -569,6 +714,7 @@ function C:restoreBaseSetup()
   if not player then return end
   if pcall(core_vehicle_partmgmt.setConfigVars, deepcopy(self.baseVars), true) then
     self.appliedVars, self.setupDirty, self.spawnAge = nil, false, 0
+    self.gearRestored, self.gearRestoreAt = false, nil
   end
 end
 
@@ -609,6 +755,7 @@ function C:missionCar(player)
       self.baseVars, self.baseSetup, self.appliedVars = nil, nil, nil
       self.setupDirty, self.setupIdle, self.applied = nil, nil, false
       self.spawnAge = 0
+      self.gearRestored, self.gearRestoreAt = false, nil
       record('I', 'garage player car verified as '..missionCarConfig)
     end
     return player
@@ -646,6 +793,7 @@ function C:enter(transData)
     self.ids, self.slots, self.gridSlot = nil, nil, nil
     self.changes, self.gearReady, self.wheelsReady = {}, {}, {}
     self.applied, self.reloadPending, self.reloadSeen, self.stable = false, false, false, false
+    self.gearRestored, self.gearRestoreAt = false, nil
     self.phase, self.ready, self.error = 'GARAGE_WARMUP', false, nil
     self.launchStarted = nil
     self:resetLaunch()
@@ -653,7 +801,8 @@ function C:enter(transData)
     self.cameraMisses, self.cameraFault = 0, false
     self.halted, self.setupDirty, self.setupIdle = nil, nil, nil
     self.baseVars, self.baseSetup, self.appliedVars = nil, nil, nil
-    self.carSwap, self.gearDiag = nil, nil
+    self.carSwap, self.rollAttempts, self.gearRollLogged = nil, nil, nil
+    self.warmupDirector = nil
   end
   if self.ids or self.error then return end
   -- A new mission spawns a new prefab; the old handle points at a deleted
@@ -699,9 +848,14 @@ function C:enter(transData)
     return
   end
   local ok, err = xpcall(function()
+    loadLayout(self)
     assert(not script.soloSession or #ids == 1, 'Solo session received an unexpected opponent')
     self.ids = ids
-    self.gridSlot = math.ceil(#self.ids/2)
+    -- Default to the slot the race file gives the player, so the card, the
+    -- grid and the rolling start agree on where the player sits. A short field
+    -- clamps it, so a 3-car field cannot keep slot 6 from the file.
+    local fileSlot = script.playerGridSlot and script:playerGridSlot()
+    self.gridSlot = math.max(1, math.min(#self.ids, fileSlot or math.ceil(#self.ids/2)))
     -- The remembered garage state wins over the stock slot and camera.
     self.intent = M.readIntent()
     if self.intent.gridSlot then
@@ -709,6 +863,18 @@ function C:enter(transData)
     end
     self.driverMode = self.intent.driverMode or 'human'
     self.driverProfile = self.intent.driverProfile == true
+    self.raceDiagnostics = self.intent.raceDiagnostics == true
+    script.raceDiagnostics = self.raceDiagnostics
+    self.aiRacecraft = racecraftPresets[self.intent.aiRacecraft] and self.intent.aiRacecraft or 'clean'
+    self.aiSkill = skillPresets[self.intent.aiSkill] and self.intent.aiSkill or 'pro'
+    self.eventFormat = script.soloSession and 'qualifying' or 'race'
+    self.raceLapsBeforeQualifying = raceLapChoices[self.intent.raceLapsBeforeQualifying]
+      and self.intent.raceLapsBeforeQualifying or nil
+    self.raceLaps = self.eventFormat == 'qualifying' and 1
+      or (raceLapChoices[self.intent.raceLaps] and self.intent.raceLaps or 5)
+    self.opponentCount = opponentCountChoices[self.intent.opponentCount] and self.intent.opponentCount or 3
+    self.pitStops=schedule.clean(self.intent.pitStops,self.raceLaps)
+    self.pitPlan=self.pitStops[1]
     self.lastRun = self.intent.lastRun
     self.history = self.intent.history or {}
     self.compound = self.intent.compound or 'medium'
@@ -726,22 +892,28 @@ function C:enter(transData)
     -- Use the verified survey as the formation authority. Loose user-folder
     -- race files can shadow the packaged route and omit its optional anchor.
     self.startStation = start.s
-    self.formationStation = (start.s - 400) % model.lengthM
+    self.layoutName, self.routeLengthM = model.layout, model.lengthM
+    self.formationDistanceM = model.formationDistanceM
+    self.formationStation = (start.s - self.formationDistanceM) % model.lengthM
+    -- Park opponents in their own surveyed service boxes. Box 1 and
+    -- the doorway are kept clear for the player's roll onto pit lane.
     self.warmupGrid={}
-    -- The spawn group comes in on the old curve and the staging line. Put the
-    -- field on the race's straight grid before the warm-up grid is recorded,
-    -- or the warm-up drives the old curve and crashes.
-    -- The ids include the player first. Seat only the AI: the player's slot is
-    -- not a Racer Start slot, and a player-first list shifts every car by one.
-    local aiIds = {}
-    for _, id in ipairs(self.ids) do
-      if id ~= playerId then aiIds[#aiIds+1] = id end
-    end
-    if script.seatGridSlots then script:seatGridSlots(aiIds) end
-    for _, id in ipairs(self.ids) do
-      local car=id~=playerId and be:getObjectByID(id)
-      if car and car.getPosition and car.getDirectionVectorUp then
-        self.warmupGrid[#self.warmupGrid+1]={id=id,pos=car:getPosition(),rot=quatFromDir(car:getDirectionVector(),car:getDirectionVectorUp())}
+    self.garageSlots={}
+    self.verifySeats=.75
+    script.playerStartIndex=self.gridSlot
+    local lane=require('gt3/pitLane')
+    for _,id in ipairs(self.ids) do
+      if id~=playerId then
+        local index=#self.warmupGrid+2
+        local station=lane.box(index)
+        local x,y,z=lane.point(station,lane.boxSide)
+        local x2,y2,z2=lane.point(station+1,lane.boxSide)
+        local dir=vec3(x2-x,y2-y,z2-z)
+        dir:normalize()
+        local seat={id=id,pos=vec3(x,y,z+.22),dir=dir,slot=index,
+          rot=quatFromDir(dir,vec3(0,0,1))}
+        self.warmupGrid[#self.warmupGrid+1]=seat
+        self.garageSlots[id]=seat
       end
     end
     self:park(player)
@@ -754,6 +926,11 @@ function C:enter(transData)
     end
     if next(self.changes) then self:readSetup(player) end
     script:launchRaceChecked(transData, 'warmup')
+    for _,seat in ipairs(self.warmupGrid) do
+      local car=be:getObjectByID(seat.id)
+      if car then car:queueLuaCommand(hold) end
+    end
+    if script.setRacecraftPreset then script:setRacecraftPreset(self.aiRacecraft) end
     self.ready = true
     -- The garage always opens in the cockpit, whatever camera was remembered:
     -- the two screens are the menu. A build without the driver camera keeps
@@ -869,8 +1046,50 @@ function C:selectGrid(gridSlot)
   end
 end
 
-function C:requestStart(gridSlot)
+function C:requestStart(gridSlot, laps, opponents, skill, format, lapsBeforeQualifying)
   if self.phase ~= 'GARAGE_WARMUP' or not self.ready or self.waiting then return false end
+  if format ~= nil then
+    format = format == 'qualifying' and 'qualifying' or format == 'race' and 'race' or nil
+    laps, opponents = tonumber(laps), tonumber(opponents)
+    if not format or not raceLapChoices[laps] or not opponentCountChoices[opponents] or not skillPresets[skill] then
+      self.eventError = 'Race choices could not be read. Select them again before starting.'
+      self:broadcast()
+      return false
+    end
+    local eventLaps = format == 'qualifying' and 1 or laps
+    if format ~= self.eventFormat or eventLaps ~= self.raceLaps or skill ~= self.aiSkill then
+      self.eventError = 'Apply the changed race length, format, or AI skill before starting.'
+      self:broadcast()
+      return false
+    end
+    local liveOpponents = 0
+    for _, id in ipairs(self.ids or {}) do
+      if id ~= self.script.playerVehicleId then liveOpponents = liveOpponents + 1 end
+    end
+    local expectedOpponents = format == 'qualifying' and 0 or opponents
+    if liveOpponents ~= expectedOpponents then
+      self.eventError = string.format('The current field has %d AI opponents. Apply event settings to build the selected %d-AI field before starting.',
+        liveOpponents, expectedOpponents)
+      self:broadcast()
+      return false
+    end
+    -- If the selected count already matches the loaded field, starting is safe
+    -- without another mission reload. Save that choice so the next visit opens
+    -- on the actual field size instead of an older, unapplied preference.
+    self.opponentCount = opponents
+    self.raceLapsBeforeQualifying = format == 'qualifying' and
+      (raceLapChoices[tonumber(lapsBeforeQualifying)] and tonumber(lapsBeforeQualifying) or self.raceLapsBeforeQualifying) or nil
+    self.eventError = nil
+    self:saveIntent()
+  end
+  local liveOpponents = math.max(0, #(self.ids or {}) - 1)
+  local expectedOpponents = self.eventFormat == 'qualifying' and 0 or (self.opponentCount or 3)
+  if liveOpponents ~= expectedOpponents then
+    self.eventError = string.format('The current field has %d AI opponents. Apply event settings to build the selected %d-AI field before starting.',
+      liveOpponents, expectedOpponents)
+    self:broadcast()
+    return false
+  end
   self:selectGrid(gridSlot)
   -- Stamp the tyres the run is about to use. The garage reopens in
   -- GARAGE_WARMUP before the finish is recorded, so reading the live choice at
@@ -882,12 +1101,17 @@ function C:requestStart(gridSlot)
   -- camera here would show a stray orbit frame now that the click is not black.
   self.rearmed, self.blockers, self.cameraDip, self.halted = false, nil, false, nil
   self.error = nil
+  -- Stop the garage warm-up before the player rolls out: every AI car returns
+  -- to its own box, held and clear of the bay doorway and pit lane.
+  self.waiting = true
+  pcall(function() require('gt3/warmupDirector').pause(self,'warmup_start') end)
   -- The starter gets the request's head start, not the first drive copy.
   local player = be:getObjectByID(self.script.playerVehicleId)
   if player then player:queueLuaCommand(launchWake) end
-  self.waiting = true
   self.requestAge = 0
   self.applied = false
+  observe(self,'begin')
+  weekendCall(self,'setup')
   if simTimeAuthority and simTimeAuthority.getPause() then simTimeAuthority.pause(false) end
   self:broadcast()
   return true
@@ -924,8 +1148,7 @@ function C:beginLaunch(player)
   -- The box opens across the lane, so the roll leaves straight and then turns
   -- onto the lane's heading; driving straight would meet the pit wall. The
   -- target is fixed here, before anything else in the shot can fail.
-  local dir = player:getDirectionVector()
-  self.launchLaneYaw = (math.deg(math.atan2(dir.x, dir.y)) + launchLaneTurn) % 360
+  self.launchLaneYaw = launchLaneYaw
   -- The pull-out is shown the way the driver sees it: the stock in-car camera
   -- rides with the car, so nothing has to be positioned per frame and the
   -- cockpit, wheel and mirrors all move with the roll. The whole garage card is
@@ -969,6 +1192,7 @@ function C:seatCockpitCamera()
   return ok and active == 'driver'
 end
 
+-- A grid reset can leave BeamNG's native AI stopped until its first physics
 -- Every copy of the drive is queued to the car, and every copy reports back.
 -- Re-sending it with each interval is what recovers a `hold` or a reset that
 -- lands after the first copy had already been read.
@@ -1005,6 +1229,8 @@ end
 
 function C:updateLaunch(dt, realDt)
   bayDoor.update(dt)
+  local door=bayDoor.status()
+  if door and door.found and door.state=='opening' then return end
   self.launchAge = (self.launchAge or 0) + dt
   local player = be:getObjectByID(self.script.playerVehicleId)
   if not player then
@@ -1034,7 +1260,7 @@ function C:updateLaunch(dt, realDt)
     if first or self.launchPushAge >= launchPushInterval then
       self.launchPushAge = 0
       self.launchPushes = (self.launchPushes or 0) + 1
-      if self.launchPushes >= launchStuckAttempts and speed < .4 then
+      if self.launchPushes >= launchStuckAttempts and speed < .4 and not self.launchMoved and not self.launchBoosted then
         -- The throttle has had its chance and the car has not moved: nudge it,
         -- harder after the first try, so a blocked box cannot hang the start.
         if not self.launchBoosted then record('W', 'launch: the car is not pulling away, nudging it') end
@@ -1067,13 +1293,16 @@ function C:updateLaunch(dt, realDt)
     self.launchRoll = self.launchRoll + dt
     -- The cut is what hides the grid teleport, so it must not arrive while the
     -- car has not moved at all: wait one grace period, then cut regardless.
+    local travelled=self.pitPoint and player:getPosition():distance(self.pitPoint)
     local rolledOut = self.launchRoll >= launchSeconds and self.launchMoved
+      and (not travelled or travelled>=launchSteerAt+1)
     if not self.cutAt and rolledOut then
       self.cutAt = self.launchAge
       self.cutAge = 0
       self.launchCut = true
       self:stopLaunchDrive(player)
       bayDoor.lower()
+      observe(self,'launchExit',player)
       record('I', string.format('launch cut at %.0f km/h after %.1f s', speed*3.6,
         self.launchRoll))
       self:broadcast()
@@ -1125,31 +1354,62 @@ function C:onVehicleSpawned(id)
   if player then player:queueLuaCommand(hold) end
 end
 
--- The car reports its gearbox while a formation start waits for third gear.
--- The rollout blocker carries the last report, so the card names the cause and
--- not only the symptom. The car sends one line per change, not per frame.
-function C:gearProbe(id, report)
-  if self.phase ~= 'STAGING_ROLLING' and self.phase ~= 'ROLLING_COUNTDOWN' then return end
-  if self.gearReady and self.gearReady[id] then return end
-  if type(report) ~= 'string' or #report > 200 then return end
-  self.gearDiag = self.gearDiag or {}
-  if self.gearDiag[id] == report then return end
-  self.gearDiag[id] = report
-  record('I', string.format('gear probe car %d: %s', id, report))
+function C:gearConfirmed(id)
+  if self.phase == 'STAGING_ROLLING' then self.gearReady[id] = true end
 end
 
-function C:gearConfirmed(id, gear)
-  if self.phase == 'STAGING_ROLLING' and gear == 3 then self.gearReady[id] = true end
+-- Slowest corner of the roll section, written as a straight-line pace. The
+-- old fixed 110 km/h ignored the track and put the field in the fence.
+function C:surveyFormationPace()
+  local limit, step = pace, 5
+  -- Survey the actual back row, including the stagger on even grids.
+  local last = math.max(0, #(self.ids or {}) - 1)
+  local depth = math.floor(last / 2) * surface.profile.gridRowPitchM
+    + (last % 2) * surface.profile.gridStaggerM
+  local from = (self.formationStation - depth) % surface.profile.lengthM
+  local to = (self.startStation + 20) % surface.profile.lengthM
+  local total = (to - from) % surface.profile.lengthM
+  local at = 0
+  while at <= total do
+    local station = (from + at) % surface.profile.lengthM
+    local a = surface.sampleAtStation(station - step)
+    local b = surface.sampleAtStation(station)
+    local c = surface.sampleAtStation(station + step)
+    if a and b and c and not (a.junction or b.junction or c.junction) then
+      local h1 = math.atan2(b.center[2] - a.center[2], b.center[1] - a.center[1])
+      local h2 = math.atan2(c.center[2] - b.center[2], c.center[1] - b.center[1])
+      local turn = math.abs(((h2 - h1 + math.pi) % (2 * math.pi)) - math.pi)
+      local chord = math.sqrt((c.center[1] - a.center[1]) ^ 2 + (c.center[2] - a.center[2]) ^ 2)
+      if chord > step and turn > 1e-4 then
+        local speed = math.sqrt(formationLateralG * chord / turn)
+        if speed < limit then limit = speed end
+      end
+    end
+    at = at + step
+  end
+  return math.max(formationMinPace, limit)
 end
 
 function C:stage()
   local script = self.script
   local playerId = script.playerVehicleId
+  -- One pace for the whole roll: the push, the formation cap and the settle
+  -- window all read it, so a slow corner cannot leave the field unsettled.
+  self.formationPaceMps = self:surveyFormationPace()
+  record('I', string.format('formation pace %.0f km/h over %d m of roll',
+    self.formationPaceMps * 3.6, self.formationDistanceM))
   local opponents = {}
   for _, id in ipairs(self.ids) do
     if id ~= playerId then opponents[#opponents+1] = id end
   end
-  table.insert(opponents,self.gridSlot,playerId)
+  -- The player takes the slot the garage picked, and the AI fill the rest in
+  -- order: the same rule the warm-up seating uses.
+  local playerSlot = math.max(1, math.min(#opponents + 1, self.gridSlot or (#opponents + 1)))
+  table.insert(opponents,playerSlot,playerId)
+  -- One grid definition: the race file's start slots, the same list the
+  -- warm-up seating and the launch guard read.
+  local grid = script.gridSlots and script:gridSlots() or {}
+  assert(#grid >= #opponents, 'The race file has fewer grid slots than racers')
   local slots = {}
   self.startOrder = {}
   for index, id in ipairs(opponents) do
@@ -1157,19 +1417,13 @@ function C:stage()
     -- finishing classification reads it back from here.
     self.startOrder[id] = index
     local car = assert(be:getObjectByID(id),'A grid participant is missing')
-    local lane = index % 2 == 1 and -2.2 or 2.2
-    local station = self.formationStation - math.floor((index-1)/2)*14 - ((index-1)%2)*3
-    local frame = surface.sampleAtStation(station)
-    local center, lateral = vec3(frame.center), vec3(frame.left)
-    local point = center + lateral*lane
-    local halfWidth = car:getInitialWidth()*.5
-    local roadOffset = (point-center):dot(vec3(frame.left))
-    assert(not frame.junction and math.min(frame.roadHigh-roadOffset,roadOffset-frame.roadLow)>halfWidth+.15,
-      'The surveyed grid slot has insufficient road clearance')
-    local before, after = surface.sampleAtStation(station-4), surface.sampleAtStation(station+4)
-    local dir = (vec3(after.center)-vec3(before.center)):normalized()
-    local up = vec3(frame.up)
-    slots[index] = {id=id, car=car, point=point, lane=lane, dir=dir, up=up,
+    local entry = grid[index]
+    local point, dir, up, rotation = script:gridSlotTransform(entry)
+    -- The formation holds a lane, so read it back from the slot instead of
+    -- rebuilding the grid's lateral offsets here.
+    local frame = surface.projectPreferred(point)
+    local lane = frame and (point - vec3(frame.center)):dot(vec3(frame.left)) or 0
+    slots[index] = {id=id, car=car, point=point, lane=lane, dir=dir, up=up, rotation=rotation,
       leader=opponents[index-2]}
   end
   if self.camera and self.camera ~= 'pit' then
@@ -1191,8 +1445,10 @@ function C:stage()
   self.prepared, self.settledFor, self.distanceToLine, self.stable = false, 0, nil, false
   self.rollingElapsed, self.unsettledFor, self.formationLost = 0, 0, false
   self.wheelsReady, self.lights = {}, 0
-  self.elapsed = 0
+  self.elapsed, self.stageAge = 0, 0
   self.gearReady = {}
+  self.rollAttempts = (self.rollAttempts or 0) + 1
+  self.gearRollLogged = nil
   self.rearmAge = 0
   self.waiting = false
   self.pendingCamera, self.garageReload, self.reloadWait = nil, nil, nil
@@ -1201,8 +1457,9 @@ function C:stage()
   script:updateVehicleIds()
   for _, slot in ipairs(slots) do
     slot.car:queueLuaCommand(hold)
-    local pos = slot.point + slot.up*.25
-    local rot = quatFromDir(slot.dir, slot.up)
+    -- The race file's slot already sits a little above the road surface.
+    local pos = slot.point
+    local rot = slot.rotation
     map.safeTeleport(slot.id,pos.x,pos.y,pos.z,rot.x,rot.y,rot.z,rot.w,true,nil,false,true,true)
     -- safeTeleport queues a vehicle reset. Configure the driver only after it.
   end
@@ -1216,17 +1473,16 @@ function C:armFormationSlot(slot)
       -- The formation is driven by the car's own planner. The player's car is
       -- normally disabled here (the launch restored its human AI mode), so the
       -- arm must wake the planner before the pace is set; a disabled planner
-      -- never shifts, never reports its wheels and never drives. The engine
-      -- stays off while the car is held in gear at rest; the start lights it
-      -- after the push has the wheels turning.
+      -- never reports its wheels and never drives. The engine stays off while
+      -- the car is held at rest; the start lights it after the push has the
+      -- wheels turning. The roll runs in arcade, so the box shifts itself.
       if ai and ai.setParameters then ai.setParameters({gt3StandaloneSoloEnabled=true}) end
       if ai and ai.setSpeedMode then ai.setSpeedMode('off') end
       if ai and ai.setMode and ai.mode ~= 'manual' then ai.setMode('manual') end
-      if ai.setGt3SessionPace and ai.setGt3SessionPace('formation', %.8f, %.2f, %s, %d) then
-        controller.mainController.setGearboxMode('realistic')
+      if ai.setGt3SessionPace and ai.setGt3SessionPace('formation', %.8f, %.2f, %s, %d, nil, %d) then
+        controller.mainController.setGearboxMode('arcade')
       end
-      if ai and ai.reportGt3FormationGear then ai.reportGt3FormationGear() end
-    ]],pace,slot.lane,tostring(slot.leader),self.token)
+    ]],self.formationPaceMps or pace,slot.lane,tostring(slot.leader),self.token,self.rollAttempts or 1)
     -- A launch spread over frames keeps one packet per car; the hold and pace
     -- command rides at the end of it, after that car's AI path.
     if self.script.queueLaunchCommand and self.script:queueLaunchCommand(slot.id, command) then return end
@@ -1234,6 +1490,7 @@ function C:armFormationSlot(slot)
 end
 
 function C:prepareRolling()
+  observe(self,'grid')
   for _, slot in ipairs(self.slots) do
     local position, forward = slot.car:getPosition(), slot.car:getDirectionVector()
     assert((position-slot.point):length() < 5 and forward:dot(slot.dir) > .95,
@@ -1261,17 +1518,30 @@ function C:greenFlag()
   for index, slot in ipairs(self.slots) do
     local stopPace = 'if ai and ai.setGt3SessionPace then ai.setGt3SessionPace() end; '
     local human = slot.id == self.script.playerVehicleId and not (self.script.isAllAi and self.script:isAllAi())
+    local command
     if human then
-      slot.car:queueLuaCommand(stopPace..'if ai then ai.setMode("disabled") end; '..
-        'if gt3PreviousGearboxMode then controller.mainController.setGearboxMode(gt3PreviousGearboxMode) end; '..release..unlock)
+      command = stopPace..'if ai then ai.setMode("disabled") end; '..
+        'if gt3PreviousGearboxMode then controller.mainController.setGearboxMode(gt3PreviousGearboxMode) end; '..release..unlock
     else
-      local startRace = string.format('if ai and ai.setGt3SessionPace then ai.setGt3SessionPace(nil, %.2f) end; ', .75+index*.25)
-      slot.car:queueLuaCommand(startRace..release..'controller.mainController.setGearboxMode("arcade")')
+      local runId=self.overhaulRun and self.overhaulRun.data.runId or ''
+      local startRace = string.format('if ai and ai.setGt3SessionPace then ai.setGt3SessionPace(nil, %.2f, nil,nil,nil,nil,nil,%q) end; ', .75+index*.25,runId)
+      command = startRace..release..'controller.mainController.setGearboxMode("arcade")'
+    end
+    -- Releasing a full field also wakes vehicle controllers and changes their
+    -- gearbox state. Sending every command on the green frame recreates the
+    -- same VM burst that the staged launch queue avoids during formation.
+    if self.script.queueLaunchPacket then
+      self.script:queueLaunchPacket(slot.car,{command})
+    else
+      slot.car:queueLuaCommand(command)
     end
   end
   local radio = extensions.gt3CrewChief
   if radio and radio.onRollingCountdown then radio.onRollingCountdown(0) end
   self.script:startRollingTiming()
+  if (self.raceLaps or 1)>1 then pitDirector.begin(self) end
+  observe(self,'green')
+  weekendCall(self,'green')
   self:broadcast()
 end
 
@@ -1573,10 +1843,6 @@ function C:rolloutFailed(reason, isBlocked, gearOnly)
     if not isBlocked or isBlocked(slot) then
       local card = (self.script.vehicleRosterMap or {})[slot.id] or {}
       local text = reason
-      if gearOnly then
-        local detail = self.gearDiag and self.gearDiag[slot.id]
-        text = reason..'; '..(detail and ('car reports '..detail) or 'no gear report from the car')
-      end
       self.blockers[#self.blockers+1] = {id=slot.id,slot=index,number=card.carNumber,reason=text}
     end
     slot.car:queueLuaCommand('if ai then ai.setMode("disabled") end; '..hold)
@@ -1593,8 +1859,54 @@ function C:rolloutFailed(reason, isBlocked, gearOnly)
   self:broadcast()
 end
 
-function C:update(dt,dtReal)
+function C:update(dt,dtReal,dtRaw)
   local uiDt = dtReal or dt
+  if self.verifySeats and self.phase=='GARAGE_WARMUP' and not self.waiting then
+    self.verifySeats=self.verifySeats-uiDt
+    if self.verifySeats<=0 then
+      self.verifySeats=nil
+      for id,seat in pairs(self.garageSlots) do
+        local car=be:getObjectByID(id)
+        if car and car:getPosition():distance(seat.pos)>1.5 then
+          local a,b=seat.pos,seat.rot
+          record('W','Retrying pit box '..seat.slot..' for car '..id)
+          map.safeTeleport(id,a.x,a.y,a.z,b.x,b.y,b.z,b.w,true,nil,false,true,true)
+          car:queueLuaCommand('controller.setFreeze(true)')
+        end
+      end
+    end
+  end
+  if self.phase=='GARAGE_WARMUP' and self.ready then
+    local wd=require('gt3/warmupDirector')
+    if self.waiting then
+      if self.warmupDirector then
+        local ok,err=pcall(wd.pause,self,'warmup_wait')
+        if not ok then log('E','GT3-Garage','warmup pause failed: '..tostring(err)) end
+      end
+    else
+      if not self.warmupDirector and self.eventFormat~='qualifying'
+        and self.warmupGrid and #self.warmupGrid>0 then
+        local ok,err=pcall(wd.start,self)
+        if not ok then log('E','GT3-Garage','warmup start failed: '..tostring(err)) end
+      end
+      if self.warmupDirector then
+        local ok,err=pcall(wd.update,self,dt)
+        if not ok then
+          log('E','GT3-Garage','warmup update failed: '..tostring(err))
+          pcall(wd.pause,self,'warmup_error')
+        end
+      end
+    end
+  end
+  observe(self,'update',dtRaw or uiDt,dt)
+  if self.phase=='RACING' then weekendCall(self,'update',dt) end
+  if self.pits and self.phase=='RACING' then
+    local ok,err=pcall(pitDirector.update,self,dt)
+    if not ok then
+      log('E','GT3-Pit',string.format('car=%d t=%.3f value=%s reason=disabled',self.script.playerVehicleId,self.elapsed,tostring(err)))
+      pitDirector.finish(self)
+    end
+  end
   -- A dropped frame is a wall gap the simulated clock does not follow: the
   -- countdown is timed on dt, so a stretch of 3 fps stretches the lamps with it.
   -- Name the phase here so a stall in the start sequence can be found in the log.
@@ -1604,6 +1916,7 @@ function C:update(dt,dtReal)
     record('W', string.format('slow frame %.2fs (sim %.3fs) in %s', uiDt, dt, tostring(self.phase)))
   end
   if self.phase ~= 'FINISHED' then self.elapsed = self.elapsed + dt end
+  if self.phase == 'STAGING_ROLLING' then self.stageAge = (self.stageAge or 0) + dt end
   -- The cockpit door click sets a short dip; clear it so the overlay cannot
   -- sit over the garage after the camera change.
   if self.cameraDip then
@@ -1611,10 +1924,33 @@ function C:update(dt,dtReal)
     if self.cameraDipAge >= .6 then self.cameraDip, self.cameraDipAge = false, nil end
   end
   self.publishAge = (self.publishAge or 0) + uiDt
-  if self.publishAge >= .25 then self.publishAge=0; self:broadcast() end
+  -- Mission Manager owns the fade and rebuild once an event setting is
+  -- applied. Do not keep publishing or advancing the old garage session while
+  -- it tears that mission down and starts the replacement.
+  if self.rebuildingEvent then return end
+  -- The race-control feed owns live standings and timing once the start goes
+  -- green. Keep the richer Garage/session payload at 4 Hz while it drives the
+  -- warm-up and rolling formation, then stop sending an identical full-field
+  -- snapshot every 250 ms during the race. Phase changes still broadcast at
+  -- their transition sites (greenFlag, finish, return/retry).
+  if self.phase ~= 'RACING' and self.phase ~= 'FINISHED' and self.publishAge >= .25 then
+    self.publishAge=0
+    self:broadcast()
+  end
   if self.phase == 'FINISHED' then
     self.finishWait=(self.finishWait or 0)+uiDt
-    if self.finishWait>=12 then M.returnToGarage(self.token) end
+    if self.returning then
+      self.returnWait=(self.returnWait or 0)+uiDt
+      if self.returnWait>=returnTimeoutSeconds then
+        self.returning, self.waiting, self.returnWait = false, false, nil
+        self.error='Returning to Garage timed out. Retry the return.'
+        self:broadcast()
+        record('E',self.error)
+      end
+    elseif self.finishWait>=4 and not self.returnAutoAttempted then
+      self.returnAutoAttempted=true
+      M.returnToGarage(self.token)
+    end
     return
   end
   self.spawnAge = (self.spawnAge or 1) + dt
@@ -1653,7 +1989,16 @@ function C:update(dt,dtReal)
       setCameraMode(self, mode)
     end
     self:updateTrackside(dt)
-    if self.spawnAge >= .3 then self:readSetup(player) end
+    if self.spawnAge >= .3 then
+      self:readSetup(player)
+      -- Retry a few times in case the new car's powertrain is not ready on
+      -- the first frame. The launch keeps its own recovery as the fallback.
+      if self.gearRestored ~= true and self.spawnAge >= (self.gearRestoreAt or .3) then
+        self:restoreGarageGear(player)
+        self.gearRestoreAt = (self.gearRestoreAt or .3) + .7
+        if self.gearRestoreAt > 2.1 then self.gearRestored = true end
+      end
+    end
     if not self.waiting then
       if self.setupDirty then
         self.setupIdle = (self.setupIdle or 0) + dt
@@ -1661,7 +2006,7 @@ function C:update(dt,dtReal)
       end
       return
     end
-    self.requestAge = self.requestAge + dt
+    self.requestAge = (self.requestAge or 0) + dt
     -- Give the garage card a moment to show the apply before a reload. The
     -- black cover is for the grid teleport only, not for this wait.
     if self.requestAge < .30 then return end
@@ -1724,7 +2069,7 @@ function C:update(dt,dtReal)
       for _, slot in ipairs(self.slots) do
         if not pending.pushed[slot.id] then
           if pending.released[slot.id] or pending.age >= .8 then
-            local velocity = slot.dir*pace
+            local velocity = slot.dir*(self.formationPaceMps or pace)
             slot.car:applyClusterVelocityScaleAdd(slot.car:getRefNodeId(),0,velocity.x,velocity.y,velocity.z)
             if slot.id == self.script.playerVehicleId then
               slot.car:queueLuaCommand('local aids=controller.getController("gt3DriverAids"); if aids then aids.applyGarageSetup('..serialize(self.changes)..') end')
@@ -1772,8 +2117,8 @@ function C:update(dt,dtReal)
       end
     end
     -- A vehicle reset can drop the formation arm command. Re-send it to the
-    -- cars that have not confirmed third gear; the native AI shifts on the
-    -- next tick and the rollout rolls instead of timing out.
+    -- cars that have not confirmed ready; the native AI settles the gearbox
+    -- on the next tick and the rollout rolls instead of timing out.
     self.rearmAge = (self.rearmAge or 0) + dt
     if self.rearmAge >= .75 then
       self.rearmAge = 0
@@ -1794,6 +2139,11 @@ function C:update(dt,dtReal)
       -- boot six AI stacks at once. The pack cannot go until the last car has
       -- its path and its formation hold.
       if self.script.launchPackets and #self.script.launchPackets > 0 then return end
+      if not self.gearRollLogged then
+        self.gearRollLogged = true
+        record('I', string.format('formation confirmed on attempt %d, field ready to roll (%.1f s)',
+          self.rollAttempts or 1, self.stageAge or 0))
+      end
       -- Unfreeze first. A velocity add on a frozen car is thrown away, and the
       -- field then starts the roll from rest with the engine off: wait for the
       -- release to run, push the field, then start the engine as it spins.
@@ -1804,7 +2154,7 @@ function C:update(dt,dtReal)
       end
       self.pendingFormation = {age = 0, released = {}, pushed = {}}
     elseif self.elapsed > 5 and not self.error then
-      self:rolloutFailed('Third gear was not confirmed',function(slot) return not self.gearReady[slot.id] end,true)
+      self:rolloutFailed('The field was not ready to roll',function(slot) return not self.gearReady[slot.id] end,true)
     end
   elseif self.phase == 'ROLLING_COUNTDOWN' then
     -- The starter is a pulse, not a held key. The car drops 3 -> 2 when the
@@ -1819,9 +2169,12 @@ function C:update(dt,dtReal)
     self.rollingElapsed=(self.rollingElapsed or 0)+dt
     self:updateDistance()
     if self.revealCamera then self:updateTrackside(dt) end
+    local rollKmh=(self.formationPaceMps or pace)*3.6
     local function outOfFormation(slot)
       local kmh=slot.car:getVelocity():length()*3.6
-      return not self.wheelsReady[slot.id] or kmh<95 or kmh>122
+      -- The window follows the formation pace: a fixed 95-122 km/h never
+      -- settles when the track needs a slower roll.
+      return not self.wheelsReady[slot.id] or kmh<rollKmh*.85 or kmh>rollKmh*1.15
     end
     local stable=true
     for _,slot in ipairs(self.slots) do
@@ -1846,9 +2199,12 @@ function C:update(dt,dtReal)
         self.rollingVisible = true
         self:broadcast()
       end
-      local atCountdown = self.distanceToLine and self.distanceToLine <= pace*countdownSeconds+greenDistance
+      local rollPace=self.formationPaceMps or pace
+      local atCountdown = self.distanceToLine and self.distanceToLine <= rollPace*countdownSeconds+greenDistance
       if self.settledFor < 1.5 or not atCountdown then
-        if self.rollingElapsed>=13 or (self.formationLost and self.distanceToLine and self.distanceToLine<greenDistance+pace*countdownSeconds-20) then
+        -- A slower roll needs more time to reach the countdown zone, so the
+        -- stall timeout follows the pace instead of a fixed 13 s.
+        if self.rollingElapsed>=math.max(13,self.formationDistanceM/rollPace+6) or (self.formationLost and self.distanceToLine and self.distanceToLine<greenDistance+rollPace*countdownSeconds-20) then
           local blocked
           if not stable then blocked=outOfFormation end
           self:rolloutFailed('Formation speed did not settle in the start zone',blocked)
@@ -1887,6 +2243,15 @@ function C:saveIntent()
   intent.camera = self.camera or intent.camera
   intent.driverMode = self.driverMode or intent.driverMode
   intent.driverProfile = self.driverProfile == true
+  intent.raceDiagnostics = self.raceDiagnostics == true
+  intent.aiRacecraft = racecraftPresets[self.aiRacecraft] and self.aiRacecraft or 'clean'
+  intent.aiSkill = skillPresets[self.aiSkill] and self.aiSkill or 'pro'
+  intent.eventFormat = self.eventFormat == 'qualifying' and 'qualifying' or 'race'
+  intent.raceLaps = raceLapChoices[self.raceLaps] and self.raceLaps or 5
+  if self.pitStops and self.eventFormat~='qualifying' then intent.pitStops=schedule.clean(self.pitStops,intent.raceLaps) end
+  intent.raceLapsBeforeQualifying = raceLapChoices[self.raceLapsBeforeQualifying]
+    and self.raceLapsBeforeQualifying or nil
+  intent.opponentCount = opponentCountChoices[self.opponentCount] and self.opponentCount or 3
   -- A compound the card has not chosen is a placeholder; persisting it would
   -- let it win over the car's own KTS compound on the next open.
   if self.compoundChosen then intent.compound = self.compound end
@@ -1911,14 +2276,107 @@ function C:setDriverMode(mode)
   return true
 end
 
-function C:finish()
+function C:setRacecraftPreset(preset)
+  if not racecraftPresets[preset] or self.phase ~= 'GARAGE_WARMUP' or self.waiting then return false end
+  if self.aiRacecraft == preset then return true end
+  self.aiRacecraft = preset
+  if self.script.setRacecraftPreset then self.script:setRacecraftPreset(preset) end
+  self:saveIntent()
+  self:broadcast()
+  record('I','AI racecraft preset '..preset)
+  return true
+end
+
+function C:setRaceDiagnostics(enabled)
+  if self.phase ~= 'GARAGE_WARMUP' or self.waiting then return false end
+  self.raceDiagnostics = enabled == true
+  self.script.raceDiagnostics = self.raceDiagnostics
+  local command=string.format('if ai and ai.setParameters then ai.setParameters({gt3RaceDebugCapture=%s}) end',
+    tostring(self.raceDiagnostics))
+  for _,id in ipairs(self.ids or {}) do
+    local car=be:getObjectByID(id)
+    if car then car:queueLuaCommand(command) end
+  end
+  self:saveIntent()
+  self:broadcast()
+  record('I','racecraft diagnostics '..(self.raceDiagnostics and 'enabled' or 'disabled'))
+  return true
+end
+
+function C:applyEventSettings(laps, opponents, skill, format)
+  laps, opponents = tonumber(laps), tonumber(opponents)
+  format = format == 'qualifying' and 'qualifying' or format == 'race' and 'race' or nil
+  if not format or not raceLapChoices[laps] or not opponentCountChoices[opponents] or not skillPresets[skill]
+      or self.phase ~= 'GARAGE_WARMUP' or self.waiting then return false end
+  local eventLaps = format == 'qualifying' and 1 or laps
+  local liveOpponents = 0
+  for _, id in ipairs(self.ids or {}) do
+    if id ~= self.script.playerVehicleId then liveOpponents = liveOpponents + 1 end
+  end
+  local expectedOpponents = format == 'qualifying' and 0 or opponents
+  local fieldNeedsRebuild = liveOpponents ~= expectedOpponents
+  if eventLaps == self.raceLaps and opponents == self.opponentCount and skill == self.aiSkill
+      and format == self.eventFormat and not fieldNeedsRebuild then return true end
+  local previous = {laps=self.raceLaps, lapsBeforeQualifying=self.raceLapsBeforeQualifying,
+    opponents=self.opponentCount, skill=self.aiSkill, format=self.eventFormat}
+  if format == 'qualifying' then
+    self.raceLapsBeforeQualifying = laps
+  else
+    self.raceLapsBeforeQualifying = nil
+  end
+  self.eventFormat = format
+  self.raceLaps, self.opponentCount, self.aiSkill = eventLaps, opponents, skill
+  self.eventError = nil
+  self:saveIntent()
+  local mission = self.script.mission
+  local settings = deepcopy(mission.lastUserSettings or {})
+  settings.gt3RaceLaps, settings.gt3OpponentCount, settings.gt3AiSkill = eventLaps, opponents, skill
+  settings.gt3SessionFormat = format
+  settings.gt3SoloSession = format == 'qualifying'
+  -- Feed the standard aiRace variables through Mission Manager before it
+  -- constructs the flowgraph and spawns its vehicle group.
+  settings.lapCount = eventLaps
+  local fieldCount = format == 'qualifying' and 0 or opponents
+  settings.racerCount = fieldCount
+  self.waiting, self.rebuildingEvent = true, true
+  self.requestAge = 0
+  self:broadcast()
+  if format == 'qualifying' then
+    record('I', 'rebuilding event: solo qualifying, one timed lap, rolling start')
+  else
+    record('I', string.format('rebuilding event: %d laps, %d opponents, %s skill, rolling start', eventLaps, opponents, skill))
+  end
+  local ok, result = pcall(gameplay_missions_missionManager.startFromWithinMission, mission, settings, false)
+  if not ok or result == false then
+    self.waiting, self.rebuildingEvent = false, false
+    self.raceLaps, self.raceLapsBeforeQualifying = previous.laps, previous.lapsBeforeQualifying
+    self.opponentCount, self.aiSkill, self.eventFormat = previous.opponents, previous.skill, previous.format
+    self:saveIntent()
+    self.eventError = tostring(ok and 'Mission manager refused to rebuild the event' or result):match('^[^\n]+')
+    self:broadcast()
+    record('E', self.eventError)
+    return false
+  end
+  return true
+end
+
+function C:finish(stateName)
+  weekendCall(self,'close',true)
+  pcall(function() require('gt3/warmupDirector').stop(self) end)
+  pitDirector.finish(self)
+  observe(self,'finish',stateName=='Fail Screen' and 'failed' or 'finished')
   self.phase = 'FINISHED'
   self.finishWait = 0
+  self.returnAutoAttempted = false
   self.green = false
   self:broadcast()
 end
 
 function C:stop()
+  weekendCall(self,'close',false)
+  pcall(function() require('gt3/warmupDirector').stop(self) end)
+  pitDirector.finish(self)
+  observe(self,'finish','stopped')
   if self.revealCamera or self.garagePit or (self.camera and self.camera ~= 'pit') then
     pcall(function() if commands and commands.setGameCamera then commands.setGameCamera() end end)
     pcall(core_camera.setByName,0,'orbit',false)
@@ -1954,6 +2412,39 @@ local function active(token)
   return session and (not token or session.token == token) and session or nil
 end
 
+function M.weekendSettings(token,...)
+  local s=active(token)
+  if s then weekendCall(s,'configure',...) end
+end
+function M.weekendReply(token,id,value)
+  local s=active(token)
+  if s then weekendCall(s,'reply',id,value) end
+end
+function M.replayChunk(token,index,n,export)
+  local s=active(token)
+  if s then weekendCall(s,'replay',index,n,export) end
+end
+local function weatherChanged(loaded)
+  local s=active()
+  if s and s.weekend then require('gt3/gt3WeatherBridge').refresh(s.weekend.weather,loaded) end
+end
+function M.onMkdwExtensionFullyLoaded() weatherChanged(true) end
+function M.onMkdwWeatherEventSet() weatherChanged(false) end
+function M.onMkdwWeatherEventSetInstant() weatherChanged(false) end
+function M.pitReply(run,id,kind,data)
+  pitDirector.reply(active(),run,id,kind,data)
+end
+
+function M.pitSchedule(token,laps,text)
+  local s=active(token)
+  if s then pitDirector.schedule(s,laps,text) end
+end
+
+function M.pitPlan(token,enabled,litres,compound,repair)
+  local s=active(token)
+  if s then pitDirector.request(s,enabled,litres,compound,repair) end
+end
+
 function M.publishState()
   local session = active()
   if session then session:broadcast() end
@@ -1964,9 +2455,9 @@ function M.changeSetup(token, key, value)
   if session then session:changeSetup(key,value) end
 end
 
-function M.startRace(token, slot)
+function M.startRace(token, slot, laps, opponents, skill, format, lapsBeforeQualifying)
   local session = active(token)
-  if session then session:requestStart(slot) end
+  if session then session:requestStart(slot, laps, opponents, skill, format, lapsBeforeQualifying) end
 end
 
 function M.selectGrid(token, slot)
@@ -1977,6 +2468,24 @@ end
 function M.setDriverMode(token, mode)
   local session = active(token)
   if session then return session:setDriverMode(mode) end
+  return false
+end
+
+function M.setRacecraftPreset(token, preset)
+  local session = active(token)
+  if session then return session:setRacecraftPreset(preset) end
+  return false
+end
+
+function M.setRaceDiagnostics(token, enabled)
+  local session = active(token)
+  if session then return session:setRaceDiagnostics(enabled) end
+  return false
+end
+
+function M.applyEventSettings(token, laps, opponents, skill, format)
+  local session = active(token)
+  if session then return session:applyEventSettings(laps, opponents, skill, format) end
   return false
 end
 
@@ -2268,7 +2777,9 @@ function M.receiveFuel(token,lap,liters)
   local previous=session.fuelAtLine
   session.fuelAtLine={lap=lap,liters=liters}
   if not previous or lap~=previous.lap+1 then return end
-  local used=previous.liters-liters
+  local filled=session.pits and session.pits.refuelled or 0
+  if session.pits then session.pits.refuelled=0 end
+  local used=previous.liters+filled-liters
   if used<.5 or used>35 then return end
   session.fuelUsed=(session.fuelUsed or 0)+used
   session:getFuelRate()
@@ -2308,7 +2819,38 @@ function M.toggleDriverProfile(token)
   if session then M.setDriverProfile(not session.driverProfile,token) end
 end
 
-local historyKeys = {'track','driver','bestLap','fuelUsed','compound'}
+local historyKeys = {'track','driver','bestLap','fuelUsed','compound','preheatMode','preheatTemp',
+  'eventFormat','raceLaps','opponentCount','aiSkill','aiRacecraft','gridSlot','gridSize','aiFieldSignature','setup'}
+
+-- Persisted run history can outlive a roster/config change. The same count and
+-- skill preset can therefore refer to a different field after a mod update.
+-- Include the actual cars/styles in their rolling order, with the player's slot
+-- marked, so a previous-run delta only compares like fields.
+local function raceFieldSignature(session)
+  local script=session.script
+  local roster=script and script.vehicleRosterMap or {}
+  local entries={}
+  for id,position in pairs(session.startOrder or {}) do
+    if type(position)=='number' then entries[#entries+1]={id=id,position=position} end
+  end
+  if #entries==0 then
+    for position,id in ipairs(session.ids or {}) do entries[#entries+1]={id=id,position=position} end
+  end
+  if #entries==0 then return nil end
+  table.sort(entries,function(a,b) return a.position<b.position end)
+  local parts={}
+  for _,entry in ipairs(entries) do
+    if script and entry.id==script.playerVehicleId then
+      parts[#parts+1]='P'
+    else
+      local driver=roster[entry.id]
+      if type(driver)~='table' then return nil end
+      parts[#parts+1]=table.concat({'AI',tostring(driver.carNumber or '?'),
+        tostring(driver.driverStyle or '?'),tostring(driver.config or '?')},':')
+    end
+  end
+  return table.concat(parts,'|')
+end
 
 -- History exists for one job: the personal best and the versus-previous line.
 local function compactRun(summary)
@@ -2327,6 +2869,12 @@ function M.recordRun(summary)
   -- the finish is recorded.
   local tyres=session.runTyres or {compound=session.compound, preheatMode=session.preheatMode, preheatTemp=session.preheatTemp}
   summary.compound, summary.preheatMode, summary.preheatTemp = tyres.compound, tyres.preheatMode, tyres.preheatTemp
+  summary.eventFormat = session.eventFormat == 'qualifying' and 'qualifying' or 'race'
+  summary.raceLaps = session.raceLaps or 5
+  summary.opponentCount = session.ids and math.max(0, #session.ids - 1) or session.opponentCount or 3
+  summary.aiSkill = skillPresets[session.aiSkill] and session.aiSkill or 'pro'
+  summary.aiRacecraft = racecraftPresets[session.aiRacecraft] and session.aiRacecraft or 'clean'
+  if summary.eventFormat == 'race' then summary.aiFieldSignature=raceFieldSignature(session) end
   session.runTyres=nil
   -- A personal best is a human lap at this track. AI runs are recorded and
   -- compared, but they can never set the number the garage calls your best.
@@ -2356,14 +2904,29 @@ end
 function M.returnToGarage(token)
   local session=active(token)
   if not session or session.phase~='FINISHED' or session.returning then return end
+  session.returnAutoAttempted=true
   session.returning=true
+  session.returnWait=0
+  session.error=nil
   local script=session.script
+  session:broadcast()
   if script.returnToGarage then
     local ok, returned=pcall(script.returnToGarage,script)
     if ok and returned then return end
   end
   local mission=script.mission
-  gameplay_missions_missionManager.startFromWithinMission(mission,deepcopy(mission.lastUserSettings or {}),false)
+  session.waiting=true
+  session:broadcast()
+  local ok, result = pcall(gameplay_missions_missionManager.startFromWithinMission,
+    mission, deepcopy(mission.lastUserSettings or {}), false)
+  if not ok or result == false then
+    session.returning, session.waiting, session.returnWait = false, false, nil
+    session.error = tostring(ok and 'Mission manager refused to return to the Garage' or result):match('^[^\n]+')
+    session:broadcast()
+    record('E', session.error)
+    return false
+  end
+  return true
 end
 
 function M.retryRollout(token)
@@ -2378,18 +2941,71 @@ function M.retry(token)
   local session = active(token)
   if not session or not session.error or session.phase == 'STAGING_ROLLING' or session.phase == 'RACING' or session.retrying then return end
   session.retrying = true
+  session.waiting = true
+  session.error = nil
+  session:broadcast()
   local mission = session.script.mission
-  gameplay_missions_missionManager.startFromWithinMission(mission,deepcopy(mission.lastUserSettings or {}),false)
+  local ok, result = pcall(gameplay_missions_missionManager.startFromWithinMission,
+    mission, deepcopy(mission.lastUserSettings or {}), false)
+  if not ok or result == false then
+    session.retrying, session.waiting = false, false
+    session.error = tostring(ok and 'Mission manager refused to restart the session' or result):match('^[^\n]+')
+    session:broadcast()
+    record('E', session.error)
+    return false
+  end
+  return true
 end
 
-function M.gearConfirmed(token, id, gear)
+function M.gearConfirmed(token, id)
   local session = active(token)
-  if session then session:gearConfirmed(id,gear) end
+  if session then session:gearConfirmed(id) end
 end
 
-function M.gearProbe(token, id, report)
-  local session = active(token)
-  if session then session:gearProbe(id, report) end
+-- The vehicle VM cannot write the game log, so the battle layer sends one
+-- short line here every few seconds while a car is racing: the mode it chose,
+-- the car it is fighting, and the gate that held a pass back.
+-- Planner cost, one line per car every 10 s. Only a build with the cost
+-- measurement on sends it. The step count shows the planner's real rate, so
+-- the 30 Hz gate can be checked against the wall clock.
+function M.costProbe(id, count, meanMs, worstMs, window)
+  log('I','GT3-Cost',string.format('car %s steps %s mean %.2f ms worst %.2f ms in %.1f s (%.0f/s)',
+    tostring(id), tostring(count), tonumber(meanMs) or 0, tonumber(worstMs) or 0,
+    tonumber(window) or 0, (tonumber(count) or 0) / math.max(.1, tonumber(window) or 0)))
+end
+
+function M.racecraftProbe(id, line)
+  if line==nil then return end
+  log('I','GT3-Racecraft','car '..tostring(id)..' '..tostring(line))
+end
+
+function M.gapProbe(runId,id,samples,anyMin,traffic)
+  local session=active()
+  if session then observe(session,'gaps',runId,id,samples,anyMin,traffic) end
+end
+
+-- The car reports a new touch from its battle layer. This is always on: the
+-- health panel and the race gate read it with race diagnostics off. Both cars
+-- in a pair report the same touch, so the pair is debounced here for 2 s.
+local contactPairAt={}
+function M.contactProbe(id, otherId, speedKph)
+  id, otherId = tonumber(id), tonumber(otherId)
+  if not id or not otherId or id==otherId then return end
+  local now=os.clock()
+  local key=id<otherId and (id..':'..otherId) or (otherId..':'..id)
+  local last=contactPairAt[key]
+  if last and now-last<2 then return end
+  contactPairAt[key]=now
+  speedKph=tonumber(speedKph) or 0
+  log('I','GT3-Contact',string.format('car %d hit %d at %.0f km/h',id,otherId,speedKph))
+  local session=active()
+  local script=session and session.script
+  if session then
+    observe(session,'contact',id,otherId,speedKph)
+    weekendCall(session,'contact',id,otherId)
+    pitDirector.contact(session,id,otherId,speedKph)
+  end
+  if script and script.recordContact then script:recordContact(id,otherId,speedKph) end
 end
 
 -- The car calls this from its own Lua VM once the queued release has run.
@@ -2398,9 +3014,15 @@ function M.launchReleased(token, attempt)
   if session then session:releaseConfirmed(attempt) end
 end
 
-function M.wheelsConfirmed(token,id)
+function M.wheelsConfirmed(token,id,attempt)
   local session = active(token)
-  if session and session.phase == 'ROLLING_COUNTDOWN' then session.wheelsReady[id] = true end
+  if not session or not session.wheelsReady then return end
+  -- The field is pushed while the session is still STAGING_ROLLING, so a
+  -- correct report can arrive before the countdown phase. Accept either phase,
+  -- but reject a report from an earlier grid attempt.
+  attempt = tonumber(attempt)
+  if attempt and session.rollAttempts and attempt ~= session.rollAttempts then return end
+  session.wheelsReady[id] = true
 end
 
 function M.onVehicleSpawned(id)

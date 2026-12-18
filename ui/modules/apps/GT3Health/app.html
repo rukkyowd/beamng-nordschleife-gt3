@@ -1,0 +1,53 @@
+<div class="gt3health">
+<link rel="stylesheet" href="/ui/modules/apps/GT3Shared/gt3-theme.css?v=13">
+<style>
+.gt3health{position:relative;width:100%;height:100%;overflow:hidden;pointer-events:none;
+  font-family:var(--gt3-font);color:var(--gt3-white);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
+  text-shadow:var(--gt3-text-shadow)}
+.gt3health *{box-sizing:border-box;margin:0;padding:0}
+.gt3health .gh{position:absolute;inset:0;display:flex;flex-direction:column;
+  background:linear-gradient(180deg,var(--gt3-panel),var(--gt3-panel-2));
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border:1px solid var(--gt3-line);border-top:2px solid var(--gt3-faint);
+  box-shadow:0 12px 32px rgba(0,0,0,.40),inset 0 1px 0 rgba(255,255,255,.12);
+  clip-path:polygon(0 0,100% 0,100% 100%,10px 100%,0 calc(100% - 10px))}
+.gt3health .gh.live{border-top-color:var(--gt3-accent)}
+.gt3health header{display:flex;align-items:center;height:22px;padding:0 8px;flex:none;
+  border-bottom:1px solid var(--gt3-line);background:rgba(255,255,255,.035)}
+.gt3health header b{font-size:9.5px;font-weight:900;letter-spacing:2px}
+.gt3health header span{margin-left:auto;font-size:9px;font-weight:700;letter-spacing:1.2px;color:var(--gt3-faint)}
+.gt3health .gh-rows{flex:1;overflow:auto;min-height:0}
+.gt3health .gh-row{display:flex;align-items:center;height:15px;padding:0 8px;font-size:10px;font-weight:600;
+  letter-spacing:.2px;border-bottom:1px solid rgba(255,255,255,.04)}
+.gt3health .gh-row.player{background:rgba(255,255,255,.05)}
+.gt3health .gh-pos{width:16px;font-style:normal;color:var(--gt3-faint);font-weight:700}
+.gt3health .gh-num{width:22px;font-style:normal;font-weight:900;color:var(--gt3-dim)}
+.gt3health .gh-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gt3health .gh-state{width:62px;text-align:right;font-size:8.5px;font-weight:900;letter-spacing:.8px;color:var(--gt3-dim)}
+.gt3health .gh-row.contact .gh-state{color:#ffc247}
+.gt3health .gh-row.dnf .gh-state{color:var(--gt3-loss)}
+.gt3health .gh-row.dnf .gh-name{color:var(--gt3-faint);text-decoration:line-through}
+.gt3health .gh-contact{width:26px;text-align:right;color:#ffc247;font-weight:900}
+.gt3health .gh-gap{width:38px;text-align:right;color:var(--gt3-dim)}
+.gt3health .gh-reason{flex:none;max-width:96px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  margin-left:6px;font-size:8.5px;font-weight:700;letter-spacing:.4px;color:var(--gt3-loss)}
+.gt3health .gh-empty{flex:1;display:flex;align-items:center;justify-content:center;
+  font-size:9.5px;font-weight:700;letter-spacing:2px;color:var(--gt3-faint)}
+</style>
+  <div class="gh" ng-class="{live: hud.feed}">
+    <header><b>RACE HEALTH</b><span>{{hud.cars}} CARS &middot; {{hud.contactCount}} CONTACTS</span></header>
+    <div class="gh-rows" ng-if="hud.feed">
+      <div class="gh-row" ng-repeat="row in hud.rows track by row.id"
+        ng-class="{player: row.player, contact: row.status === 'CONTACT', dnf: row.status === 'DNF'}">
+        <i class="gh-pos">{{row.position}}</i>
+        <i class="gh-num">{{row.number}}</i>
+        <span class="gh-name">{{row.name}}</span>
+        <span class="gh-state">{{row.status}}</span>
+        <span class="gh-contact" ng-if="row.contacts">{{row.contacts}}</span>
+        <span class="gh-gap" ng-if="!row.contacts && row.gap != null">{{row.gap | number:1}}</span>
+        <span class="gh-reason" ng-if="row.reason" title="{{row.reason}}">{{row.reason}}</span>
+      </div>
+    </div>
+    <div class="gh-empty" ng-if="!hud.feed">NO RACE FEED</div>
+  </div>
+</div>

@@ -22,7 +22,7 @@ angular.module('beamng.apps').directive('gt3Tower', ['$interval', '$timeout', fu
 
       var hud = scope.hud = {
         feed: false, live: false,
-        trackName: 'NORDSCHLEIFE', series: 'GT3', raceName: 'RACE 01',
+        trackName: 'NORDSCHLEIFE 24H', series: 'GT3', raceName: 'RACE 01',
         lap: null, laps: null, lapFrac: null, lapRoll: false,
         flag: 'green',
         field: [], total: 0, moreCars: 0,
@@ -88,7 +88,7 @@ angular.module('beamng.apps').directive('gt3Tower', ['$interval', '$timeout', fu
       // every row costs milliseconds per broadcast on a slow machine.
       function copyRow(c) {
         return {
-          id: c.id, pos: c.pos, no: c.no, name: c.name, isPlayer: c.isPlayer,
+          id: c.id, pos: c.pos, no: c.no, name: (c.raceClass ? c.raceClass + ' ' + c.classPos + ' · ' : '') + c.name, isPlayer: c.isPlayer,
           gap: c.gap, lap: c.lap, lapFrac: c.lapFrac, node: c.node, bestLap: c.bestLap,
           inPit: c.inPit, blueFlag: c.blueFlag, dnf: c.dnf, dq: c.dq
         };
@@ -196,7 +196,7 @@ angular.module('beamng.apps').directive('gt3Tower', ['$interval', '$timeout', fu
             var playerId = data.playerId != null ? data.playerId : (data.player && data.player.id);
             var field = applyStandings(data, playerId);
             if (hud.me && isNum(hud.me.lapFrac)) hud.lapFrac = hud.me.lapFrac;
-            else if (hud.me && isNum(hud.me.node)) hud.lapFrac = hud.me.node / ((s.nodeCount) || 1039);
+            else if (hud.me && isNum(hud.me.node)) hud.lapFrac = hud.me.node / ((s.nodeCount) || 1268);
             prev.lap = hud.lap;
           } catch (e) {
             if (window.console) console.warn('[GT3Tower] payload error', e);
@@ -205,17 +205,11 @@ angular.module('beamng.apps').directive('gt3Tower', ['$interval', '$timeout', fu
       });
 
       /* ---------------------------------------------------------------- watchdog */
-      function wake() {
-        bngApi.engineLua("if not extensions.gt3RaceControl then extensions.load('gt3RaceControl') end; " +
-          "if extensions.gt3RaceControl and extensions.gt3RaceControl.publish then extensions.gt3RaceControl.publish() end");
-      }
-      wake();
       var timer = $interval(function () {
         if (hud.feed && Date.now() - lastMessage > STALE_MS) {
           hud.feed = false; hud.live = false;
           prev.pos = {}; prev.lap = null; prev.startPos = null;
         }
-        if (!hud.feed) wake();
         updateFrame();
       }, 1000);
       var onResize = function () { scope.$evalAsync(updateFrame); };

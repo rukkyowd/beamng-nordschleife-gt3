@@ -1,8 +1,8 @@
 {
   "name": "GT3 Race Events",
   "author": "Scintilla GT3 Races",
-  "version": "3.0",
-  "description": "Full-screen broadcast overlay: one-shot position / fastest-lap / final-lap / flag wipes, finish card and race intro. Place last so it sits on top.",
+  "version": "3.13",
+  "description": "GT3 race weekend garage, setup and broadcast interface. Place last so it sits on top.",
   "directive": "gt3RaceEvents",
   "domElement": "<gt3-race-events></gt3-race-events>",
   "css": {

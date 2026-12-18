@@ -27,7 +27,7 @@ local function payload()
   end
   return {
     session = {track = 'Nordschleife', series = 'GT3', name = 'Race 01', lap = lap, laps = laps,
-      sessionTime = t, state = 'racing', cars = #cars, nodeCount = 1039},
+      sessionTime = t, state = 'racing', cars = #cars, nodeCount = 1268},
     flags = {session = 'green'},
     playerId = cars[4].id,
     standings = standings,

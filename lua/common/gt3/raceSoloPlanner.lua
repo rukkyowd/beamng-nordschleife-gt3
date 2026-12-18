@@ -1,8 +1,8 @@
 local M={}
 -- Bumped when the pedal/steering contract changes so a driven run can prove
 -- the vehicle VM loaded this file and not a cached copy.
-M.revision='2026-12-07-edge-arm-slip-exempt'
-M.attackRevision='2026-12-05-traffic-awareness'
+M.revision='2026-12-17-pace-09'
+M.attackRevision=M.revision..'-attack'
 local battlePath=require('gt3/raceSoloBattlePath')
 local abs,min,max,sqrt=math.abs,math.min,math.max,math.sqrt
 local G=9.80665
@@ -16,6 +16,10 @@ local LINE_SCAN_STEP=25
 local LINE_MIN_EXIT_GAIN=.12
 local RISK_TO_RESERVE=.30
 local MAX_RISK_RESERVE=.99
+-- A battle speed cap that appears for one or two ticks and disappears again
+-- pumped the pedals brake/throttle/brake at 180-270 km/h in a train. Drops
+-- apply at once; a released cap is held this long before the plan target returns.
+local BATTLE_CAP_HOLD=.9
 -- Body slip past roughly eight degrees means the car is rotating, not slowing.
 -- The first reference attempt held 0.66 brake through a -10.5 degree slide at
 -- 182 km/h, added 17,188 engine damage and left the road 8.5 m off its line.
@@ -35,13 +39,13 @@ local EDGE_ARM_MARGIN=.95
 -- Nordschleife stations where driven traces lost control. Leave the existing
 -- ceiling and the braking lead into these bends in place.
 local cornerPaceKeepouts={
-  {1370,1725}, {2520,2795}, -- Hatzenbach and the subsequent field excursions
-  {11620,11965}, {13730,13945}, -- Karussell approach and banked exit
-  {16600,17120}, -- Pflanzgarten
+  {5213.5938,5568.5938}, {6363.5938,6638.5938}, -- Hatzenbach and the subsequent field excursions
+  {15463.5938,15808.5938}, {17573.5938,17788.5938}, -- Karussell approach and banked exit
+  {20443.5938,20963.5938}, -- Pflanzgarten
 }
 -- A committed line must be back on the reference before the brake approach.
--- The first driven offset diverged near 13.5 km, ahead of the banked bend.
-local paceLineKeepouts={{13275,14010},{1350,1740},{16550,17150}}
+-- The first driven offset diverged on the Karussell approach, ahead of the banked bend.
+local paceLineKeepouts={{17118.5938,17853.5938},{5193.5938,5583.5938},{20393.5938,20993.5938}}
 -- Countersteer a sliding car is allowed, in radians: roughly the slip angle it
 -- is correcting, never more than lock. Not a pace limit, the car keeps its speed.
 M.countersteerLock=.34
@@ -68,6 +72,9 @@ function M.reset()
   M.edgeCorrection=0
   M.aeroScale=1
   M.trafficRecovery=0
+  M.entryBrakeTime=0
+  M.battleCapValue=nil
+  M.battleCapHold=nil
   M.paceLine=nil
   M.paceLineScan=nil
   M.paceLineGeneration=nil
@@ -128,14 +135,31 @@ local function rowAt(surface,station,condition,reserve,riskWindows,path,aeroScal
   local supported=riskDelta>0 and not row.junction and clamp(min((row.kN+.0022)/.0015,
     (clearance-.10)/.40,(condition-.74)/.15),0,1) or 0
   local extraReserve=min(RISK_TO_RESERVE*riskDelta,max(0,MAX_RISK_RESERVE-baseReserve)*riskWeight)
+  local gripReserve=baseReserve+extraReserve*supported
+  -- The risk windows are crash sites, not extra-grip grants. The old ceiling
+  -- could not lower a plan that already spent 1.04 of the measured grip, so
+  -- the fastest zones ignored the warning completely. Blend down toward the
+  -- risk ceiling inside each window; away from it the calibrated pace stands.
+  if riskDelta>0 and riskWeight>0 then
+    local riskCap=max(.80,MAX_RISK_RESERVE-RISK_TO_RESERVE*riskDelta)
+    gripReserve=min(gripReserve,baseReserve+(riskCap-baseReserve)*riskWeight)
+  end
+  -- At the downhill compression before the 10844 m run-off, the
+  -- suspension load peaks just as the remaining pavement disappears.
+  -- Spend less of that short vertical impulse while turning downhill.
+  local compressionDiscount=0
+  if row.s>10765 and row.s<10840 then
+    compressionDiscount=clamp(min((row.s-10765)/25,(10840-row.s)/25,
+      (-row.tangent[3]-.06)/.025,(abs(row.kL)-.005)/.003,(.65-clearance)/.45),0,1)
+  end
   return {kL=row.kL,kN=row.kN,up=row.up,lateral=row.lateral,tangent=row.tangent,
     junction=row.junction,station=row.s,conditionScale=condition,frictionMult=1,pathDistanceScale=row.pathDistanceScale,
-    gripReserve=baseReserve+extraReserve*supported,baseReserve=baseReserve,riskDelta=riskDelta,pavedClearance=clearance,
+    gripReserve=gripReserve,baseReserve=baseReserve,riskDelta=riskDelta,riskWeight=riskWeight,pavedClearance=clearance,
     attackPace=clamp(extraGrip/.07,0,1),
     qualifyingPace=clamp((extraGrip-.07)/.07,0,1),
     -- A short compression peak isn't sustained tire support. Budget only
-    -- .25 g of that transient for the approach, with full calibrated aero.
-    maximumCompression=.25*G,aeroScale=aeroScale}
+    -- up to .25 g for the approach, with full calibrated aero.
+    maximumCompression=(.25-.12*compressionDiscount)*G,aeroScale=aeroScale}
 end
 
 local function cornerPace(previous,row,following)
@@ -160,9 +184,16 @@ local function cornerPace(previous,row,following)
   end
   local lateralGripScale=1+.06*confidence
   if row.riskDelta>0 then lateralGripScale=min(lateralGripScale,max(1,MAX_RISK_RESERVE/row.gripReserve)) end
-  local straight=extraPace>0 and clearance>=.60 and vertical<.0008
-    and max(abs(previous.kL),curvature,abs(following.kL))<.0012
-  return min(.995+.005*extraPace,speedScale),lateralGripScale,straight and 1+.06*extraPace or 1
+  -- A short change in grade used to switch off the whole straight allowance.
+  -- Taper it with curvature and crest severity. The force solve still sees
+  -- every crest, and downforce stays capped at its calibrated speed.
+  local straight=clamp(min((clearance-.40)/.20,(.0018-vertical)/.0006,
+    (.002-max(abs(previous.kL),curvature,abs(following.kL)))/.0008),0,1)
+  if row.riskDelta>0 or paceGate<1 or row.brakeReserveReduction>0 then
+    straight=clearance>=.60 and vertical<.0008
+      and max(abs(previous.kL),curvature,abs(following.kL))<.0012 and 1 or 0
+  end
+  return min(.995+.005*extraPace,speedScale),lateralGripScale,1+.06*extraPace*straight
 end
 
 local function paceLineRestricted(station)
@@ -257,13 +288,14 @@ function M.buildPlan(surface,station,speed,condition,reserve,riskWindows,brakeRe
   local beforeStart=rowAt(surface,start-STEP_M,condition,reserve,riskWindows,path,aeroScale)
   local afterEnd=rowAt(surface,start+count*STEP_M,condition,reserve,riskWindows,path,aeroScale)
   local attackGeometry=paceProfile=='attack' and (not path or path.paceLine)
+  local raceCorner=cornerSupport and not path and reserve>.97 and condition>=BRAKING_CONDITION
   local brakeSupport=attackGeometry and condition>=BRAKING_CONDITION and (attackSupport==true and 1 or attackSupport)
   local firstRestrictedRow
   for i=1,count do
     local row=plan.rows[i]
     local previous,following=plan.rows[i-1] or beforeStart,plan.rows[i+1] or afterEnd
     local cornerWeight=0
-    if attackGeometry and (condition>=LIFT_CONDITION or cornerSupport) then
+    if raceCorner or (attackGeometry and (condition>=LIFT_CONDITION or cornerSupport)) then
       -- Adjacent samples must agree before spending the extra force.
       local clearance=min(previous.pavedClearance,row.pavedClearance,following.pavedClearance)
       local vertical=max(abs(previous.kN),abs(row.kN),abs(following.kN))
@@ -271,7 +303,7 @@ function M.buildPlan(surface,station,speed,condition,reserve,riskWindows,brakeRe
       local joined=not (previous.junction or row.junction or following.junction)
         and clearance>=.55 and vertical<=.0016 and change<=.0015
         and row.brakeReserveReduction==0
-      if condition>=LIFT_CONDITION then
+      if attackGeometry and condition>=LIFT_CONDITION then
         row.attackApproach=joined
         if joined then
           row.attackBraking=brakeSupport or nil
@@ -279,7 +311,7 @@ function M.buildPlan(surface,station,speed,condition,reserve,riskWindows,brakeRe
           firstRestrictedRow=firstRestrictedRow or i
         end
       end
-      if cornerSupport and joined and abs(row.kL)>=.0035 and abs(row.kL)<=.014 then
+      if cornerSupport and joined and abs(row.kL)>=.0035 and abs(row.kL)<=(attackGeometry and .014 or .026) then
         cornerWeight=clamp(min((.0016-vertical)/.0007,(.0015-change)/.0007,
           cornerPaceMargin(row.station)),0,1)
       end
@@ -290,7 +322,15 @@ function M.buildPlan(surface,station,speed,condition,reserve,riskWindows,brakeRe
       lateralGripScale=lateralGripScale*driver.fastCornerGrip
       row.driverFastCornerGrip=driver.fastCornerGrip
     end
-    if cornerWeight>0 and row.gripReserve*lateralGripScale<.99 then
+    -- Only spend verified spare grip. In tight corners preserve the
+    -- calibrated force ceiling, even when both margins could be reduced.
+    if raceCorner and not attackGeometry and cornerWeight>0 and previous.riskDelta==0
+      and following.riskDelta==0 and brakeEntryGeometry(previous,row,following) then
+      speedScale=speedScale+min(.012,1-speedScale)*cornerWeight
+    elseif not attackGeometry then
+      cornerWeight=0
+    end
+    if cornerWeight>0 and row.riskDelta==0 and row.gripReserve*lateralGripScale<.99 then
       -- The installed P10 grip and calibrated aero already contain a margin.
       -- Recover part of the extra discount, within 99% of that force budget.
       row.cornerGripBonus=min(.06*cornerWeight,.99/lateralGripScale-row.gripReserve)
@@ -320,6 +360,19 @@ function M.buildPlan(surface,station,speed,condition,reserve,riskWindows,brakeRe
   for i=count-1,1,-1 do
     local a,b=plan.rows[i],plan.rows[i+1]
     if a.speedSq>b.speedSq then
+      -- A dry, settled car can use some of the aero-supported braking
+      -- above the basic 16 m/s² schedule. Require a clear approach all the
+      -- way to a supported bend. A single weak row ends the allowance.
+      if raceCorner and not attackGeometry then
+        local turn=plan.rows[b.limit]
+        if (b.limit==i+1 or b.attackBraking) and abs(turn.kL)>=.0035 and abs(turn.kL)<=.018
+          and turn.riskDelta==0 and turn.brakeReserveReduction==0 and turn.pavedClearance>=.55
+          and cornerPaceMargin(turn.station)>=1 and turn.kN>=-.001 and turn.kN<=.0016
+          and b.riskDelta==0 and b.brakeReserveReduction==0
+          and brakeEntryGeometry(plan.rows[i-1] or beforeStart,a,b) then
+          a.attackBraking=.25
+        end
+      end
       local lo=b.speedSq
       local exitDecel=braking(surface,b.speedSq,b)
       -- Spend part of the stronger entry braking before the tires pick up
@@ -642,7 +695,9 @@ end
 function M.warmupSpeed(session)
   local elapsed=(session.elapsed or 0)-(session.delay or 0)
   if elapsed<0 then return 0 end
-  return min(session.speed,16+elapsed*1.25)
+  -- A warm-up car should leave its box promptly and build pace like a GT3,
+  -- not spend the first seconds crawling while the rest of the field queues.
+  return min(session.speed,21+elapsed*2.0)
 end
 
 local function formationStep(surface,ego,dt,yawLeft,battle)
@@ -764,8 +819,8 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
   -- The line is chosen for the body, not for its centre point. The band keeps
   -- the footprint, the margin and the lag this car actually carries off its own
   -- line out of the available road, taking the tightest stretch of the next
-  -- 18 m so a tightening corner is entered already narrow. Defending at station
-  -- 20,755 asked for 1.38 m where the road could not hold the car, and a corner
+  -- 18 m so a tightening corner is entered already narrow. Defending on the
+  -- Hohenrain approach asked for 1.38 m where the road could not hold the car, and a corner
   -- of it ran 0.69 m outside; this is the one place that decides what is legal.
   local lag=0
   if lineOffset~=0 and offset*lineOffset>0 then lag=clamp(abs(offset)-abs(lineOffset),0,.8) end
@@ -782,7 +837,7 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
     local lowLimit,highLimit=band(reference)
     if lowLimit and lowLimit<=highLimit then
       -- A line that fits here can still be too wide a body length ahead: the
-      -- road tightens before 20,755 and the car was already 1.3 m out when the
+      -- road tightens before Hohenrain and the car was already 1.3 m out when the
       -- corner arrived. Take the tightest band over the next 18 m.
       for _,look in ipairs({6,12,18}) do
         local ok,row=pcall(surface.sampleAtStation,reference.s+look)
@@ -831,10 +886,7 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
     if not M.paceLineTracking then planPath=nil end
   end
   local attackSupport,liftSupport,cornerSupport
-  -- The corner-pace extra is attack-only, but whether a corner could support it
-  -- is a property of the corner, not of the profile. Evaluate the same test on
-  -- both paths, without the keepout, so a shipped stable lap can show what the
-  -- keepout gate took away instead of only where the car was.
+  -- Measure support before applying the keepout on either profile.
   local keepoutMargin=cornerPaceMargin(reference.s)
   local supportEligible=ordinaryLine and not reference.junction and currentRow.pavedClearance>=.55
     and abs(reference.kN)<=.0016
@@ -871,6 +923,8 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
       if band>0 then attackSupport=band end
     end
     if keepoutMargin>0 then cornerSupport=wouldSupport end
+  elseif reserve>.97 and keepoutMargin>=1 and wouldSupport and min(condition,M.condition)>=BRAKING_CONDITION then
+    cornerSupport=true
   end
   -- Hold one physical horizon while the car advances within its first cell.
   -- Rebuild immediately when live support for the attack profile changes.
@@ -951,7 +1005,17 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
   local drag=.20+.00050*speed*speed
   local paceScale=1+(battle and battle.paceBias or 0)
   local drive=max(.4,engineAcceleration(profile,speed)*paceScale+drag)
-  local availableDrive=min(localAccel*.90,drive)
+  -- Roll on power as the line opens. Spend the last part of the
+  -- longitudinal reserve only with two settled driven wheels and road
+  -- left at the exit. The measured combined-force budget stays binding.
+  local exitDrive=0
+  if cornerSupport and not path and paceProfile~='attack' and M.brake<=.015 and currentRow.riskDelta==0
+    and first.brakeReserveReduction==0 and tires.driveSlip~=nil and abs(currentRow.kL)>.002 and projectedMargin>=.35
+    and not aim.junction and currentRow.kL*aim.kL>=0 and abs(yawLeft-referenceYaw)<.12 then
+    exitDrive=clamp(min((1-abs(aim.kL/currentRow.kL))/.40,
+      (.07-(tires.driveSlip or 0))/.04,(.045-abs(slip))/.025,(projectedMargin-.35)/.4),0,1)
+  end
+  local availableDrive=min(localAccel*(.90+.08*exitDrive),drive)
   -- Once pressure is established, the pedal no longer needs the full
   -- application lead. Track the envelope closer to the car during release.
   local pressureWeight=0
@@ -1009,6 +1073,11 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
   local index=math.floor(lookIndex)
   local weight=lookIndex-index
   local previewV2=plan.rows[index].speedSq*(1-weight)+plan.rows[index+1].speedSq*weight
+  -- An exit row can be faster than the apex still under the nose.
+  -- Keep that minimum in the pedal preview until we have passed it.
+  if distanceToLimit>0 and distanceToLimit<previewDistance then
+    previewV2=min(previewV2,corner.speedSq)
+  end
   local clearAirPreviewV2=previewV2
   local brakeEntryOverspeedFraction
   if brakeEntryMargin and brakeEntryMargin>0 and not path
@@ -1056,7 +1125,10 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
     end
   end
   local passPreviewDistance
-  local observedLeadSpeed=paceProfile=='attack' and battle and battle.observedLeadSpeedMps or nil
+  -- An observed car ahead is enough to measure the remaining straight. The
+  -- race profile is stable, so waiting for followingVehicleId left the
+  -- straight unknown until after the following cap had already started.
+  local observedLeadSpeed=battle and battle.observedLeadSpeedMps or nil
   if battle and (battle.followingVehicleId or observedLeadSpeed) and not path then
     local minimumPace=max(speed,battle.followingLeadSpeedMps or observedLeadSpeed or speed)+.2
     passPreviewDistance=(#plan.rows-1)*STEP_M-progress
@@ -1067,7 +1139,31 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
       end
     end
   end
-  local battleSpeedCap=battle and battle.speedCap
+  local rawBattleCap=battle and battle.speedCap
+  local battleSpeedCap=rawBattleCap
+  if battle and battle.predictiveTraffic then
+    -- The observed car now owns release timing. A stale independent cap
+    -- would keep braking into a clear lane or a checked pass.
+    M.battleCapValue,M.battleCapHold=nil,nil
+  elseif rawBattleCap then
+    if rawBattleCap>4 then
+      M.battleCapValue=rawBattleCap
+      M.battleCapHold=BATTLE_CAP_HOLD
+    else
+      -- Stop and crawl caps (4 m/s or less) are never held: a cleared
+      -- obstruction must let the car move at once.
+      M.battleCapValue=nil
+      M.battleCapHold=nil
+    end
+  elseif M.battleCapHold and M.battleCapValue then
+    M.battleCapHold=M.battleCapHold-dt
+    if M.battleCapHold>0 then
+      battleSpeedCap=M.battleCapValue
+    else
+      M.battleCapValue=nil
+      M.battleCapHold=nil
+    end
+  end
   local collisionDemand=battle and battle.brakeDemandMps2 or 0
   if battle and battle.trafficLine and not path and speed>=30 then
     if collisionDemand>0 then
@@ -1150,6 +1246,30 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
     local powerDistance=min(pedalDistance,max(1,speed*(.06-.02*currentRow.qualifyingPace)))
     local exitThrottle=M.longitudinalDecision(speed*speed,previewV2,powerDistance,availableDrive,grade+drag)
     throttle=max(throttle,exitThrottle)
+  end
+  -- Don't reopen the throttle between two brake applications on
+  -- the same tightening arc. Use the existing envelope, including
+  -- downhill acceleration, to test whether coasting still needs braking.
+  local bendHold
+  M.entryBrakeTime=max(0,M.entryBrakeTime-dt)
+  if not path and speed>=20 and reserve>.97 and abs(currentRow.kL)>.003 then
+    if M.brake>.05 and collisionDemand==0 and not trafficCapBinding then M.entryBrakeTime=.35 end
+    if throttle>0 and M.entryBrakeTime>0 and distanceToLimit>0 and corner.kL*currentRow.kL>0 then
+      local distance=min(distanceToLimit,speed*.65)
+      local look=1+(progress+distance)/STEP_M
+      local j=math.floor(look)
+      local bound=plan.rows[j].speedSq+(plan.rows[j+1].speedSq-plan.rows[j].speedSq)*(look-j)
+      local headroom=(bound-speed*speed)/(2*max(1,distance))+grade+drag
+      local permitted=clamp(headroom/max(.4,availableDrive),0,1)
+      if permitted<throttle then throttle=permitted; bendHold=true end
+    end
+    -- While actual rotation is diverging from the planned yaw, let
+    -- the tyres regain direction before spending grip on acceleration.
+    if throttle>0 and abs(excessYaw)>.16 then
+      throttle=throttle*clamp((.38-abs(excessYaw))/.22,0,1)
+    end
+  else
+    M.entryBrakeTime=0
   end
   throttle=throttle*availableDrive/drive
   local exitProfileActive=driver and driver.exitThrottle and demand==0 and M.brake<=.015 and speed>=15
@@ -1235,8 +1355,38 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
   -- was the one the slide switched off.
   local bleedable=max(0,request-edgeRequest)
   request=min(request,bleedable*(1-slipBleed)+min(edgeRequest,request))
+  -- As the car turns in, transfer braking to cornering progressively.
+  -- Only smooth an established application near the scheduled speed.
+  -- Traffic, sliding, light wheels and an urgent speed error always take priority.
+  local trailBrake
   local releaseRate=9
-  if request<=.015 and not trafficCapBinding and collisionDemand==0 and projectedMargin>=.15
+  if M.brake>.015 and reserve>.97 and speed>=16 and not path
+    and slideWeight==0 and not edgeArmed and projectedMargin>=.15 and not trafficCapBinding
+    and collisionDemand==0 and not stopHold and M.trafficRecovery==0
+    and not (battle and (battle.raceFlag or battle.pathBlock or holdingTrafficLane))
+    and tires.drivenLoaded>=2 and tires.normalLoad and surfaceLoad>=.90*G
+    and min(condition,M.condition)>=.88 and abs(slip)<.045 then
+    local share=clamp(abs(lateralDemand)/max(1,mu*surfaceLoad),0,1)
+    local entry=plan.rows[index+1]
+    local turning=share>.12 and abs(entry.kL)>=.7*abs(currentRow.kL) and entry.kL*currentRow.kL>0
+    -- At the lateral limit a shrinking denominator can turn a small
+    -- deceleration request into full pedal. Keep the current pressure
+    -- instead while on schedule. Overspeed and urgent braking bypass it.
+    if turning and demand<3.5 and speed<=target+.15 and localAccel<4 then
+      request=min(request,max(M.brake,demand/4))
+    end
+    if turning and request<M.brake and (throttle<=.12 or (speed>=target-.10 and currentV2>second.speedSq))
+      and demand<localAccel*.82 then
+      -- Taper pressure on the way down, never clip a required brake
+      -- application. Shorten the tail as lateral load consumes the grip.
+      local remaining=sqrt(1-share*share)
+      releaseRate=3.0+2.5*(1-remaining)
+      local excess=min(.30,.10/max(.01,dt*localAccel))
+      releaseRate=min(9,max(releaseRate,(M.brake-request-excess)/max(.001,dt)))
+      trailBrake=true
+    end
+  end
+  if not trailBrake and request<=.015 and not trafficCapBinding and collisionDemand==0 and projectedMargin>=.15
     and slideWeight==0 and surfaceLoad>=.90*G then
     releaseRate=releaseRate+4*currentRow.qualifyingPace
     if liftSupport and first.attackApproach and demand==0 then releaseRate=releaseRate+6 end
@@ -1249,8 +1399,8 @@ function M.step(surface,ego,dt,yawLeft,condition,tires,actuator,riskWindows,base
   M.brake=M.brake+clamp(request-M.brake,-dt*releaseRate,dt*buildRate)
   if M.brake>.015 then throttle=0 end
   return {steering=M.steering,throttle=throttle,brake=M.brake,target=battleSpeedCap and min(target,battleSpeedCap) or target,
-    trafficRecoveryThrottleLimit=trafficRecoveryLimit,
-    coastingThroughCorner=coastingThroughCorner,
+    trailBrake=trailBrake,exitDrive=exitDrive>0 and exitDrive or nil,trafficRecoveryThrottleLimit=trafficRecoveryLimit,
+    coastingThroughCorner=coastingThroughCorner,bendHold=bendHold,
     attackSupport=attackSupport,attackPreview=attackPreview or nil,attackLift=attackLift or nil,
     cornerGripBonus=cornerGripBonus>0 and cornerGripBonus or nil,
     -- Activation census for the keepout gate: the margin it allowed at the

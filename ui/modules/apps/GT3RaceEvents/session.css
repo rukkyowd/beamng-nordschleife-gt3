@@ -12,8 +12,8 @@
    The garage hides the whole broadcast; the launch and formation keep the
    tower, leaderboard and ticker so the grid is visible instead of an empty
    race feed. */
-.gt3-garage-preview :is(.gt3lb,.gt3timing,.gt3map,.gt3rel,.gt3draft,.gt3pilot,.gt3tower,.gt3ticker,.gt3crewchief,.gt3cluster,.gt3hud),
-.gt3-formation-preview :is(.gt3timing,.gt3map,.gt3rel,.gt3draft,.gt3pilot,.gt3crewchief,.gt3cluster,.gt3hud) {
+.gt3-garage-preview :is(.gt3lb,.gt3timing,.gt3map,.gt3rel,.gt3draft,.gt3pilot,.gt3tower,.gt3ticker,.gt3crewchief,.gt3cluster,.gt3hud,.gt3health),
+.gt3-formation-preview :is(.gt3timing,.gt3map,.gt3rel,.gt3draft,.gt3pilot,.gt3crewchief,.gt3cluster,.gt3hud,.gt3health) {
   visibility: hidden;
 }
 
@@ -157,6 +157,7 @@
 .gt3events .garage-car > span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .gt3events .garage-car b { color: #ff9968; }
 .gt3events .garage-car small { color: #abb5c0; }
+.gt3events .garage-car > span small { display:block; font-size:9px; line-height:1.2; letter-spacing:.03em; }
 
 .gt3events .gantry {
   position: absolute;
@@ -402,9 +403,9 @@
 .gt3events .garage-card{
   position:absolute;right:clamp(14px,3vw,54px);top:50%;
   transform:translate(calc(100% + 96px),-50%);
-  width:690px;max-width:calc(100% - 28px);max-height:calc(100% - 32px);
-  display:grid;grid-template-columns:262px minmax(0,1fr);
-  grid-template-rows:minmax(0,1fr) auto;align-items:stretch;overflow:hidden;
+  width:min(860px,62vw,calc(100% - 40px));max-width:none;height:calc(100% - 56px);max-height:calc(100% - 56px);
+  display:grid;grid-template-columns:minmax(0,1fr);
+  grid-template-rows:auto minmax(0,1fr) auto;align-items:stretch;overflow:hidden;
   pointer-events:none;visibility:hidden;opacity:0;z-index:30;
   background:#0a0c0f;border:1px solid rgba(255,255,255,.12);
   box-shadow:0 26px 80px rgba(0,0,0,.62);
@@ -415,6 +416,22 @@
   transform:translateY(-50%);pointer-events:auto;visibility:visible;opacity:1;
   transition:transform .32s cubic-bezier(.22,.82,.25,1),opacity .2s ease .05s,visibility 0s 0s;
 }
+.gt3events .garage-card .garage-tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;padding:10px 18px 0;background:#0a0c0f;border-bottom:1px solid rgba(255,255,255,.1)}
+.gt3events .garage-card .garage-tabs button{display:flex;align-items:center;gap:12px;min-height:46px;padding:8px 14px;border:1px solid transparent;border-bottom:0;background:#101419;color:#89949e;text-align:left;font:800 12px var(--gt3-font);letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
+.gt3events .garage-card .garage-tabs button span{color:#65717c;font:600 10px var(--gt3-font);letter-spacing:0;text-transform:none}
+.gt3events .garage-card .garage-tabs button.active{border-color:rgba(255,255,255,.1);background:#151a20;color:#fff;box-shadow:inset 0 2px var(--gt3-accent)}
+.gt3events .garage-card .garage-tabs button.active span{color:#aab4bd}
+.gt3events .garage-card.event-tab .gc-brief,.gt3events .garage-card.setup-tab .gc-sheet{display:flex;grid-column:1;grid-row:2;min-height:0;padding:22px 28px;}
+.gt3events .garage-card.event-tab .gc-sheet,.gt3events .garage-card.setup-tab .gc-brief{display:none}
+.gt3events .garage-card .gc-option-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 22px}
+.gt3events .garage-card .gc-option-wide{grid-column:span 1}
+.gt3events .garage-card .gc-option:first-child,.gt3events .garage-card .gc-option:nth-child(2),.gt3events .garage-card .gc-option:nth-last-child(1){grid-column:1/-1}
+.gt3events .garage-card .gc-options{margin-top:18px}
+.gt3events .garage-card .gc-brief{display:flex;flex-direction:column;overflow:auto;scrollbar-width:thin}
+.gt3events .garage-card .gc-sheet{overflow:auto;scrollbar-width:thin}
+.gt3events .garage-card .garage-apply-quick{min-height:38px;margin:0 18px 8px;border:1px solid #8a4d2f;border-radius:2px;background:#352016;color:#fff;font:800 11px var(--gt3-font);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.gt3events .garage-card .garage-apply-quick:hover:not(:disabled){background:#4a2b1b}
+.gt3events .garage-card .garage-apply-quick:disabled{opacity:.55;cursor:wait}
 .gt3events .garage-card *{box-sizing:border-box;margin:0;padding:0}
 .gt3events .garage-card .gc-brief{
   padding:var(--gc-pad) 20px calc(var(--gc-pad) - 6px);
@@ -469,6 +486,41 @@
 }
 .gt3events .garage-card .gc-seg-pos{flex-wrap:wrap;gap:12px}
 .gt3events .garage-card .gc-brieffoot{margin-top:auto;padding-top:24px}
+.gt3events .garage-card .gc-options{padding-top:15px;border-top:1px solid rgba(255,255,255,.075)}
+.gt3events .garage-card .gc-option-grid{display:grid;grid-template-columns:minmax(0,.8fr) minmax(0,1.2fr);gap:14px 12px}
+.gt3events .garage-card .gc-option{min-width:0}
+.gt3events .garage-card .gc-option-wide{grid-column:1/-1}
+.gt3events .garage-card .gc-option .gc-head{margin-bottom:5px}
+.gt3events .garage-card .gc-seg-choice{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;padding:3px;border:1px solid rgba(255,255,255,.09);background:#11151a}
+.gt3events .garage-card .gc-seg-choice button{
+  min-width:0;min-height:30px;padding:4px 5px;border:1px solid transparent;border-radius:2px;
+  background:transparent;color:#87929d;text-align:center;font-size:10.5px;white-space:nowrap;
+}
+.gt3events .garage-card .gc-seg-choice button:hover:not(:disabled){border-color:#414854;background:#20252c;color:#f6f8fa}
+.gt3events .garage-card .gc-seg-choice button[aria-pressed=true]{border-color:#75432d;background:#302016;color:#fff}
+.gt3events .garage-card .gc-seg-choice button[aria-pressed=true]:after{display:none}
+.gt3events .garage-card .gc-seg-pos{
+  display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px;padding:3px;
+  border:1px solid rgba(255,255,255,.09);background:#11151a
+}
+.gt3events .garage-card .gc-seg-pos button{
+  min-width:0;min-height:26px;padding:2px 1px;border:1px solid transparent;border-radius:2px;
+  background:transparent;color:#87929d;text-align:center;font:700 9.5px var(--gt3-mono)
+}
+.gt3events .garage-card .gc-seg-pos button[aria-pressed=true]{border-color:#75432d;background:#302016;color:#fff}
+.gt3events .garage-card .gc-seg-racecraft{grid-template-columns:repeat(3,minmax(0,1fr))}
+.gt3events .garage-card .gc-option .gc-note{min-height:1.55em;margin-top:7px}
+.gt3events .garage-card .gc-option .gc-event-error{min-height:0;color:#f0a296}
+.gt3events .garage-card .gc-seg-laps{grid-template-columns:repeat(4,minmax(0,1fr))}
+.gt3events .garage-card .gc-seg-opponents{grid-template-columns:repeat(5,minmax(0,1fr))}
+.gt3events .garage-card .gc-seg-skill{grid-template-columns:repeat(3,minmax(0,1fr))}
+.gt3events .garage-card .gc-start-note{margin:0 0 4px;color:#c3ccd4}
+.gt3events .garage-card .gc-apply-event{width:100%;min-height:34px;margin-top:10px;border:1px solid #75432d;border-radius:2px;background:#302016;color:#fff;font:700 10px var(--gt3-font);letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.gt3events .garage-card .gc-apply-event:hover:not(:disabled){background:#432918;border-color:#a45c39}
+.gt3events .garage-card .gc-apply-event:disabled{opacity:.45;cursor:default}
+.gt3events .garage-card .gc-feed-toggle{min-width:92px;min-height:30px;padding:4px 12px;border:1px solid rgba(255,255,255,.12);border-radius:2px;background:#171b20;color:#b9c3cc;font:700 10px var(--gt3-font);letter-spacing:.08em;text-transform:uppercase;cursor:pointer}
+.gt3events .garage-card .gc-feed-toggle[aria-pressed=true]{border-color:#466e55;background:#17251c;color:#bce5c9}
+.gt3events .garage-card .gc-feed-toggle:hover{border-color:#a45c39;color:#fff}
 
 .gt3events .garage-card .gc-link{
   min-height:0;padding:0;border:0;border-radius:0;background:none;color:#c3ccd4;
@@ -626,9 +678,17 @@
    panes scroll inside their own columns, so no block added later can sit under
    the start button. */
 .gt3events .garage-card .garage-footer{
-  grid-column:1/-1;margin:0;padding:0;min-height:0;
+  position:relative;z-index:2;grid-column:1/-1;margin:0;padding:0;min-height:0;
   border-top:1px solid rgba(255,255,255,.09);background:#0d1116;
 }
+.gt3events .garage-card .garage-actions{display:grid;grid-template-columns:minmax(0,1fr);gap:7px;padding:8px 18px 0}
+.gt3events .garage-card .garage-actions .garage-apply-quick{width:100%;min-height:40px;margin:0}
+.gt3events .garage-card .garage-actions .garage-start{height:50px;min-height:50px}
+.gt3events .garage-card .gc-field-warning{
+  padding:8px 10px;margin-top:8px;border-left:2px solid var(--gt3-accent);
+  background:rgba(255,103,38,.08);color:#f2c3ad;
+}
+.gt3events .garage-card .gc-field-live{color:#a7cbb6}
 .gt3events .garage-card .garage-checks{
   list-style:none;display:flex;flex-wrap:wrap;gap:6px 20px;padding:9px 24px;
   border-top:1px solid rgba(255,255,255,.075);background:rgba(255,255,255,.022);
@@ -694,7 +754,7 @@
 .gt3events .garage-card .garage-start:focus-visible{outline:2px solid #160905;outline-offset:-5px}
 
 @media (max-width:1500px),(max-height:800px){
-  .gt3events .garage-card{width:636px;grid-template-columns:236px minmax(0,1fr);--gc-pad:18px}
+  .gt3events .garage-card{width:min(860px,62vw,calc(100% - 40px));grid-template-columns:minmax(0,1fr);--gc-pad:18px}
   .gt3events .garage-card .gc-brief{padding:18px 20px 12px}
   .gt3events .garage-card .gc-title{font-size:25px;margin-top:7px}
   .gt3events .garage-card .gc-reg{display:none}
@@ -727,6 +787,22 @@
   .gt3events .garage-card .garage-diag pre{display:none}
   .gt3events .garage-card .garage-diag dl{grid-template-columns:66px minmax(0,1fr) 66px minmax(0,1fr);gap:3px 10px;margin-bottom:0}
   .gt3events .garage-card .garage-start{height:50px;padding:0 20px;font-size:14px}
+}
+
+/* At narrow viewport widths, stack the reference rail over the setup sheet so
+   both remain scrollable and the fixed start controls keep their own row. */
+@media (max-width:680px){
+  .gt3events .garage-card{
+    right:12px;top:50%;width:calc(100% - 24px);max-width:none;height:calc(100% - 24px);max-height:calc(100% - 24px);
+    grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,.8fr) minmax(0,1.2fr) auto;
+    --gc-pad:14px
+  }
+  .gt3events .garage-card .gc-brief{padding:14px;border-right:0;border-bottom:1px solid rgba(255,255,255,.075)}
+  .gt3events .garage-card .gc-sheet{padding:14px}
+  .gt3events .garage-card .gc-title{font-size:22px}
+  .gt3events .garage-card .gc-block{margin-top:12px}
+  .gt3events .garage-card .gc-track .gt3-track-outline{width:48px;height:48px}
+  .gt3events .garage-card .gc-brieffoot{padding-top:12px}
 }
 /* Short screens: the tyre block added 101 px to the sheet, and at 720 the card
    was 99 px past its 688 px cap with the rear-wing row under the sticky footer.
@@ -826,3 +902,496 @@
   .gt3events .garage-card .gc-skeleton i{animation:none}
   .gt3events .garage-screen,.gt3events .garage-drawer-toggle{transition:none}
 }
+/* Garage redesign layout: make race controls the first thing in the Race tab,
+   and keep both tabs on a single, generously sized scroll surface. */
+.gt3events .garage-card.event-tab .gc-options{order:1}
+.gt3events .garage-card.event-tab .gc-block:nth-of-type(1){order:2}
+.gt3events .garage-card.event-tab .gc-block:nth-of-type(2){order:3}
+.gt3events .garage-card.event-tab .gc-carset{order:4}
+.gt3events .garage-card.event-tab .gc-brieffoot{order:5}
+.gt3events .garage-card .gc-option-wide{grid-column:span 1}
+.gt3events .garage-card .gc-option:first-child,
+.gt3events .garage-card .gc-option:nth-child(2),
+.gt3events .garage-card .gc-option:nth-last-child(1){grid-column:1/-1}
+.gt3events .garage-card.setup-tab .gc-sheet{grid-column:1;grid-row:2}
+@media (max-width:680px){
+  .gt3events .garage-card .garage-tabs{padding:7px 8px 0}
+  .gt3events .garage-card .garage-tabs button{display:block;padding:8px;min-height:42px;font-size:10px}
+  .gt3events .garage-card .garage-tabs button span{display:block;margin-top:3px;font-size:9px}
+  .gt3events .garage-card.event-tab .gc-brief,
+  .gt3events .garage-card.setup-tab .gc-sheet{padding:14px}
+  .gt3events .garage-card .gc-option-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 12px}
+}
+.gt3events .garage-card .gc-option .gc-head{font-size:11px;color:#a5b0ba}
+.gt3events .garage-card .gc-option .gc-note{font-size:11px;line-height:1.5;color:#89949e}
+.gt3events .garage-card .gc-seg-choice button{font-size:12px;min-height:36px}
+.gt3events .garage-card .gc-seg-pos button{font-size:11px;min-height:32px}
+
+/* Garage card redesign 9: a contained right-hand console with a single
+   scroll surface and a dedicated, always-visible action footer. */
+.gt3events .garage-card{
+  right:clamp(14px,2.5vw,42px);
+  width:min(820px,62vw,calc(100% - 36px));
+  height:calc(100% - 64px);max-height:calc(100% - 64px);
+  grid-template-columns:minmax(0,1fr);
+  grid-template-rows:56px minmax(0,1fr) auto;
+  border-color:rgba(177,190,202,.2);
+  background:rgba(9,12,16,.97);
+  box-shadow:0 22px 70px rgba(0,0,0,.5),inset 3px 0 0 rgba(255,103,38,.9);
+}
+.gt3events .garage-card .garage-tabs{
+  position:relative;z-index:4;grid-column:1;grid-row:1;
+  grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;
+  padding:7px 10px;background:#0b0e12;border-bottom:1px solid #252d35;
+}
+.gt3events .garage-card .garage-tabs button{
+  justify-content:flex-start;min-height:40px;padding:5px 12px;
+  border:1px solid #202832;background:#11161c;font-size:10px;
+}
+.gt3events .garage-card .garage-tabs button.active{
+  border-color:#70442f;background:#211811;box-shadow:inset 3px 0 var(--gt3-accent);color:#fff;
+}
+.gt3events .garage-card .garage-tabs button span{display:block;font-size:9px}
+.gt3events .garage-card.event-tab .gc-brief,
+.gt3events .garage-card.setup-tab .gc-sheet{
+  grid-column:1;grid-row:2;min-height:0;padding:18px 22px 22px;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  scrollbar-color:#48515b #0b0e12;
+}
+.gt3events .garage-card.event-tab .gc-sheet,
+.gt3events .garage-card.setup-tab .gc-brief{display:none}
+.gt3events .garage-card .gc-title{font-size:24px}
+.gt3events .garage-card .garage-status{margin-top:8px}
+.gt3events .garage-card .gc-options{order:0;margin-top:14px;padding-top:12px;border-top:1px solid #252d35}
+.gt3events .garage-card.event-tab .gc-block:nth-of-type(1){order:1}
+.gt3events .garage-card.event-tab .gc-block:nth-of-type(2){order:2}
+.gt3events .garage-card.event-tab .gc-carset{order:3}
+.gt3events .garage-card.event-tab .gc-brieffoot{order:4}
+.gt3events .garage-card .gc-option-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:13px 14px}
+.gt3events .garage-card .gc-option-wide{grid-column:auto}
+.gt3events .garage-card .gc-option:nth-child(1),
+.gt3events .garage-card .gc-option:nth-child(2),
+.gt3events .garage-card .gc-option:nth-child(6),
+.gt3events .garage-card .gc-option:nth-child(8),
+.gt3events .garage-card .gc-option:nth-child(9){grid-column:1/-1}
+.gt3events .garage-card .gc-option .gc-head{margin-bottom:6px;color:#9da9b4;font-size:9px}
+.gt3events .garage-card .gc-option .gc-note{min-height:0;margin-top:6px;font-size:9px;line-height:1.4}
+.gt3events .garage-card .gc-seg-choice{gap:4px;padding:4px;background:#0c1014}
+.gt3events .garage-card .gc-seg-choice button{min-height:36px;font-size:10px}
+.gt3events .garage-card .gc-seg-laps button:first-child{font-size:9px}
+.gt3events .garage-card .gc-seg-opponents button{font:700 11px var(--gt3-mono)}
+.gt3events .garage-card .gc-seg-pos button{min-height:34px;font-size:10px}
+.gt3events .garage-card .gc-field-live{color:#9fc9ae}
+.gt3events .garage-card .gc-field-warning{border-left-color:#ff6726;background:rgba(255,103,38,.09)}
+.gt3events .garage-card .garage-footer{grid-column:1;grid-row:3;position:relative;z-index:5;background:#10151b;border-top:1px solid #29313a}
+.gt3events .garage-card .garage-actions{gap:6px;padding:9px 12px 8px}
+.gt3events .garage-card .garage-actions .garage-apply-quick{min-height:36px;border-radius:2px}
+.gt3events .garage-card .garage-actions .garage-start{height:46px;min-height:46px;border-radius:2px;font-size:12px}
+.gt3events .garage-card .garage-checks{padding:7px 14px;gap:5px 13px}
+.gt3events .garage-card .garage-checks li{font-size:9px}
+.gt3events .garage-card .garage-meta{min-height:34px;padding:5px 14px}
+.gt3events .garage-card .garage-stamp{font-size:8px}
+@media (max-width:680px){
+  .gt3events .garage-card{right:10px;width:calc(100% - 20px);height:calc(100% - 20px);max-height:calc(100% - 20px);grid-template-rows:52px minmax(0,1fr) auto}
+  .gt3events .garage-card.event-tab .gc-brief,
+  .gt3events .garage-card.setup-tab .gc-sheet{padding:13px 14px 16px}
+  .gt3events .garage-card .garage-tabs{gap:4px;padding:5px}
+  .gt3events .garage-card .garage-tabs button{padding:4px 7px;font-size:9px}
+  .gt3events .garage-card .garage-tabs button span{font-size:8px}
+  .gt3events .garage-card .gc-option-grid{grid-template-columns:minmax(0,1fr);gap:12px}
+  .gt3events .garage-card .gc-option:nth-child(n){grid-column:1}
+}
+
+/* Pit lane and strategy. Keep all interaction inside explicit controls. */
+.gt3events .ps-hud,.gt3events .ps-layer{
+  --accent:#59ddfa;--orange:#ff783e;--dim:#a1b1c2;
+  position:absolute;z-index:9010;color:#f7faff;
+  font:600 14px/1.25 var(--gt3-font,Arial,sans-serif);font-variant-numeric:tabular-nums;
+}
+.gt3events .ps-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.gt3events .ps-hud{top:12%;left:50%;transform:translateX(-50%);width:min(440px,53vw);pointer-events:none;text-align:left}
+.gt3events .ps-hud.ps-idle{width:auto;top:9%}
+.gt3events .ps-hud.ps-red{--accent:#ff6053}
+.gt3events .ps-hud.ps-blue{--accent:#69acff}
+.gt3events .ps-hud.ps-green{--accent:#56efad}
+.gt3events .ps-hud.ps-amber{--accent:#ffbb49}
+.gt3events .ps-panel,.gt3events .ps-idlebar,.gt3events .ps-dialog{
+  background:linear-gradient(120deg,rgba(22,29,38,.97),rgba(7,11,16,.975));
+  border:1px solid #ffffff24;border-radius:5px;box-shadow:0 10px 30px #0007;overflow:hidden;
+}
+.gt3events .ps-panel{animation:ps-in .18s ease-out}
+.gt3events .ps-top{font-size:11px;font-weight:800;letter-spacing:.045em;padding-right:12px;background:#29334096;height:32px}
+.gt3events .ps-id{display:flex;align-items:center;height:100%;padding:0 21px 0 13px;background:var(--accent);color:#090c10;clip-path:polygon(0 0,100% 0,85% 100%,0 100%);font-size:14px;font-style:italic}
+.gt3events .ps-dot{display:inline-block;background:currentColor;width:6px;height:6px;border-radius:50%;margin:0 6px 1px 0}
+.gt3events .ps-speed{color:#afbfcc;white-space:nowrap}
+.gt3events .ps-speed b{font-size:19px;color:white}
+.gt3events .ps-fast,.gt3events .ps-speed.ps-fast b{color:#ff695d}
+.gt3events .ps-main{display:flex;align-items:stretch;padding:12px 16px;gap:15px}
+.gt3events .ps-info{flex:1;min-width:0;align-self:center}
+.gt3events .ps-title strong{display:block;font-size:clamp(18px,1.6vw,27px);letter-spacing:-.03em;line-height:1.04;text-transform:uppercase;font-weight:900;color:var(--accent)}
+.gt3events .ps-title span{display:block;font-size:14px;line-height:1.18;margin-top:5px}
+.gt3events .ps-metric{color:white;text-align:right;line-height:.97;font-size:clamp(29px,2.5vw,44px);font-weight:900;letter-spacing:-.045em;min-width:72px}
+.gt3events .ps-word{font-size:27px;color:var(--accent)}
+.gt3events .ps-metric small{display:block;margin-top:5px;font-size:10px;letter-spacing:.1em;color:var(--dim)}
+.gt3events .ps-progress{margin:11px 0 3px;height:4px;background:#ffffff20;border-radius:2px;overflow:hidden}
+.gt3events .ps-progress i{display:block;height:100%;background:var(--accent);transition:width .1s linear}
+.gt3events .ps-foot,.gt3events .ps-idlebar span{padding:7px 15px;font-size:12px;letter-spacing:.06em;color:#d5dee7;text-transform:uppercase}
+.gt3events .ps-foot{border-top:1px solid #ffffff1f;background:#03060970}
+.gt3events .ps-idlebar{white-space:nowrap;gap:0}
+.gt3events .ps-hud button,.gt3events .garage-card button.pit-setup{cursor:pointer;background:#16202bec;border:0;color:#f8fafc;font:750 12px var(--gt3-font);pointer-events:auto}
+.gt3events .ps-call{display:flex;align-items:center;gap:8px;padding:4px 11px 4px 5px}
+.gt3events .ps-call b{background:var(--orange);padding:2px 7px;border-radius:2px;color:#120f09;font-weight:900}
+.gt3events .ps-hud .ps-edit{padding:4px 10px;border-radius:3px}
+.gt3events .ps-hud button:hover{background:#364457}
+.gt3events .garage-card button.pit-setup{float:right;padding:4px 10px;min-height:24px;border-left:3px solid #ff753a;background:#27303c;font-size:12px}
+.gt3events .ps-radio,.gt3events .ps-alert{background:#111923f2;margin:5px auto 0;padding:6px 13px;text-align:center;font-size:13px;border-radius:3px}
+.gt3events .ps-alert{background:#9e2c23;color:#fff4ed}
+.gt3events .ps-jobs{display:grid;gap:4px;margin-top:10px}
+.gt3events .ps-jobs .ps-row{font-size:13px;color:var(--dim);gap:8px}
+.gt3events .ps-jobs .ps-row span{text-transform:capitalize;margin-right:auto}
+.gt3events .ps-jobs .ps-row b{font-size:12px}
+.gt3events .ps-jobs .ps-row i{width:8px;height:8px;border:1px solid #8290a2;border-radius:50%}
+.gt3events .ps-jobs .ps-active{color:white}
+.gt3events .ps-jobs .ps-active i{border:2px solid #ffab70;border-top-color:transparent;animation:ps-spin .7s linear infinite}
+.gt3events .ps-jobs .ps-done b{color:#73efba}
+.gt3events .ps-jobs .ps-done i{border:0;background:#73efba}
+.gt3events .ps-jobs .ps-error b{color:#ff927c}
+.gt3events .ps-jobs .ps-error i{background:#ff6852}
+.gt3events .ps-map{
+  position:relative;width:104px;min-height:146px;overflow:hidden;flex:none;border:1px solid #34404c;border-radius:4px;
+  background:repeating-linear-gradient(0deg,#131920 0 11px,#1c252e 11px 12px);
+}
+.gt3events .ps-dock,.gt3events .ps-car{position:absolute;left:50%;top:50%}
+.gt3events .ps-dock{border:2px dashed #ffb74a;width:62px;height:102px;margin:-51px -31px}
+.gt3events .ps-dock:before,.gt3events .ps-dock:after{content:'';position:absolute;width:74px;left:-8px;height:4px;background:#ffb74a}
+.gt3events .ps-dock:before{top:-3px}
+.gt3events .ps-dock:after{bottom:-3px}
+.gt3events .ps-onmark .ps-dock{border:2px solid #47e8a6;background:#47e8a619}
+.gt3events .ps-onmark .ps-dock:before,.gt3events .ps-onmark .ps-dock:after{background:#47e8a6}
+.gt3events .ps-car{width:44px;height:88px;margin:-44px -22px;transition:transform .1s linear}
+.gt3events .ps-wheel{position:absolute;display:block;width:7px;height:16px;background:#0e131a;border:1px solid #aab8c8;border-radius:2px}
+.gt3events .ps-fl,.gt3events .ps-fr{top:16px}
+.gt3events .ps-rl,.gt3events .ps-rr{bottom:16px}
+.gt3events .ps-fl,.gt3events .ps-rl{left:-2px;--pull:-9px}
+.gt3events .ps-fr,.gt3events .ps-rr{right:-2px;--pull:9px}
+.gt3events .ps-wheel.ps-working{background:#ffac4a;animation:ps-fit 1.45s ease-in-out infinite alternate}
+.gt3events .ps-wheel.ps-fitted{background:#53e9a8}
+.gt3events .ps-fuel:after{content:'';position:absolute;right:6px;bottom:14%;height:30%;width:3px;background:#ffa84f;transform-origin:bottom;animation:ps-fill 1.2s ease both}
+.gt3events .ps-layer{inset:0;display:grid;place-items:center;pointer-events:auto}
+.gt3events .ps-layer .ps-dismiss{position:absolute;inset:0;width:100%;height:100%;cursor:default;border:0;background:rgba(2,5,8,.59);pointer-events:auto}
+.gt3events .ps-live{justify-items:end;padding-right:4vw}
+.gt3events .ps-live .ps-dismiss{background:transparent}
+.gt3events .ps-dialog{
+  position:relative;width:min(425px,94vw);max-height:95%;overflow:auto;
+  border-top:3px solid var(--orange);background:#10161e;animation:ps-in .18s ease-out;
+}
+.gt3events .ps-dialog header{background:repeating-linear-gradient(117deg,transparent 0 14px,#ffffff04 14px 16px),linear-gradient(120deg,#212935,#151b23);padding:18px 21px}
+.gt3events .ps-dialog h3{font-weight:900;font-size:28px;letter-spacing:-.04em;margin:2px 0 0;text-transform:uppercase}
+.gt3events .ps-dialog small{font-size:12px;color:var(--dim)}
+.gt3events .ps-dialog header small{font-size:11px;color:var(--orange);letter-spacing:.16em}
+.gt3events .ps-dialog button{background:#252d39;min-height:36px;padding:7px 13px;border:1px solid #3c4656;border-radius:3px;cursor:pointer;font:700 13px var(--gt3-font);color:#f3f6fb}
+.gt3events .ps-dialog header button{font-size:23px;line-height:1;padding:0 11px}
+.gt3events .ps-dialog button:disabled{opacity:.35;cursor:default}
+.gt3events .ps-dialog button:hover:not(:disabled){border-color:#ffb484;filter:brightness(1.15)}
+.gt3events .ps-dialog button:focus-visible,.gt3events .ps-hud button:focus-visible{outline:2px solid #fff;outline-offset:-3px}
+.gt3events .ps-config{padding:0 21px 20px}
+.gt3events .ps-label{margin:18px 0 8px}
+.gt3events .ps-label:last-child{margin-bottom:0}
+.gt3events .ps-stepper{background:#090e14;padding:4px;border:1px solid #303946;border-radius:4px}
+.gt3events .ps-stepper output,.gt3events .ps-stepper button{font-weight:800;font-size:22px;color:#fff}
+.gt3events .ps-stepper button{line-height:1;padding:4px 18px}
+.gt3events .ps-compounds{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px}
+.gt3events .ps-compounds button{--ring:#ff61bd;text-transform:capitalize;font-size:12px;padding:8px 1px}
+.gt3events .ps-compounds button:nth-child(2){--ring:#ff6659}
+.gt3events .ps-compounds button:nth-child(3){--ring:#ffd558}
+.gt3events .ps-compounds button:nth-child(4){--ring:#edf4ff}
+.gt3events .ps-compounds i{background:#0b0e13;display:block;width:28px;height:28px;line-height:22px;border:3px solid var(--ring);border-radius:50%;margin:0 auto 5px;color:var(--ring);font-size:11px;font-style:normal}
+.gt3events .ps-compounds button[aria-pressed=true]{border-color:var(--ring);background:#343c48;box-shadow:inset 0 -2px var(--ring)}
+.gt3events .ps-repair i{display:inline-block;padding:3px;vertical-align:middle;border-radius:9px;margin-left:9px;width:30px;background:#111721}
+.gt3events .ps-repair i:after{content:'';display:block;width:11px;height:11px;background:#a2abba;border-radius:50%}
+.gt3events .ps-repair[aria-pressed=true] i:after{transform:translateX(13px);background:var(--orange)}
+.gt3events .ps-estimate{padding:13px 21px;background:#1b232e}
+.gt3events .ps-estimate b{font-size:25px}
+.gt3events .ps-dialog p{font-size:12px;color:var(--dim);margin-top:3px}
+.gt3events .ps-dialog footer{padding:15px 21px}
+.gt3events .ps-dialog .ps-confirm{flex:1;background:var(--orange);border-color:var(--orange);color:#140b05;min-height:43px;text-transform:uppercase;font-size:14px;font-weight:900}
+@keyframes ps-in{from{opacity:.15;transform:translateY(-6px)}to{opacity:1;transform:none}}
+@keyframes ps-spin{to{transform:rotate(360deg)}}
+@keyframes ps-fit{0%,12%{transform:translateX(0)}88%,100%{transform:translateX(var(--pull))}}
+@keyframes ps-fill{from{transform:scaleY(.05)}to{transform:scaleY(1)}}
+@media(max-height:800px),(max-width:1050px){
+ .gt3events .ps-hud{top:10%;width:min(408px,85vw);transform-origin:top center;transform:translateX(-50%) scale(.87)}
+ .gt3events .ps-dialog header,.gt3events .ps-dialog footer,.gt3events .ps-estimate{padding:10px 15px}
+ .gt3events .ps-label{margin-top:10px}
+}
+@media(prefers-reduced-motion:reduce){
+ .gt3events .ps-panel,.gt3events .ps-dialog,.gt3events .ps-wheel.ps-working,.gt3events .ps-jobs .ps-active i,.gt3events .ps-fuel:after{animation:none}
+}
+
+/* Race weekend. Isolate controls from HUD and cockpit camera pointer events. */
+.gt3events .wk-shell,.gt3events .wk-live{font:500 14px/1.4 var(--gt3-font,Arial),sans-serif;color:#eff5fa;letter-spacing:0;text-transform:none;font-variant-numeric:tabular-nums}
+.gt3events .wk-shell{position:fixed;inset:0;display:grid;place-items:center;z-index:2147483000;background:rgba(3,8,14,.78);pointer-events:auto;text-align:left;padding:3vh 3vw}
+.gt3events .wk-panel{background:#101923;border:1px solid #3e5363;box-shadow:0 20px 90px #04080ba8;width:min(970px,94vw);max-height:93vh;display:flex;flex-direction:column;border-radius:7px;overflow:hidden}
+.gt3events .wk-panel header,.gt3events .wk-panel footer,.gt3events .wk-panel nav,.gt3events .wk-panel label,.gt3events .wk-replay footer,.gt3events .wk-recordings{display:flex;gap:10px;align-items:center}
+.gt3events .wk-panel header,.gt3events .wk-panel label{justify-content:space-between}
+.gt3events .wk-panel header{padding:17px 24px;background:linear-gradient(105deg,#172935,#101923);border-top:3px solid #ffc44a}
+.gt3events .wk-panel h2{color:white;font:800 25px/1.2 var(--gt3-font,Arial),sans-serif;margin:3px 0 0}
+.gt3events .wk-panel small,.gt3events .wk-panel h3{color:#90dff4;letter-spacing:.11em;font-size:11px;font-weight:800;text-transform:uppercase}
+.gt3events .wk-panel nav{padding:0 24px 12px;flex-wrap:wrap;background:#101923;border-bottom:1px solid #344350}
+.gt3events .wk-panel main{min-height:0;overflow:auto;overscroll-behavior:contain;padding:20px 24px;flex:1 1 auto}
+.gt3events .wk-grid,.gt3events .wk-replay{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}
+.gt3events .wk-panel section{min-width:0}
+.gt3events .wk-panel label{min-height:49px;padding:6px 0;border-bottom:1px solid #293845;font-size:13px;color:#dce5e9}
+.gt3events .wk-panel h3{margin:0 0 8px}
+.gt3events .wk-panel p{color:#a8bfcd;font-size:13px;line-height:1.5;margin:10px 0}
+.gt3events .wk-panel button,.gt3events .wk-panel select,.gt3events .wk-panel input:not([type=checkbox]):not([type=range]),.gt3events .wk-launch{padding:8px 12px;border:1px solid #41576a;border-radius:4px;background:#1e2d3c;color:white;font-size:13px;font-weight:650;cursor:pointer;line-height:1.35;min-width:0;min-height:35px;text-transform:none;white-space:normal}
+.gt3events .wk-panel button:hover,.gt3events .wk-panel button.selected,.gt3events .wk-launch:hover{background:#274964;border-color:#7bddfa}
+.gt3events .wk-panel button.primary,.gt3events button.wk-launch{background:#ffc44a;color:#0d1820;border-color:#ffc44a;font-weight:800}
+.gt3events .wk-panel button.primary:hover,.gt3events button.wk-launch:hover{background:#ffdc8d;color:#101923}
+.gt3events .wk-panel input,.gt3events .wk-panel select{max-width:59%;accent-color:#ffc44a}
+.gt3events .wk-panel input[type=number]{width:95px}
+.gt3events .wk-panel input[type=checkbox]{width:21px;height:21px;cursor:pointer}
+.gt3events .wk-panel input[type=range]{width:100%;max-width:none}
+.gt3events .wk-panel footer{justify-content:flex-end;flex-wrap:wrap;margin-top:16px}
+.gt3events .wk-panel .wk-message{padding:11px 24px;background:#1b2935;color:#bae5ef;margin:0;overflow-wrap:anywhere}
+.gt3events .wk-fact{display:flex;flex-direction:column;gap:4px;margin-top:14px;border-left:3px solid #ffc44a;background:#192734;padding:12px}
+.gt3events .wk-fact b{font-size:20px;color:white}
+.gt3events .wk-panel table{width:100%;text-align:left;color:#eaf3f8}
+.gt3events .wk-panel td,.gt3events .wk-panel th{padding:7px 3px;border-bottom:1px solid #304253}
+.gt3events .wk-recordings{overflow-x:auto;margin-bottom:14px}
+.gt3events .wk-recordings button{flex-shrink:0}
+.gt3events .wk-replay svg{background:#0a1119;width:100%;height:auto;display:block;overflow:hidden;margin:8px 0}
+.gt3events .wk-live{position:fixed;top:12vh;right:1.5vw;z-index:42;background:rgba(9,18,26,.90);padding:9px 12px;border-left:4px solid #42e598;min-width:223px;pointer-events:none;font-size:12px}
+.gt3events .wk-live.yellow,.gt3events .wk-live.fcy{border-color:#ffd032}
+.gt3events .wk-live.red{border-color:#ff4756}.gt3events .wk-live.blue{border-color:#4b9fff}
+.gt3events .wk-live strong{font-weight:900;letter-spacing:.05em;color:white;text-transform:uppercase}
+.gt3events .wk-live b{float:right}.gt3events .wk-live em{color:#ffd032}
+.gt3events .wk-radar{display:flex;gap:4px;margin:5px 0}
+.gt3events .wk-radar span{position:relative;flex:1;padding:4px;background:#283541;color:#c1d3de;text-align:center}
+.gt3events .wk-radar span.active{color:white;background:#3c5061}
+.gt3events .wk-radar i{position:absolute;bottom:0;left:0;height:3px;background:#77dfff}
+.gt3events .wk-link{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:12px}
+.gt3events .wk-link span{font-size:11px;color:#b2c7d4}
+@media(max-width:760px),(max-height:530px){.gt3events .wk-grid,.gt3events .wk-replay{grid-template-columns:1fr;gap:14px}.gt3events .wk-panel header,.gt3events .wk-panel nav,.gt3events .wk-panel main{padding:9px 12px}.gt3events .wk-panel nav{gap:5px}.gt3events .wk-panel h2{font-size:18px}.gt3events .wk-panel button{font-size:11px;padding:6px 8px}.gt3events .wk-live{top:5vh;transform:scale(.85);transform-origin:top right}}
+
+/* Garage, race control and classification share one panel hierarchy. */
+.gt3events{--ui-top:#182a3a;--ui-bg:#0c1620;--ui-muted:#b5c6d3;--ui-success:#64edb7;--ui-hot:#ff7644}
+.gt3events :is(.garage-screen,.garage-card,.wk-panel,.ps-dialog,.ps-panel,.gt3-results,.finish-card){
+  border:1px solid #92b5ce47;background:linear-gradient(129deg,#162536fa,#080f18fa);
+  box-shadow:0 16px 46px #0006,inset 0 1px #e4f7ff14;border-radius:7px;
+  color:#eef5fb;text-shadow:none
+}
+.gt3events .garage-screen{width:clamp(224px,21.5vw,318px);background:linear-gradient(125deg,#172a39f7,#050c14ec);padding:15px 17px}
+.gt3events .gs-kick{font-size:10px;letter-spacing:.12em;color:var(--ui-hot)}
+.gt3events .gs-session .gs-bezel{background:#87e1ff}
+.gt3events .gs-session .gs-kick{color:#87e1ff}
+.gt3events .gs-grid i,.gt3events .gs-foot em,.gt3events .gs-title em{color:var(--ui-muted)}
+.gt3events .gs-grid b{font-size:14px}
+.gt3events .gs-grid span{gap:4px}
+.gt3events .garage-card .garage-tabs{grid-template-columns:repeat(3,minmax(0,1fr));background:#09121c;gap:5px}
+.gt3events .garage-card .garage-tabs button{min-width:0;background:#152536;border:1px solid transparent;border-radius:4px;color:#c9d8e6;font-size:13px}
+.gt3events .garage-card .garage-tabs button span{font-size:10px;color:#a9bdce;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gt3events .garage-card .garage-tabs button.active,.gt3events .wk-panel nav button.selected{
+  box-shadow:inset 0 -3px var(--ui-hot);background:#24394b;color:white;border-color:#526578
+}
+.gt3events .garage-card .garage-tabs button:hover,.gt3events .wk-panel nav button:hover{background:#264558;color:white}
+.gt3events .garage-card .gc-head{color:#c1d6e5;font-size:11px;letter-spacing:.1em}
+.gt3events .garage-card :is(.gc-note,.gc-actsnote,.gc-hint,.gc-label){color:#adbfce}
+.gt3events .garage-card :is(.gc-brief,.gc-sheet,.gc-carbody),.gt3events .wk-panel main,.gt3events .gt3-results-body{
+  scrollbar-width:thin;scrollbar-color:#55718a #09121b;overscroll-behavior:contain
+}
+.gt3events :is(.gc-brief,.gc-sheet,.gc-carbody,.wk-panel main,.gt3-results-body)::-webkit-scrollbar{width:7px;height:7px}
+.gt3events :is(.gc-brief,.gc-sheet,.gc-carbody,.wk-panel main,.gt3-results-body)::-webkit-scrollbar-thumb{background:#486880;border-radius:6px}
+.gt3events .garage-card .garage-footer,.gt3events .gt3-results-actions{background:#0b1622;border-top:1px solid #49627877}
+.gt3events .garage-card .garage-actions .garage-start:not(:disabled),.gt3events .wk-panel button.primary,.gt3events .gt3-results .gt3-results-primary{
+  background:var(--ui-hot);border-color:#ffa579;color:#111923;border-radius:4px;font-weight:900
+}
+.gt3events .wk-link{background:#111f2e;padding:6px;border:1px solid #354657;border-radius:5px}
+.gt3events .wk-link button.wk-launch{background:#1d3548;border-color:#36576e;color:#def6ff;padding:7px 10px;font-size:12px}
+.gt3events .wk-link button.wk-launch:hover{background:#2b4d67}
+.gt3events .wk-shell{background:rgba(2,7,14,.8)}
+.gt3events .wk-panel header,.gt3events .gt3-results-heading,.gt3events .ps-dialog header{background:linear-gradient(120deg,#203849,#101f2c);box-shadow:inset 4px 0 var(--ui-hot)}
+.gt3events .wk-panel header small,.gt3events .wk-panel .wk-fact small{color:#87def6;letter-spacing:.13em}
+.gt3events .wk-panel input[type=checkbox]{accent-color:var(--ui-hot);width:18px;height:18px;cursor:pointer}
+.gt3events .wk-panel select,.gt3events .wk-panel option{background:#142433;color:#f6fcff}
+.gt3events .wk-panel nav{display:flex;gap:6px;overflow:auto}
+.gt3events .wk-panel nav button{flex:1 0 auto;font-size:13px}
+.gt3events .wk-panel .wk-message{color:#a8c8df}
+.gt3events .wk-live{border-radius:4px;box-shadow:0 3px 8px #0004;min-width:185px}
+.gt3events .wk-live strong{text-transform:uppercase;letter-spacing:.075em}
+.gt3events .gt3-results table{font-variant-numeric:tabular-nums;border-spacing:0}
+.gt3events .gt3-results thead th{position:sticky;top:0;background:#1c3141;color:#d0e4f1;z-index:1}
+.gt3events .gt3-results tbody tr:nth-child(even):not(.gt3-results-player){background:#bedcff08}
+.gt3events .gt3-results tbody .gt3-results-player{background:#ff754424;box-shadow:inset 3px 0 var(--ui-hot)}
+.gt3events .gt3-results td small{display:block;line-height:1.25}
+.gt3events .gt3-results .gt3-results-fastest{color:#dc9dff}
+.gt3events .gt3-results .gt3-results-retired{color:#ff998e}
+.gt3events .ps-hud:not(.ps-idle){width:min(472px,56vw);top:10%}
+.gt3events .ps-top{background:#213648;height:34px}
+.gt3events .ps-id,.gt3events .ps-speed,.gt3events .ps-metric,.gt3events .ps-jobs .ps-row b{font-variant-numeric:tabular-nums}
+.gt3events .ps-map{background:linear-gradient(90deg,transparent 49.4%,#5270895c 50%,transparent 50.6%),repeating-linear-gradient(0deg,#111d29 0 15px,#172739 15px 16px)}
+.gt3events .ps-axis,.gt3events .ps-phase{position:absolute;bottom:4px;width:100%;color:#c1efff;text-align:center;text-transform:uppercase;font:700 10px/1.2 var(--gt3-mono)}
+.gt3events .ps-map .ps-wheel.ps-working{animation:none;background:#ffc459;border-color:#ffedab;box-shadow:0 0 6px #ffac4ab3}
+.gt3events .ps-map .ps-wheel{transition:transform 180ms ease-in,background-color 100ms}
+.gt3events .ps-map .ps-wheel.ps-out{background:#ff7848;transform:translateX(var(--pull));border-color:#ffd3bb}
+.gt3events .ps-map .ps-wheel.ps-fitted{background:var(--ui-success);border-color:#a8ffdc}
+.gt3events .ps-map .ps-wheel.ps-fail{background:#ff4848;border-color:#ffe2de}
+.gt3events .ps-jobs{gap:5px}
+.gt3events .ps-jobs .ps-row{min-height:16px;gap:6px}
+.gt3events .ps-jobs .ps-row b{min-width:49px;text-align:right;font-family:var(--gt3-mono)}
+.gt3events .ps-meter{width:18%;height:4px;background:#475562;border-radius:2px;overflow:hidden}
+.gt3events .ps-meter div{background:#8edcff;height:100%;transition:width .12s linear}
+.gt3events .ps-done .ps-meter div{background:var(--ui-success)}
+.gt3events .ps-error .ps-meter div{background:#ff6252}
+.gt3events .ps-jobs .ps-row.ps-active{color:white}
+.gt3events .ps-jobs .ps-row.ps-done{color:var(--ui-success)}
+.gt3events .ps-jobs .ps-row.ps-error{color:#ff8e7c}
+@media(max-width:1150px),(max-height:730px){
+  .gt3events .garage-card .garage-tabs button span{display:none}
+  .gt3events .garage-card .garage-tabs button{padding:5px;font-size:12px;text-align:center}
+  .gt3events .wk-live{font-size:11px;min-width:154px;padding:6px 8px}
+}
+@media(max-width:900px),(max-height:600px){
+  .gt3events .ps-hud:not(.ps-idle){width:min(446px,96vw);top:5%}
+  .gt3events .ps-meter{display:none}
+  .gt3events .ps-main{padding:9px;gap:10px}
+  .gt3events .wk-panel nav button{padding:7px;font-size:11px}
+  .gt3events .ps-jobs .ps-row{font-size:12px}
+}
+@media(max-width:600px){
+  .gt3events .ps-hud:not(.ps-idle) .ps-map{width:88px}
+  .gt3events .ps-title strong{font-size:16px}
+  .gt3events .ps-metric{font-size:25px;min-width:54px}
+  .gt3events .ps-top{font-size:10px;padding-right:5px}
+  .gt3events .ps-title span{font-size:12px}
+  .gt3events .ps-jobs .ps-row{gap:3px}
+  .gt3events .wk-live{top:auto;bottom:10px;left:10px;right:auto}
+}
+@media(min-height:701px){.gt3events .garage-drawer-toggle.short-screen-only{display:none}}
+
+
+/* Garage workspace. One stationary overview with independently scrolling controls. */
+.gt3events .garage-card{
+  --gt-teal:#a4e7eb;--gt-copy:#e8f0f6;--gt-line:#30414f;
+  grid-template-columns:clamp(268px,25vw,350px) minmax(0,1fr);
+  right:max(2vw,calc((100% - 1210px)/2));width:min(96vw,1210px);
+  height:min(92vh,904px);max-height:94vh;grid-template-rows:70px minmax(0,1fr) auto;
+  background:#0c151e;border:1px solid #536572;box-shadow:0 26px 100px #0009;border-radius:12px
+}
+.gt3events .garage-card .garage-tabs,.gt3events .garage-card.event-tab .gc-brief,
+.gt3events .garage-card.setup-tab .gc-sheet,.gt3events .garage-card .garage-footer{grid-column:2}
+.gt3events .garage-card .garage-tabs{padding:12px;gap:8px;background:#101d28}
+.gt3events .garage-card .garage-tabs button{display:flex;flex-direction:column;justify-content:center;align-items:flex-start;gap:3px;padding:6px 12px;line-height:1.2;text-transform:none;letter-spacing:0;font-size:14px}
+.gt3events .garage-card .garage-tabs button.active{background:#233646;color:#fff}
+.gt3events .garage-card .garage-tabs button span{max-width:100%;font-weight:500}
+.gt3events .garage-card .gc-brief,.gt3events .garage-card .gc-sheet{background:#0c151e;text-align:left}
+.gt3events .garage-card .gc-title,.gt3events .garage-card .gc-brief>.gc-kick{display:none}
+.gt3events .garage-card .gc-options{border:0;margin-top:0;padding:0}
+.gt3events .garage-card .gc-option,.gt3events .garage-card .gc-tyres{background:#111f2b;border:1px solid #2a3b49;border-radius:7px;padding:13px}
+.gt3events .garage-card .gc-seg button{border-radius:4px}
+.gt3events .garage-card .gc-head{letter-spacing:.09em;font-size:11px;color:#a8c7d8}
+.gt3events .garage-card .gc-seg button[aria-pressed=true],.gt3events .garage-card .gc-seg button.active{
+  background:#20444d;border-color:#78cbd1;color:#d1fcff;box-shadow:inset 0 -2px #8adde2
+}
+.gt3events .gt-rail{
+  display:flex;flex-direction:column;grid-area:1/1/4/2;overflow:auto;min-width:0;scrollbar-width:thin;
+  padding:0 20px 18px;background:#101f2b;border-right:1px solid var(--gt-line);color:var(--gt-copy);text-align:left
+}
+.gt3events .gt-rail header,.gt3events .gt-dist,.gt3events .gt-keyvals>div,.gt3events .gt-profile>div{
+ display:flex;align-items:center;justify-content:space-between;gap:8px
+}
+.gt3events .gt-rail header{flex:none;height:70px;color:#fcfbf7;font:900 12px var(--gt3-font);letter-spacing:.06em}
+.gt3events .gt-rail header i{display:inline-block;transform:skew(-18deg);width:6px;height:12px;background:#ff713b;margin-right:7px;box-shadow:4px 0 #9b432b}
+.gt3events .gt-rail header button,.gt3events .ps-itinerary .ps-row button{color:#c3d3e2;font-size:11px;padding:5px 8px;border:1px solid #475b6d;border-radius:4px;background:#192d3b;cursor:pointer}
+.gt3events .gt-trackhero{
+  padding:16px 18px;flex:1;display:flex;flex-direction:column;position:relative;min-height:230px;overflow:hidden;border-radius:8px;
+  background:radial-gradient(ellipse at 60% 52%,#30536077,transparent 70%),linear-gradient(90deg,#adcbe50c 1px,transparent 1px) 0 0/19px 19px,linear-gradient(0deg,#adcbe50c 1px,transparent 1px) 0 0/19px 19px,#08111a
+}
+.gt3events .gt-trackhero small,.gt3events .gt-book small{font:700 10px var(--gt3-mono);color:var(--gt-teal);letter-spacing:.11em}
+.gt3events .gt-trackhero h2{font:900 clamp(20px,2vw,29px)/1.25 var(--gt3-font);letter-spacing:-.04em;margin:4px 0}
+.gt3events svg.gt-circuit{flex:1 1 0;width:100%;min-height:122px;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 5px 3px #0008)}
+.gt3events .gt-dist,.gt3events .gt-profile,.gt3events .gt-keyvals{font:500 12px var(--gt3-font);color:#aec2d1}
+.gt3events .gt-profile{padding-top:15px}
+.gt3events .gt-profile b,.gt3events .gt-dist b{font:700 13px var(--gt3-mono);color:#eef5fa}
+.gt3events .gt-profile svg{display:block;width:100%;height:clamp(32px,6vh,63px);margin-top:6px}
+.gt3events .gt-keyvals{margin:10px 0 14px}
+.gt3events .gt-keyvals>div{padding:9px 0;border-bottom:1px solid #ffffff13}
+.gt3events .gt-keyvals dd{margin:0;color:#f6fbff;font-weight:700;text-align:right}
+.gt3events .gt-book,.gt3events .garage-card .pit-setup{display:flex;align-items:center;justify-content:space-between;gap:8px;cursor:pointer;width:100%;color:#fff;background:#1a3640;border:1px solid #407077;padding:12px;font-size:13px;border-radius:6px}
+.gt3events .gt-book{flex-direction:column;align-items:flex-start}
+.gt3events .gt-book:hover,.gt3events .garage-card .pit-setup:hover{background:#27515d}
+.gt3events .gt-pickgroup{margin:10px 0 16px;text-align:left}
+.gt3events .gt-pickgroup strong{font-size:12px;display:block;margin-bottom:7px;color:#bfd3df}
+.gt3events .gt-pickers,.gt3events .gt-fuel-presets{display:flex;align-items:center;flex-wrap:wrap;gap:5px;min-width:0}
+.gt3events .gt-pickers button,.gt3events .wk-panel .gt-pickers button,.gt3events .gt-fuel-presets button{
+  border-radius:5px;padding:8px 10px;background:#192a38;border:1px solid #3b5061;font:700 12px var(--gt3-font);color:#e2edf5;
+  cursor:pointer;white-space:normal;overflow-wrap:anywhere;min-width:0;text-align:center;text-transform:none;letter-spacing:0
+}
+.gt3events .gt-pickers button:not(:disabled):hover,.gt3events .gt-fuel-presets button:hover{background:#28465b}
+.gt3events .gt-pickers button[aria-pressed=true],.gt3events .wk-panel .gt-pickers button[aria-pressed=true],.gt3events .gt-fuel-presets button[aria-pressed=true]{
+  border-color:#7be0d9;background:#1a444a;color:#c1fffa;box-shadow:inset 0 -2px #6cd4ce
+}
+.gt3events .gt-pickers button:disabled,.gt3events .ps-dialog button:disabled{opacity:.42;cursor:default}
+.gt3events .garage-card .gc-preset{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.gt3events .garage-card .gc-preset .gt-pickers{flex:1 0 55%}
+.gt3events .wk-replay footer{flex-wrap:wrap}
+.gt3events .wk-panel main{min-height:0;overflow:auto}
+.gt3events .ps-layer{position:fixed;z-index:2147483001;background:#040b14b8}
+.gt3events .ps-dialog{width:min(536px,96vw);max-height:94vh;overflow:auto;scrollbar-width:thin;pointer-events:auto}
+.gt3events .ps-itinerary{padding:14px 20px;background:#132737;border-bottom:1px solid #324456}
+.gt3events .ps-itinerary p{font-size:11px;line-height:1.45;color:#bdcedd;margin:5px 0 0}
+.gt3events .ps-itinerary .ps-projection{color:#ffcc8a}
+.gt3events .ps-lapline{display:flex;gap:6px;margin:10px 0;align-items:stretch}
+.gt3events .ps-lapline button,.gt3events .ps-finish{display:flex;flex:1;flex-direction:column;align-items:flex-start;justify-content:center;border:1px solid #415869;border-radius:5px;background:#0c1923;padding:8px;color:#c1d5e5;min-width:0;cursor:pointer}
+.gt3events .ps-lapline button.booked{background:#1b4249;color:#97ede5;border-color:#50888b}
+.gt3events .ps-lapline button.editing{background:#40312b;color:#ffbc91;border-color:#ff8347;box-shadow:inset 0 -2px #ff8347}
+.gt3events .ps-lapline b{font:900 22px var(--gt3-font);color:white}
+.gt3events .ps-lapline small,.gt3events .ps-lapline em,.gt3events .ps-lapline span{font:700 11px var(--gt3-mono)}
+.gt3events .ps-lapline em{font-size:10px;text-transform:capitalize}
+.gt3events .ps-finish{max-width:57px;cursor:default;align-items:center;font:700 18px var(--gt3-mono);background:none;border:0}
+.gt3events .ps-finish i{display:block;width:30px;height:19px;background:repeating-conic-gradient(#d4e5ef 0 25%,#344554 25% 50%) 0 0/10px 10px;margin-bottom:6px}
+.gt3events .gt-fuel-presets{margin:8px 0}
+.gt3events .gt-fuel-presets button{flex:1;padding:6px 4px;font-size:11px}
+.gt3events .ps-dialog footer{position:sticky;bottom:0;background:#0e1a25;z-index:2}
+@media(max-height:790px){.gt3events .gt-keyvals>div{padding:5px 0}.gt3events .gt-rail header{height:54px}.gt3events .ps-dialog header{padding:10px 20px}.gt3events .ps-lapline button{padding:5px 8px}}
+@media(min-width:961px){.gt3events .garage-card .gc-brief .pit-setup{display:none}.gt3events .garage-view>.garage-drawer-toggle[ng-click="closeGarageCard()"]{display:none}}
+@media(max-width:960px){
+ .gt3events .garage-card{grid-template-columns:minmax(0,1fr);grid-template-rows:58px minmax(0,1fr) auto;right:2vw}
+ .gt3events .gt-rail{display:none}
+ .gt3events .garage-card .garage-tabs,.gt3events .garage-card.event-tab .gc-brief,.gt3events .garage-card.setup-tab .gc-sheet,.gt3events .garage-card .garage-footer{grid-column:1}
+ .gt3events .garage-card .garage-tabs button{align-items:center;font-size:12px;padding:4px;text-align:center}
+ .gt3events .garage-card .garage-tabs button span{display:none}
+}
+@media(max-width:530px){
+ .gt3events .ps-itinerary{padding:10px}
+ .gt3events .ps-lapline button{padding:5px}
+ .gt3events .ps-lapline em{font-size:9px}
+ .gt3events .ps-finish{display:none}
+ .gt3events .garage-card .garage-tabs{gap:4px;padding:6px}
+}
+.gt3events .garage-card .gc-option-grid .gc-option:nth-child(2),
+.gt3events .garage-card .gc-option-grid .gc-option:nth-child(6){grid-column:auto}
+.gt3events .garage-card .gc-option-grid .gc-option:nth-child(7){grid-column:1/-1}
+.gt3events .garage-card .gc-option-grid .gc-option:nth-child(2),
+.gt3events .garage-card .gc-option-grid .gc-option:nth-child(3){order:2}
+.gt3events .garage-card .gc-option-grid .gc-option:nth-child(6){grid-column:1/-1}
+.gt3events .garage-card .gc-option-grid .gc-option .gc-note{line-height:1.5;font-size:12px}
+.gt3events .gt-profile svg polyline{stroke:#ff8e60;stroke-width:1.7;fill:none}
+.gt3events .garage-card .gc-brief .garage-status{margin-bottom:10px}
+.gt3events .garage-card .gt-book{align-items:start;flex-direction:column;gap:5px}
+.gt3events .garage-card .gt-book strong{font-size:15px}
+.gt3events .garage-card .gt-book:hover{border-color:#ffa070}
+
+/* Race HUD first paint at green. The panels hidden during the formation are
+   shown together on the first RACING frame, and the intro banner starts at
+   the same moment. A backdrop blur there added a multi-second first-frame
+   raster to the green flag, so these keep the dark translucent fill without
+   the blur pass. */
+:is(.gt3timing,.gt3map,.gt3rel,.gt3draft,.gt3pilot,.gt3crewchief,.gt3cluster,.gt3hud,.gt3health) *,
+.gt3events .intro-title,
+.gt3events .wipe-band,
+.gt3events .finish-card {
+  -webkit-backdrop-filter:none !important;
+  backdrop-filter:none !important;
+}
+

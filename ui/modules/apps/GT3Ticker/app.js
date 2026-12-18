@@ -256,11 +256,6 @@ angular.module('beamng.apps').directive('gt3Ticker', ['$interval', '$timeout', f
         });
       });
 
-      function wake() {
-        bngApi.engineLua("if not extensions.gt3RaceControl then extensions.load('gt3RaceControl') end; " +
-          "if extensions.gt3RaceControl and extensions.gt3RaceControl.publish then extensions.gt3RaceControl.publish() end");
-      }
-      wake();
       var timer = $interval(function () {
         if (hud.feed && Date.now() - lastMessage > STALE_MS) {
           hud.feed = false; hud.live = false; hud.msg = ''; hud.tag = 'RACE CONTROL'; hud.holding = false;
@@ -269,7 +264,6 @@ angular.module('beamng.apps').directive('gt3Ticker', ['$interval', '$timeout', f
           pending.length = 0;
           $timeout.cancel(holdTimer);
         }
-        if (!hud.feed) wake();
         updateFrame();
       }, 1000);
       var onResize = function () { scope.$evalAsync(updateFrame); };

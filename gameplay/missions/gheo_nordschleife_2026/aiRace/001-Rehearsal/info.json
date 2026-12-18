@@ -9,7 +9,7 @@
    "finishSilver",
    "finishGold"
   ],
-  "showInFreeroam": true,
+  "showInFreeroam": false,
   "skill": "apm-aiRacing",
   "starOutroTexts": {},
   "starRewards": {},
@@ -22,13 +22,13 @@
  },
  "customAdditionalAttributes": {},
  "date": 1780860000,
- "description": "GT3 race on gheo_nordschleife_2026. Race 1 lap(s) in equal Scintilla GT3 machinery with deterministic racecraft intelligence.",
- "devMission": false,
+ "description": "Developer-only one-lap AI pace baseline in a fixed two-car Scintilla GT3 field. The player car is governor-driven; the player-facing Scintilla GT3 Races event uses a rolling start and configurable race settings.",
+ "devMission": true,
  "grouping": {
   "id": "scintilla_gt3",
   "label": "Scintilla GT3"
  },
- "isAvailableAsScenario": true,
+ "isAvailableAsScenario": false,
  "layers": [
   {
    "dir": "/gameplay/missions/gheo_nordschleife_2026/aiRace/001-Rehearsal/",
@@ -77,7 +77,7 @@
   "recoverLimit": -1,
   "shuffleGroup": true,
   "smartStartPlace": true,
-  "startText": "1 lap(s) against 2 Civetta Scintilla GT3 opponents. Maximum uncapped aggression (2.00), unrestricted engine, and live telemetry.",
+  "startText": "Developer-only stationary-grid AI pace baseline. The player Scintilla is also governor-driven. Player-facing races use the rolling-start Scintilla GT3 Races mission.",
   "stoppedLimit": 4,
   "useGroundmarkers": false,
   "vehicleFilters": {
@@ -92,7 +92,7 @@
   },
   "vehiclePerformanceOffset": 0
  },
- "name": "Rehearsal Test",
+ "name": "Developer Test: Scintilla AI Pace Rehearsal",
  "retryBehaviour": "infiniteRetries",
  "setupModules": {
   "environment": {

@@ -263,17 +263,11 @@ angular.module('beamng.apps').directive('gt3Relative', ['$interval', '$timeout',
       });
 
       /* ---------------------------------------------------------------- watchdog */
-      function wake() {
-        bngApi.engineLua("if not extensions.gt3RaceControl then extensions.load('gt3RaceControl') end; " +
-          "if extensions.gt3RaceControl and extensions.gt3RaceControl.publish then extensions.gt3RaceControl.publish() end");
-      }
-      wake();
       var timer = $interval(function () {
         if (hud.feed && Date.now() - lastMessage > STALE_MS) {
           hud.feed = false; hud.live = false; prevPos = null;
           hud.posChanged = false; hud.posDelta = ''; hud.posDeltaCls = '';
         }
-        if (!hud.feed) wake();
         updateFrame();
       }, 1000);
       var onResize = function () { scope.$evalAsync(updateFrame); };

@@ -81,11 +81,6 @@ angular.module('beamng.apps').directive('gt3Draft', ['$interval', '$timeout', fu
         });
       });
 
-      function wake() {
-        bngApi.engineLua("if not extensions.gt3RaceControl then extensions.load('gt3RaceControl') end; " +
-          "if extensions.gt3RaceControl and extensions.gt3RaceControl.publish then extensions.gt3RaceControl.publish() end");
-      }
-      wake();
       var timer = $interval(function () {
         if (hud.feed && Date.now() - lastMessage > STALE_MS) {
           hud.feed = false; hud.has = false; hud.active = false;
@@ -93,7 +88,6 @@ angular.module('beamng.apps').directive('gt3Draft', ['$interval', '$timeout', fu
           for (var i = 0; i < BARS; i++) hud.bars[i] = false;
           prevGap = null;
         }
-        if (!hud.feed) wake();
         updateFrame();
       }, 1000);
       var onResize = function () { scope.$evalAsync(updateFrame); };

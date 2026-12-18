@@ -11,7 +11,7 @@
  */
 angular.module('beamng.apps').directive('gt3RaceControl', ['$interval', '$timeout', function ($interval, $timeout) {
   return {
-    templateUrl: '/ui/modules/apps/GT3RaceControl/app.html',
+    templateUrl: '/ui/modules/apps/GT3RaceControl/app.html?v=2026-12-16-gp24h-01',
     restrict: 'EA',
     replace: true,
     scope: true,
@@ -20,14 +20,14 @@ angular.module('beamng.apps').directive('gt3RaceControl', ['$interval', '$timeou
       var STALE_MS = 1500;
       var VISIBLE_ROWS = 8;
       var ROW_H = 28;
-      var NODE_COUNT = 1039;           // pathnodes in race.race.json
+      var NODE_COUNT = 1268;           // pathnodes in race.race.json
       var WIPE_MS = 2800;
       var TICKER_HOLD_MS = 9000;       // news holds, then returns to the flag line
 
       var hud = scope.hud = {
         feed: false,                   // GT3RaceState arriving
         live: false,
-        trackName: 'NORDSCHLEIFE', series: 'GT3', raceName: 'RACE 01',
+        trackName: 'NORDSCHLEIFE 24H', series: 'GT3', raceName: 'RACE 01',
         lap: null, laps: null, lapFrac: null, lapRoll: false, clock: DASH,
         flag: 'green',
         field: [], total: 0, moreCars: 0,
@@ -461,7 +461,16 @@ angular.module('beamng.apps').directive('gt3RaceControl', ['$interval', '$timeou
       });
 
       /* ------------------------------------------------------------------ pilot panel actions */
-      scope.togglePilot = function () { hud.pilotOpen = !hud.pilotOpen; };
+      var pilotTelemetryClient = 'GT3RaceControl:' + ((element[0] && element[0].id) || Math.random().toString(36).slice(2));
+      function requestPilotTelemetry(enabled) {
+        if (!bngApi || !bngApi.engineLua) return;
+        bngApi.engineLua('if extensions.gt3RaceControl and extensions.gt3RaceControl.setPilotTelemetryClient then extensions.gt3RaceControl.setPilotTelemetryClient(' +
+          JSON.stringify(pilotTelemetryClient) + ',' + (enabled ? 'true' : 'false') + ') end');
+      }
+      scope.togglePilot = function () {
+        hud.pilotOpen = !hud.pilotOpen;
+        requestPilotTelemetry(hud.pilotOpen);
+      };
       scope.selectPilot = function (id) {
         hud.autoFollow = false; hud.selected = id;
         hud.pilot = hud.vehicles.filter(function (v) { return v.id === id; })[0] || null;
@@ -489,19 +498,11 @@ angular.module('beamng.apps').directive('gt3RaceControl', ['$interval', '$timeou
 
       /* ------------------------------------------------------------------ feed watchdog + lifecycle */
       var lastMessage = 0;
-      function wake() {
-        // Ask the GE side for a fresh state. Guarded: the old app called a nil publish() every 500 ms
-        // and spammed the Lua log whenever the publisher did not exist.
-        bngApi.engineLua("if not extensions.gt3RaceControl then extensions.load('gt3RaceControl') end; " +
-          "if extensions.gt3RaceControl and extensions.gt3RaceControl.publish then extensions.gt3RaceControl.publish() end");
-      }
-      wake();
       var timer = $interval(function () {
         if (hud.feed && Date.now() - lastMessage > STALE_MS) {
           hud.feed = false; hud.live = false; hud.dots = []; hud.pilot = null;
           prev.hadFeed = false; prev.pos = null; prev.order = null; prev.lap = null; prev.flag = null; prev.state = null;
         }
-        if (!hud.feed) wake();
         updateFrame();
       }, 1000);
       var onResize = function () { scope.$evalAsync(updateFrame); };
@@ -509,6 +510,7 @@ angular.module('beamng.apps').directive('gt3RaceControl', ['$interval', '$timeou
       $timeout(function () { updateFrame(); buildTicks(); }, 0);
 
       scope.$on('$destroy', function () {
+        requestPilotTelemetry(false);
         $interval.cancel(timer);
         window.removeEventListener('resize', onResize);
         $timeout.cancel(tickerTimer);

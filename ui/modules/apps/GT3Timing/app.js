@@ -108,7 +108,7 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
       // broadcast on a slow machine, while a fixed shape stays flat.
       function copyRow(c) {
         return {
-          id: c.id, pos: c.pos, no: c.no, name: c.name, isPlayer: c.isPlayer,
+          id: c.id, pos: c.pos, no: c.no, name: (c.raceClass ? c.raceClass + ' ' + c.classPos + ' · ' : '') + c.name, isPlayer: c.isPlayer,
           gap: c.gap, interval: c.interval, lap: c.lap, lapFrac: c.lapFrac,
           lastLap: c.lastLap, bestLap: c.bestLap, bestLapNo: c.bestLapNo,
           sectors: c.sectors, sectorBest: c.sectorBest, sectorCrossing: c.sectorCrossing,
@@ -340,16 +340,10 @@ angular.module('beamng.apps').directive('gt3Timing', ['$interval', '$timeout', f
       });
 
       /* ---------------------------------------------------------------- watchdog */
-      function wake() {
-        bngApi.engineLua("if not extensions.gt3RaceControl then extensions.load('gt3RaceControl') end; " +
-          "if extensions.gt3RaceControl and extensions.gt3RaceControl.publish then extensions.gt3RaceControl.publish() end");
-      }
-      wake();
       var timer = $interval(function () {
         if (hud.feed && Date.now() - lastMessage > STALE_MS) {
           hud.feed = false; hud.live = false; prev.pos = null;
         }
-        if (!hud.feed) wake();
         updateFrame();
       }, 1000);
       var onResize = function () { scope.$evalAsync(updateFrame); };

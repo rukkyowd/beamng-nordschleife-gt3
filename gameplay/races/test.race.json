@@ -1,7 +1,7 @@
 {
   "authors": "Rukky",
   "classification": {
-    "allowRollingStart": false,
+    "allowRollingStart": true,
     "branching": false,
     "closed": true,
     "reversible": false

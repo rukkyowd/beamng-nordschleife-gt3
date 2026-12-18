@@ -43,6 +43,11 @@ M._gt3LineTracking=require('gt3/nativeLineTracking')
 M._gt3LaunchSteering=require('gt3/nativeLaunchSteering')
 M._gt3TirePeakBudget=require('gt3/nativeTirePeakBudget')
 M._gt3Health = require("gt3/nativeRaceHealth")
+M._gt3Incident = require("gt3/nativeIncidentRecorder")
+-- Mechanical failure and trapped-car checks do not need the vehicle's full
+-- graphics cadence. Ten samples per second keeps their response immediate
+-- while avoiding a fresh engine-device list and wheel scan on every AI frame.
+M.gt3HealthElapsed = 0
 M._gt3Coast = require("gt3/nativeCoastPlanner")
 M._gt3BrakeResponse=require('gt3/nativeBrakeResponse')
 M._gt3BrakeActuator=require('gt3/nativeBrakeActuator')
@@ -62,7 +67,7 @@ local gt3PaceEnvelope=require('gt3/nativePaceEnvelope')
 M.setGt3Track=gt3PaceEnvelope.configure
 M._gt3ObstacleAwareness=require('gt3/nativeObstacleAwareness')
 M._gt3ObstacleTimer=0
-M.gt3NativeRaceVersion = 650108
+M.gt3NativeRaceVersion = 650112
 M.mode = 'disabled' -- this is the main mode
 M.peregrinusAiMarker = "PEREGRINUS_AI_ENHANCEMENT"
 M.manualTargetName = nil
@@ -378,6 +383,7 @@ end
 local function resetInternalStates()
   M._gt3Racecraft.reset()
   M._gt3Health.reset()
+  M.gt3HealthElapsed = 0
   M._gt3Coast.reset()
   M._gt3SoloPlanner.reset()
   M._gt3SoloBattle.reset()
@@ -385,6 +391,10 @@ local function resetInternalStates()
   M.gt3SoloReacquire=nil
   M.gt3RetirementReason=nil
   M.gt3RetirementReported=nil
+  M.gt3DamageState=nil
+  M.gt3Incident=nil
+  M.gt3StartSettleUntil=0
+  M.gt3StartSettleClock=0
   trafficStates.block = {timer = 0, coef = 0, timerLimit = 6, block = false}
   trafficStates.side = {timer = 0, cTimer = 0, side = 1, displacement = 0, timerLimit = 6, passLen = 0, passMargin = 0}
   trafficStates.action = {hornTimer = -1, hornTimerLimit = 1, forcedStop = false}
@@ -445,48 +455,13 @@ local function setParameters(data)
 end
 
 -- Why the standalone planner is not running. The formation handshake lives
--- after this check, so a blocked planner is also why third gear is never
--- selected. The probe below reports the same reason.
+-- after this check, so a blocked planner is also why the field never rolls.
 M._formationBlocked=function()
   if not parameters.gt3StandaloneSoloEnabled then return 'standalone_disabled' end
   if M.mode~='manual' then return 'standalone_ai_mode' end
   if M.speedMode and M.speedMode~='off' then return 'standalone_speed_override' end
   if not M._gt3Surface.activeForce(parameters) or not M._gt3Surface.activeLine(parameters) then
     return 'standalone_surface_unavailable'
-  end
-end
-
--- One short line per change while a formation start waits for third gear. The
--- card and the beacon log then name the blocker (planner state, gearbox mode,
--- gear and target, freeze), not only "third gear was not confirmed".
-M._reportFormationGear=function(session, blocked)
-  local main=controller.mainController
-  local okGear,gearbox=pcall(powertrain.getDevice,'gearbox')
-  if not okGear then gearbox=nil end
-  local frozen='?'
-  if controller.getFreeze then
-    local ok,value=pcall(controller.getFreeze)
-    if ok then frozen=tostring(value) end
-  end
-  local report=string.format('gear=%s target=%s max=%s mode=%s ai=%s frozen=%s kmh=%.0f blocked=%s',
-    tostring(gearbox and gearbox.gearIndex),tostring(gearbox and gearbox.targetGearIndex),
-    tostring(gearbox and gearbox.maxGearIndex),
-    tostring(electrics.values.gearboxMode or (main and main.gearboxBehavior)),
-    tostring(M.mode),frozen,(ego.speed or 0)*3.6,tostring(blocked or 'none'))
-  local key=tostring(session.token)..'|'..report
-  if key==M.gt3GearReport then return end
-  M.gt3GearReport=key
-  obj:queueGameEngineLua(string.format("extensions.gt3SessionFlow.gearProbe(%d,%d,'%s')",
-    session.token,objectId,report))
-end
-
--- Called from the queued formation command. That command runs even when the
--- car's AI mode is disabled, which is the player's normal state before the
--- start; updateGFX is switched to nop in that state and cannot report.
-M.reportGt3FormationGear=function()
-  local session=M.gt3SessionPace
-  if session and session.mode=='formation' and not session.gearConfirmed then
-    M._reportFormationGear(session,M._formationBlocked())
   end
 end
 
@@ -590,8 +565,11 @@ local function updatePlayerData()
   end
 end
 
-local function driveCar(steering, throttle, brake, parkingbrake)
+local function driveCar(steering, throttle, brake, parkingbrake, allowReverse)
   if parameters.gt3RaceEnabled then
+    if M.gt3PitApproach and ego.speed>M.gt3PitApproach then
+      throttle,brake=0,max(brake,min(.85,(ego.speed-M.gt3PitApproach)*.13))
+    end
     local pace=M.gt3SessionPace
     if pace and pace.mode=='warmup' and pace.target then
       if pace.target==0 then
@@ -602,7 +580,7 @@ local function driveCar(steering, throttle, brake, parkingbrake)
       end
     end
     throttle=M._gt3SlidePower.guard(throttle,ego.speed,ego.rightVec:dot(ego.vel),ego.dirVec:dot(ego.vel))
-    if M.mode=='manual' and brake>0 then
+    if M.mode=='manual' and brake>0 and not allowReverse then
       local main=controller.mainController
       local gearboxMode=main and (main.gearboxBehavior or electrics.values.gearboxMode)
       if gearboxMode=='arcade' then
@@ -619,6 +597,36 @@ local function driveCar(steering, throttle, brake, parkingbrake)
   lastCommand.throttle = throttle
   lastCommand.brake = brake
   lastCommand.parkingbrake = parkingbrake
+end
+
+-- A reverse into a car standing behind would turn one stuck car into two.
+-- This is a short-range check, run only for the stuck-recovery decision.
+local function gt3RearClear()
+  if not ego.pos or not ego.dirVec or not ego.rightVec then return true end
+  for id,v in pairs(mapmgr.objects or {}) do
+    if id~=objectId and v.active then
+      local rel=obj:getObjectCenterPosition(id)-ego.pos
+      local back=rel:dot(ego.dirVec)
+      local side=abs(rel:dot(ego.rightVec))
+      if back<=-1 and back>=-7.5 and side<=1.9 then return false end
+    end
+  end
+  return true
+end
+
+-- A forward escape into a car standing right ahead would turn one stuck car
+-- into two. Same short-range guard as the reverse check.
+local function gt3FrontClear()
+  if not ego.pos or not ego.dirVec or not ego.rightVec then return true end
+  for id,v in pairs(mapmgr.objects or {}) do
+    if id~=objectId and v.active then
+      local rel=obj:getObjectCenterPosition(id)-ego.pos
+      local ahead=rel:dot(ego.dirVec)
+      local side=abs(rel:dot(ego.rightVec))
+      if ahead>=1 and ahead<=6 and side<=1.9 then return false end
+    end
+  end
+  return true
 end
 
 local function populateOBBinRange(range)
@@ -3341,8 +3349,11 @@ local function raceplanAhead(route, baseRoute, pmode)
     M._gt3GripPlanner.annotate(n1,curvCeiling,crestCeiling,parameters.gt3RaceEnabled)
     n1.speed = min(curvCeiling, crestCeiling) -- available centripetal acceleration * radius
     M._gt3Surface.applyCeiling(n1)
+    -- A pass may spend a little extra corner speed, never the full preset
+    -- value: a six-percent boost is twelve percent more lateral load, which
+    -- is too much to ask from a tyre that is already at its limit.
     local attackPace=(parameters.gt3RacecraftAttack and parameters.gt3RaceEnabled)
-      and (parameters.gt3RacecraftAttackPace or 1.015) or 1
+      and min(parameters.gt3RacecraftAttackPace or 1.015,1.04) or 1
     M._gt3Surface.applyAeroPace(n1,sqrt(max(0,curvCeiling)),attackPace)
   end
   plan[plan.planCount].acc_max = plan[plan.planCount-1].acc_max
@@ -4270,7 +4281,7 @@ local function planAhead(route, baseRoute)
       n1.speed = min(curvCeiling, crestCeiling) -- available centripetal acceleration * radius
       M._gt3Surface.applyCeiling(n1)
       local attackPace=(parameters.gt3RacecraftAttack and parameters.gt3RaceEnabled)
-        and (parameters.gt3RacecraftAttackPace or 1.015) or 1
+        and min(parameters.gt3RacecraftAttackPace or 1.015,1.04) or 1
       M._gt3Surface.applyAeroPace(n1,sqrt(max(0,curvCeiling)),attackPace)
     end
     plan[plan.planCount].acc_max = plan[plan.planCount-1].acc_max
@@ -5727,7 +5738,7 @@ M._gt3FollowingLimit=function()
   local available=n and (M._gt3Surface.acceleration(ego.speedSq,n,true) or acc_eval(ego.speedSq,n.acc_max,abs(n.curvature),n.gt3BrakeAccel))
   local brakingMult=(parameters.gt3RacecraftAttack and .95) or .90
   local braking=min(ego.staticFrictionCoef*g*brakingMult,available or math.huge)
-  return M._gt3Racecraft.followingLimit(traffic.objects,ego,braking,parameters)
+  return M._gt3Racecraft.followingLimit(traffic.objects,ego,braking)
 end
 M._gt3BrakeActuatorPlan=function()
   if parameters.gt3BrakeTorquePaceEnabled==true and M._gt3ClearAir()
@@ -5752,6 +5763,40 @@ end
 -- The standalone controller returns before the native planner refreshes
 -- traffic.objects, so build a small live opponent list from the same map
 -- source. Width and length come from the existing cache where possible.
+M.applyWeekend=function(command,speed,dt)
+  local q=M.gt3Weekend
+  if q.testSteer and not M.testDone then
+    command.steering=q.testSteer
+    command.throttle=0
+    M.gt3TrialAge=(M.gt3TrialAge or 0)+dt
+    if M.gt3TrialAge>=.38 then M.testDone=true end
+  elseif not q.testSteer then M.gt3TrialAge,M.testDone=nil,nil end
+  local desired=command.target or speed
+  local scale=min(1,q.pace)
+  if q.flag=='blue' then scale=min(scale,.94) end
+  local cap=desired*scale
+  if q.flag=='fcy' then cap=min(cap,22.22) end
+  if q.flag=='red' then cap=0 end
+  if cap<desired or q.flag=='red' then
+    command.target=cap
+    if speed>cap then
+      command.throttle=0
+      command.brake=max(command.brake or 0,clamp((speed-cap)/12,.04,.68))
+    end
+    if q.flag=='red' and speed<3 then command.throttle,command.brake,command.parkingBrake=0,0,1 end
+  end
+  local gear=electrics.values.gearIndex
+  if gear and M.gt3PrevGear and gear>M.gt3PrevGear then M.gt3ShiftHold=.35*q.gearbox end
+  M.gt3PrevGear=gear
+  if (M.gt3ShiftHold or 0)>0 then
+    command.throttle=0
+    M.gt3ShiftHold=max(0,M.gt3ShiftHold-dt)
+  end
+end
+M.noteGt3Retirement=function(id)
+  M.gt3RetiredRacers=M.gt3RetiredRacers or {}
+  M.gt3RetiredRacers[id]={}
+end
 M._gt3SoloOpponents=function(snapshotTime)
   local list={}
   for plID,vI in pairs(mapmgr.getObjects() or {}) do
@@ -5768,11 +5813,42 @@ M._gt3SoloOpponents=function(snapshotTime)
       if x and y and z and dir then
         middle={x=x-dir.x*length*.5,y=y-dir.y*length*.5,z=z-dir.z*length*.5}
       end
-      list[#list+1]={id=vI.id or plID,snapshotTime=snapshotTime,pos=position,posMiddle=middle,vel=vel,dirVec=dir,
+      local car={id=vI.id or plID,snapshotTime=snapshotTime,pos=position,posMiddle=middle,vel=vel,dirVec=dir,
         hasVelocity=velocity~=nil,width=width,length=length,touching=vI.objectCollisions and vI.objectCollisions[objectId]}
+      local retired=M.gt3RetiredRacers and M.gt3RetiredRacers[car.id]
+      if not retired or not M._gt3Health.parkedClear(retired,M._gt3Surface,car,ego) then
+        list[#list+1]=car
+      elseif not retired.reported then
+        retired.reported=true
+        log('I','GT3-Recovery',string.format('car=%d t=%.2f value=%d reason=parked_clear',objectId,snapshotTime,car.id))
+      end
     end
   end
   return list
+end
+-- One owner for the contact report. The solo battle carries the touched list
+-- once it runs; before that (warm-up and formation) the list is built from the
+-- same opponent snapshot, so a touch on the roll is not invisible. One line
+-- per new other vehicle, at most once every 2 s, and never behind diagnostics.
+M._gt3ReportContacts=function(battle,dt)
+  M.gt3ContactClock=(M.gt3ContactClock or 0)+max(0,dt)
+  local touched=battle and battle.contactVehicleIds
+  if touched==nil then
+    touched={}
+    for _,car in ipairs(M._gt3SoloOpponents(M._gt3SoloBattle.clock or 0)) do
+      if car.touching then touched[#touched+1]=car.id end
+    end
+  end
+  if #touched==0 then return end
+  M.gt3ContactAt=M.gt3ContactAt or {}
+  for _,otherId in ipairs(touched) do
+    local reported=M.gt3ContactAt[otherId]
+    if not reported or M.gt3ContactClock>=reported+2 or M.gt3ContactClock<reported then
+      M.gt3ContactAt[otherId]=M.gt3ContactClock
+      obj:queueGameEngineLua(string.format('extensions.gt3SessionFlow.contactProbe(%d,%d,%.1f)',
+        objectId,otherId,ego.speed*3.6))
+    end
+  end
 end
 -- The launch's own throttle: cleared by the cut, so the grid never inherits it.
 -- Starting a drive resets the straight-out distance the guide is measured from.
@@ -5786,9 +5862,20 @@ M.setGt3LaunchGuide=function(yaw, distance)
   M.gt3LaunchYaw, M.gt3LaunchSteerAt = yaw, distance
   if yaw == nil then M.gt3LaunchOrigin = nil end
 end
-M.setGt3SessionPace=function(mode, speed, lane, leader, token, delay)
+M.setGt3SessionPace=function(mode, speed, lane, leader, token, delay, attempt, reportId)
+  M.gt3RetiredRacers=nil
+  M.gt3GapProbe=reportId and reportId~='' and {runId=reportId,age=0,batch={}} or nil
+  -- A race starts when the formation pace is cleared. Hold the opening
+  -- window on the car itself; the mission script does not need to tick it.
+  if mode==nil then
+    M.gt3StartSettleUntil=150
+    M.gt3StartSettleClock=0
+  else
+    M.gt3StartSettleUntil=0
+    M.gt3StartSettleClock=0
+  end
   M.gt3TacticalDelay = not mode and speed or nil
-  M.gt3SessionPace = mode and {mode=mode,speed=speed,lane=lane,leader=leader,token=token,delay=delay} or nil
+  M.gt3SessionPace = mode and {mode=mode,speed=speed,lane=lane,leader=leader,token=token,delay=delay,attempt=attempt} or nil
   M._gt3SoloBattle.reset()
   M._gt3SoloPlanner.reset()
   M.gt3SoloReacquire=nil
@@ -5796,14 +5883,96 @@ M.setGt3SessionPace=function(mode, speed, lane, leader, token, delay)
     and M._gt3Surface.activeLine(parameters) and M._gt3Surface.activeForce(parameters)
 end
 
+-- Observe actual planner steps. Send new lows immediately, batch the rest,
+-- and flush when following ends. No extra traffic query or control input.
+M._reportGt3Gap=function(probe,battle,dtStep,speed)
+  probe.age=probe.age+dtStep
+  local gap=battle and battle.followingGap
+  local valid=type(gap)=='number' and gap==gap and abs(gap)<math.huge
+  local following=valid and battle.mode=='follow'
+  local flush=not probe.sent
+  local mode=battle and battle.mode
+  probe.modeAge=(probe.modeAge or 0)+dtStep
+  if mode~=probe.mode then
+    if (mode=='clear' and probe.mode=='follow') or (mode=='follow' and probe.mode=='clear') then
+      probe.switches=(probe.switches or 0)+1
+      if probe.lastFrom==mode and probe.modeAge<.65 then
+        probe.reversals=(probe.reversals or 0)+1
+      end
+      flush=true
+    end
+    probe.lastFrom,probe.mode,probe.modeAge=probe.mode,mode,0
+  end
+  if battle and battle.predictedGapM then probe.predictions=(probe.predictions or 0)+1 end
+  if valid and (not probe.anyMin or gap<probe.anyMin) then
+    probe.anyMin=gap
+    flush=true
+  end
+  local batch=probe.batch
+  if following then
+    if not probe.min or gap<probe.min then probe.min=gap;flush=true end
+    batch[#batch+1]=string.format('%.17g,%.17g',gap,speed)
+  end
+  if flush or (#batch>0 and (not following or probe.age>=1 or #batch>=32)) or probe.age>=10 then
+    obj:queueGameEngineLua(string.format(
+      'local f=extensions.gt3SessionFlow; if f and f.gapProbe then f.gapProbe(%q,%d,{%s},%s,{followClearChanges=%d,quickReversals=%d,predictionSamples=%d}) end',
+      probe.runId,objectId,table.concat(batch,','),probe.anyMin and string.format('%.17g',probe.anyMin) or 'nil',
+      probe.switches or 0,probe.reversals or 0,probe.predictions or 0))
+    probe.age,probe.batch,probe.sent=0,{},true
+  end
+end
 -- Test the complete drive controller through the mission's existing input
 -- ownership and timing, before the native steering and pedal planners.
 M._stepGt3SoloPlanner=function()
-  local measure=parameters.gt3MeasureStandaloneCost and os.clock()
+  -- The cost line is a race diagnostic. With diagnostics off the clock is not
+  -- read and nothing is queued, whatever the measure parameter says.
+  local measure=parameters.gt3MeasureStandaloneCost and parameters.gt3RaceDebugCapture==true and os.clock()
+  -- The cost window is real time: every frame adds its dt, steps or not.
+  if measure then M.gt3CostClock=(M.gt3CostClock or 0)+max(0,dt) end
+  -- The last real planner step's command. A skip frame replays it, so it is
+  -- kept across skips and cleared only where the planner gives up. Clearing
+  -- it here made every second frame step, which is only 30 Hz at 60 fps.
+  local plannerCache=M.gt3PlannerCache
+  local unstick=M._gt3Health.unstick
+  if unstick then
+    M.gt3PlannerCache=nil
+    if M.gt3UnstickPhase~=unstick.phase then
+      M.gt3UnstickPhase=unstick.phase
+      log('I','GT3-Recovery',string.format('car %d %s at %.0f km/h; trapped %.1f s',
+        objectId,unstick.phaseName or tostring(unstick.phase),ego.speed*3.6,
+        M._gt3Health.trappedTime or 0))
+      obj:queueGameEngineLua(string.format('if extensions.gt3RaceControl and extensions.gt3RaceControl.reportRecovery then extensions.gt3RaceControl.reportRecovery(%d,%q) end',
+        objectId,unstick.phaseName))
+    end
+    local directed=unstick.phase>=5
+    local command={active=true,owner='unstick',reason=unstick.phaseName,target=unstick.phase==6 and 0 or 10,
+      steering=unstick.steer or 0,throttle=unstick.throttle or 0,brake=unstick.brake or 0}
+    M.gt3SoloPlanState=command
+    M.gt3NativeTargetSpeed=command.target
+    M.gt3PedalDecision={reason=command.reason,action=(command.brake>.02 and 'brake' or 'throttle')}
+    M.gt3PedalDiagnostics={requestedThrottle=command.throttle,requestedBrake=command.brake}
+    -- The race uses Arcade, where brake at walking speed selects reverse. Put it
+    -- back if a viewed car changed the mode while this recovery was running.
+    if not directed and command.brake>0 and M.gt3UnstickGearbox~=unstick.phase then
+      M.gt3UnstickGearbox=unstick.phase
+      local main=controller.mainController
+      if main and main.setGearboxMode then main.setGearboxMode('arcade') end
+    end
+    if unstick.phase==6 and ego.speed<2 then driveCar(0,0,0,1)
+    else driveCar(command.steering,command.throttle,command.brake,0,not directed) end
+    return true
+  end
+  if M.gt3UnstickPhase then
+    obj:queueGameEngineLua(string.format('if extensions.gt3RaceControl and extensions.gt3RaceControl.reportRecovery then extensions.gt3RaceControl.reportRecovery(%d,%q) end',
+      objectId,'released'))
+  end
+  M.gt3UnstickPhase=nil
+  M.gt3UnstickGearbox=nil
   local previous=M.gt3SoloPlanState
   M.gt3SoloPlanState=nil
   local blocked=M._formationBlocked()
   if blocked then
+    M.gt3PlannerCache=nil
     if parameters.gt3SoloBattleEnabled and ((previous and previous.active) or M.gt3SoloReacquire) then
       M.gt3SoloReacquire=3
     end
@@ -5813,6 +5982,7 @@ M._stepGt3SoloPlanner=function()
     return false
   end
   if M.gt3SoloReacquire then
+    M.gt3PlannerCache=nil
     local reference=M._gt3Surface.projectPreferred(ego.pos)
     local tangent=reference and reference.tangent
     local aligned=tangent and ego.dirVec.x*tangent[1]+ego.dirVec.y*tangent[2]+ego.dirVec.z*tangent[3]>.60
@@ -5828,6 +5998,35 @@ M._stepGt3SoloPlanner=function()
       return false
     end
     M.gt3SoloReacquire=nil
+  end
+  -- A planner step costs more than one frame's share of the budget. The AI
+  -- runs on a fixed 20 Hz cadence: frame time adds to a phase accumulator and
+  -- a step is taken only when a whole 1/20 s phase has passed, whatever the
+  -- frame rate is. In between, the last command is replayed so driveCar still
+  -- sets the pedals every frame. The step receives the real time since the
+  -- previous step (capped): at or above 20 fps that is the steady 1/20 s, and
+  -- below 30 fps the controller clock still follows the real clock. The phase
+  -- carry is capped at one step, so a slow frame cannot run the planner twice.
+  -- Contacts keep the frame dt. Recovery above stays at full rate.
+  local plannerDt=dt
+  if parameters.gt3SoloBattleEnabled then
+    local since=(M.gt3PlannerSince or 0)+max(0,dt)
+    if since+1e-6<1/20 and plannerCache then
+      M.gt3PlannerSince=since
+      M.gt3PlannerGap=(M.gt3PlannerGap or 0)+max(0,dt)
+      M.gt3SoloPlanState=plannerCache
+      M.gt3NativeTargetSpeed=plannerCache.target
+      M._gt3ReportContacts(plannerCache.battle,dt)
+      driveCar(plannerCache.steering,plannerCache.throttle,plannerCache.brake,
+        plannerCache.parkingBrake or 0)
+      return true
+    end
+    plannerDt=min((M.gt3PlannerGap or 0)+max(0,dt),.1)
+    M.gt3PlannerGap=0
+    M.gt3PlannerSince=min(1/20,max(0,since-1/20))
+  else
+    M.gt3PlannerGap=0
+    M.gt3PlannerSince=0
   end
   local driverName=parameters.gt3ValidationDriverProfile or parameters.gt3RaceDriverProfile
   local driver=driverName and M._gt3SoloPlanner.driverProfiles[driverName]
@@ -5845,29 +6044,36 @@ M._stepGt3SoloPlanner=function()
     or M._gt3SoloPlanner.revision
   if session and session.mode=='formation' then
     if not session.gearConfirmed then
-      local gearbox=powertrain.getDevice('gearbox')
-      if gearbox and gearbox.setGearIndex and gearbox.maxGearIndex>=3 then
-        -- BeamNG's sequential device accepts only one forward shift at a time.
-        if gearbox.gearIndex==3 then
-          session.gearConfirmed=true
-          obj:queueGameEngineLua(string.format('extensions.gt3SessionFlow.gearConfirmed(%d,%d,3)',session.token,objectId))
-        elseif gearbox.targetGearIndex==nil or gearbox.targetGearIndex==gearbox.gearIndex or gearbox.gearIndex==0 then
-          gearbox:setGearIndex(3)
-        end
-      end
-      driveCar(0,0,0,1)
-      return true
+      -- Arcade shifts itself, so the grid does not wait for a gear at rest.
+      -- The arm sets arcade too; repeat it here in case that call did not
+      -- land. The race uses arcade as well.
+      local main=controller.mainController
+      if main and main.setGearboxMode then main.setGearboxMode('arcade') end
+      session.gearConfirmed=true
+      obj:queueGameEngineLua(string.format('extensions.gt3SessionFlow.gearConfirmed(%d,%d)',session.token,objectId))
     end
-    if session.token and ego.speed >= 95/3.6 then
+    -- The formation pace comes from the track now, so the wheel check follows
+    -- the session speed instead of a fixed 95 km/h.
+    if session.token and ego.speed >= (session.speed or 26.4)*.85 then
       local matched=0
       for _, wheel in pairs(wheels.wheels) do
         if not wheel.isBroken and abs((wheel.wheelSpeed or 0)-ego.speed)<ego.speed*.15 then
           matched=matched+1
         end
       end
-      if matched==4 and electrics.values.gearIndex==3 then
-        obj:queueGameEngineLua(string.format('extensions.gt3SessionFlow.wheelsConfirmed(%d,%d)',session.token,objectId))
-        session.token=nil
+      if matched==4 and (electrics.values.gearIndex or 0)>=1 then
+        -- A report can land before the session enters its countdown phase, and
+        -- one queued call can be lost while the field is being pushed. Keep
+        -- sending for a short window; the session ignores duplicates. The
+        -- attempt number makes a late report from an earlier grid inert.
+        session.wheelReportAt=(session.wheelReportAt or 0)-dt
+        if session.wheelReportAt<=0 then
+          session.wheelReportAt=.35
+          session.wheelReports=(session.wheelReports or 0)+1
+          obj:queueGameEngineLua(string.format('extensions.gt3SessionFlow.wheelsConfirmed(%d,%d,%s)',
+            session.token,objectId,tostring(session.attempt or 0)))
+          if session.wheelReports>=4 then session.token=nil end
+        end
       end
     end
     local lead=session.leader and (mapmgr.getObjects() or {})[session.leader]
@@ -5879,11 +6085,11 @@ M._stepGt3SoloPlanner=function()
     local braking=M._gt3SoloBraking()
     if previous and previous.active then braking=min(braking,previous.usableBrakingMps2 or braking) end
     local observation=paceProfile and {paceProfile=paceProfile} or nil
-    if parameters.gt3SoloBattlePathEnabled and previous and previous.egoSpeedMps and dt>0 then
+    if parameters.gt3SoloBattlePathEnabled and previous and previous.egoSpeedMps and plannerDt>0 then
       local slip=M.gt3PedalDiagnostics and M.gt3PedalDiagnostics.driveSlipRatio or 0
       local authority=1-.60*clamp((slip-.08)/.14,0,1)
       if previous.throttle>.65 and (previous.usableDriveMps2 or 0)>2 then
-        local measured=(ego.speed-previous.egoSpeedMps)/dt
+        local measured=(ego.speed-previous.egoSpeedMps)/plannerDt
         if measured>0 then authority=min(authority,clamp(measured/previous.usableDriveMps2,.55,1)) end
       end
       observation={condition=previous.gripCondition,driveAuthority=authority,
@@ -5891,12 +6097,50 @@ M._stepGt3SoloPlanner=function()
         passPreviewDistanceM=previous.passPreviewDistanceM,
         riskWindows=parameters.gt3SoloRiskWindows,brakeReserveWindows=parameters.gt3SoloBrakeReserveWindows,
         aeroScale=previous.aeroPreviewScale,driver=driver,gripReserve=parameters.gt3SoloGripReserve,
-        paceProfile=paceProfile,attackSupport=previous.attackSupport}
+        paceProfile=paceProfile,attackSupport=previous.attackSupport,
+        -- A race ships the stable planner pace, so the battle layer cannot key
+        -- its awareness range on paceProfile alone. The mission sets this flag
+        -- while the car is in a fight, which is when awareness matters.
+        raceAwareness=parameters.gt3RacecraftAttack==true or parameters.gt3RacecraftDefend==true}
     end
-    local trafficSnapshot=M._gt3SoloOpponents(M._gt3SoloBattle.clock+dt)
+    local trafficSnapshot=M._gt3SoloOpponents(M._gt3SoloBattle.clock+plannerDt)
     local deferPaths=M.gt3TacticalDelay and M.gt3TacticalDelay>0
-    if deferPaths then M.gt3TacticalDelay=M.gt3TacticalDelay-dt end
-    battle=M._gt3SoloBattle.update(M._gt3Surface,ego,trafficSnapshot,parameters,dt,braking,observation,deferPaths)
+    if deferPaths then M.gt3TacticalDelay=M.gt3TacticalDelay-plannerDt end
+    battle=M._gt3SoloBattle.update(M._gt3Surface,ego,trafficSnapshot,parameters,plannerDt,braking,observation,deferPaths)
+    if M.gt3GapProbe then M._reportGt3Gap(M.gt3GapProbe,battle,plannerDt,ego.speed) end
+    -- Racecraft observer: one line per car every 5 s. The clock returns to
+    -- zero on every battle reset, so a smaller time re-arms the line.
+    if parameters.gt3RaceDebugCapture == true then
+      local now=M._gt3SoloBattle.clock or 0
+      local logged=M.gt3RacecraftLoggedAt
+      if not logged or now>=logged+5 or now<logged then
+        M.gt3RacecraftLoggedAt=now
+        local line=string.format('mode=%s opp=%s gap=%s fgap=%s rear=%s aware=%s gates=%s field=%s/%s/%s front=%s side=%s off=%.1f kmh=%.0f atk=%s def=%s pass=%s src=%s rej=%s prej=%s',
+          battle and tostring(battle.mode) or 'none',
+          tostring(battle and battle.opponentId or '-'),
+          battle and battle.gap and string.format('%.1f',battle.gap) or '-',
+          battle and battle.followingGap and string.format('%.1f',battle.followingGap) or '-',
+          battle and battle.awarenessRearM and string.format('%.1f',battle.awarenessRearM) or '-',
+          tostring(battle and battle.awarenessCount or 0),
+          tostring(battle and battle.awarenessGates==true),
+          tostring(battle and battle.awarenessAheadCount or 0),
+          tostring(battle and battle.awarenessAlongsideCount or 0),
+          tostring(battle and battle.awarenessBehindCount or 0),
+          battle and battle.awarenessFrontM and string.format('%.1f',battle.awarenessFrontM) or '-',
+          tostring(battle and battle.side or '-'),battle and battle.offsetM or 0,ego.speed*3.6,
+          tostring(parameters.gt3RacecraftAttack==true),tostring(parameters.gt3RacecraftDefend==true),
+          tostring(battle and (battle.passPhase or (battle.path and (battle.path.kind or 'path'))) or '-'),
+          tostring(battle and battle.trafficPaceSource or '-'),
+          tostring(battle and (battle.lastRejection or battle.coverRejection) or '-'),
+          tostring(battle and battle.pathRejection or '-'))
+        if previous and previous.station then
+          line=line..string.format(' s=%.1f brake=%.3f trailSteps=%d exitSteps=%d aero=%.3f',
+            previous.station,previous.brake or 0,M.gt3TrailSteps or 0,M.gt3ExitSteps or 0,previous.aeroPreviewScale or 1)
+        end
+        M.gt3TrailSteps,M.gt3ExitSteps=0,0
+        obj:queueGameEngineLua(string.format('extensions.gt3SessionFlow.racecraftProbe(%d,%s)',objectId,string.format('%q',line)))
+      end
+    end
     if parameters.gt3ValidationPaceLimitMps then
       battle.validationPaceLimitMps=parameters.gt3ValidationPaceLimitMps
       if battle.trafficLine and parameters.gt3ValidationPaceLimitMps<(battle.speedCap or math.huge) then
@@ -5905,6 +6149,10 @@ M._stepGt3SoloPlanner=function()
       battle.speedCap=min(battle.speedCap or math.huge,parameters.gt3ValidationPaceLimitMps)
     elseif type(parameters.gt3ValidationPaceBias)=='number' then
       battle.paceBias=parameters.gt3ValidationPaceBias
+    elseif type(parameters.gt3RacePaceOffset)=='number' then
+      -- The mission's per-driver pace. It is already the zero-mean field
+      -- offset; the clamp keeps a bad value inside the settled envelope.
+      battle.paceBias=clamp(parameters.gt3RacePaceOffset,-.03,.03)
     elseif not driver and obj and obj.getId then
       battle.paceBias=((obj:getId()%5)-2)*.0075
     end
@@ -5914,6 +6162,9 @@ M._stepGt3SoloPlanner=function()
     M.gt3SoloPlanState={active=false,owner='native',reason='standalone_traffic_blocked'}
     return false
   end
+  -- Contacts are reported on every path, including warm-up and formation,
+  -- where no battle update ran and the touched list comes from the snapshot.
+  M._gt3ReportContacts(battle,dt)
   if session and session.mode=='warmup' then
     battle=battle or {mode='warmup'}
     battle.path=nil
@@ -5922,6 +6173,7 @@ M._stepGt3SoloPlanner=function()
   end
   M._gt3Surface.selectLineRepair(parameters,not session)
   local condition=M._gt3Surface.gripCondition(ego,parameters)
+  if M.gt3Weekend and not session then condition=condition*M.gt3Weekend.condition end
   local tireState={drivenLoaded=0}
   local wheelCount,load=0,0
   for _,wheel in pairs(wheels.wheels or {}) do
@@ -5939,18 +6191,21 @@ M._stepGt3SoloPlanner=function()
   local brakeConfigured=brakeActuator.configure(v and v.data and v.data.nodes)
   if wheelCount==4 and brakeConfigured then tireState.normalLoad=load/brakeActuator.mass end
   local aeroSampleDelay=0
-  if parameters.gt3MeasuredAeroPreview and battle and battle.draftGapM and ego.speed>=40 and brakeConfigured then
-    aeroSampleDelay=(previous and previous.aeroSampleDelay or 0)-dt
+  if parameters.gt3MeasuredAeroPreview and not session and battle and ego.speed>=40 and brakeConfigured
+    and obj.calcTotalAeroForces then
+    aeroSampleDelay=(previous and previous.aeroSampleDelay or 0)-plannerDt
     tireState.measuredAeroScale=previous and previous.aeroMeasuredScale
     if aeroSampleDelay<=0 then
-      aeroSampleDelay=.12
-      local ok,force=pcall(function() return obj:calcTotalAeroForces() end)
-      local measured=ok and force and -force:dot(ego.upVec)
+      aeroSampleDelay=battle.draftGapM and .12 or .35
+      local ok,measured=pcall(function() return -obj:calcTotalAeroForces():dot(ego.upVec) end)
       local profile=M._gt3Surface.profile
       -- The configured force envelope includes more aero than the chassis
       -- getter reports in clean air. Normalize against the measured baseline.
       local clean=.80*profile.downforceCoefficient*min(ego.speed,profile.calibratedMaxSpeedMps)^2*brakeActuator.mass
-      tireState.measuredAeroScale=measured and measured>0 and clean>100 and clamp(measured/clean,.25,1) or nil
+      -- Allow for less downforce on low-wing cars without ever assuming
+      -- more than the calibrated envelope. Live wheel loads still bind.
+      tireState.measuredAeroScale=ok and measured>0 and clean>100
+        and clamp(measured/clean,battle.draftGapM and .25 or .90,1) or nil
     end
   end
   local convertBrake=brakeConfigured and function(request,budget)
@@ -5960,7 +6215,10 @@ M._stepGt3SoloPlanner=function()
   -- step actually received is what stops two laps being compared across
   -- different reserves without anyone noticing.
   local gripReserve=session and session.mode=='warmup' and .90 or parameters.gt3SoloGripReserve
-  local command,reason=M._gt3SoloPlanner.step(M._gt3Surface,ego,dt,-obj:getYawAngularVelocity(),condition,tireState,convertBrake,
+  if M.gt3Weekend and M.gt3Weekend.pace>1 and not session then
+    gripReserve=min(1.05,(gripReserve or .90)*M.gt3Weekend.pace)
+  end
+  local command,reason=M._gt3SoloPlanner.step(M._gt3Surface,ego,plannerDt,-obj:getYawAngularVelocity(),condition,tireState,convertBrake,
     parameters.gt3SoloRiskWindows,aggression,parameters.gt3SoloBrakeLeadWindows,
     parameters.gt3SoloLateralDampingWindows,parameters.gt3SoloYawDampingWindows,parameters.gt3SoloBrakeReserveWindows,
     battle,driver,gripReserve,paceProfile)
@@ -5970,8 +6228,22 @@ M._stepGt3SoloPlanner=function()
     command,reason=nil,'standalone_recovery'
   end
   if not command then
+    M.gt3PlannerCache=nil
     if session and session.mode=='formation' then
       driveCar(0,0,.35,0)
+      return true
+    end
+    -- A race car with no plan keeps the wheel. It used to fall through to the
+    -- stock AI, which has no surveyed line on this route and can steer the
+    -- car off the road. Hold the brake (no reverse at walking speed) so health
+    -- recovery can run its unstick cycles from a stop.
+    if parameters.gt3RaceEnabled and not session then
+      M._gt3SoloBattle.reset()
+      M.gt3SoloPlanState={active=false,owner='standalone',reason=reason,target=0,throttle=0,brake=0}
+      M.gt3NativeTargetSpeed=0
+      M.gt3PedalDecision={reason=reason or 'no_plan',action='hold'}
+      M.gt3PedalDiagnostics={requestedThrottle=0,requestedBrake=0}
+      driveCar(0,0,.4,0)
       return true
     end
     if parameters.gt3SoloBattleEnabled and previous and previous.active then M.gt3SoloReacquire=3 end
@@ -5994,7 +6266,26 @@ M._stepGt3SoloPlanner=function()
     command.aeroSampleDelay=aeroSampleDelay
     command.aeroMeasuredScale=tireState.measuredAeroScale
   end
-  if measure then command.controllerCostMs=(os.clock()-measure)*1000 end
+  if measure then
+    command.controllerCostMs=(os.clock()-measure)*1000
+    -- One cost line per 10 s of real time (the clock adds every frame dt at
+    -- the top): how many planner steps ran in the window and what each cost.
+    -- The printed rate is the real step rate.
+    M.gt3CostSum=(M.gt3CostSum or 0)+command.controllerCostMs
+    M.gt3CostCount=(M.gt3CostCount or 0)+1
+    if command.controllerCostMs>(M.gt3CostMax or 0) then
+      M.gt3CostMax=command.controllerCostMs
+    end
+    if M.gt3CostClock>=10 then
+      local count=max(1,M.gt3CostCount)
+      obj:queueGameEngineLua(string.format('extensions.gt3SessionFlow.costProbe(%d,%d,%.2f,%.2f,%.1f)',
+        objectId,count,M.gt3CostSum/count,M.gt3CostMax or 0,M.gt3CostClock))
+      M.gt3CostClock,M.gt3CostSum,M.gt3CostCount,M.gt3CostMax=0,0,0,0
+    end
+  end
+  -- Cache the final command (after settle and damage caps) for the skipped
+  -- frames. A step that returns no command leaves the cache nil.
+  M.gt3PlannerCache=command
   if parameters.gt3SoloBattlePathEnabled then command.egoSpeedMps=ego.speed end
   local parkingBrake=0
   if battle and battle.speedCap~=nil and battle.speedCap<3 and ego.speed<2.5 and command.brake>.015 then
@@ -6004,7 +6295,48 @@ M._stepGt3SoloPlanner=function()
     command.brake=0
   end
   command.parkingBrake=parkingBrake
+  -- Lap one is dense and the tyres are still coming up. A small pace reserve
+  -- over the opening window keeps the field out of the first fast corners
+  -- with margin, while every car still races and can pass after it.
+  local settleScale=((M.gt3StartSettleClock or 0)<(M.gt3StartSettleUntil or 0)) and .94 or 1
+  if settleScale<1 and command.target then
+    command.target=command.target*settleScale
+    if ego.speed>command.target then
+      command.throttle=0
+      command.brake=max(command.brake or 0,clamp((ego.speed-command.target)/8,.12,.65))
+    end
+  end
+  -- A damaged car keeps racing on a pace it can hold. The cap is applied to
+  -- the final command, after the plan and steering are built, so the line is
+  -- unchanged and only the extra speed is removed.
+  if M.gt3Weekend and not session then
+    M.applyWeekend(command,ego.speed,plannerDt)
+  end
+  local damageCap=M._gt3Health.paceLimit
+  if damageCap then
+    command.target=min(command.target or damageCap,damageCap)
+    if ego.speed>damageCap then
+      command.throttle=0
+      command.brake=max(command.brake or 0,clamp((ego.speed-damageCap)/8,.12,.65))
+    end
+  end
   M.gt3SoloPlanState=command
+  -- Sample the GP join in distance bins so the short brake event cannot
+  -- fall between the usual five-second traffic diagnostics.
+  if parameters.gt3RaceDebugCapture and not session then
+    if command.trailBrake then M.gt3TrailSteps=(M.gt3TrailSteps or 0)+1 end
+    if command.exitDrive and command.throttle>0 then M.gt3ExitSteps=(M.gt3ExitSteps or 0)+1 end
+    local s=command.station
+    local bin=s and s>=24750 and s<25050 and math.floor(s/25) or nil
+    if bin and bin~=M.gt3JoinBin then
+      local line=string.format('t=%.2f value=gp_join station=%.1f kmh=%.1f targetKmh=%.1f throttle=%.3f brake=%.3f pit=%s mode=%s aero=%.3f rev=%s reason=%s',
+        M._gt3SoloBattle.clock or 0,s,ego.speed*3.6,(command.target or 0)*3.6,command.throttle,command.brake,
+        tostring(M.gt3PitApproach~=nil),tostring(battle and battle.mode or '-'),command.aeroPreviewScale or 1,
+        tostring(plannerRevision),tostring(command.reason))
+      obj:queueGameEngineLua(string.format('extensions.gt3SessionFlow.racecraftProbe(%d,%q)',objectId,line))
+    end
+    M.gt3JoinBin=bin
+  end
   M.gt3NativeTargetSpeed=command.target
   M.gt3PedalDecision={reason=command.reason,action=(command.brake>.02 or parkingBrake>0) and 'brake' or (command.throttle>.02 and 'throttle' or 'coast')}
   M.gt3PedalDiagnostics={requestedThrottle=command.throttle,requestedBrake=command.brake,driveSlipRatio=tireState.driveSlip}
@@ -6013,11 +6345,139 @@ M._stepGt3SoloPlanner=function()
     M._gt3Diagnostics.rawBrake=command.brake
   end
   driveCar(command.steering,command.throttle,command.brake,parkingBrake)
+  -- The five-second summary missed the entire downhill turn-in. Record
+  -- the pedals sent to input.event and the actual tracking error here.
+  if parameters.gt3RaceDebugCapture and not session then
+    local s=command.station
+    local bin=s and s>=10710 and s<10880 and math.floor(s/10) or nil
+    if bin and bin~=M.gt3BendBin then
+      log('I','GT3-Racecraft',string.format(
+        'car=%d t=%.2f value=downhill station=%.1f kmh=%.1f targetKmh=%.1f thr=%.3f brk=%.3f trail=%s hold=%s yaw=%.3f offsetM=%s marginM=%s mode=%s reason=%s',
+        objectId,M._gt3SoloBattle.clock or 0,s,ego.speed*3.6,(command.target or 0)*3.6,
+        lastCommand.throttle,lastCommand.brake,tostring(command.trailBrake==true),tostring(command.bendHold==true),
+        -obj:getYawAngularVelocity(),command.offset and string.format('%.2f',command.offset) or '-',
+        command.roadBodyMarginM and string.format('%.2f',command.roadBodyMarginM) or '-',
+        tostring(battle and battle.mode or '-'),tostring(command.reason)))
+    end
+    M.gt3BendBin=bin
+  end
   return true
 end
 
+-- Health runs at 10 Hz. It is its own function because updateGFX sits
+-- at LuaJIT's 60-upvalue ceiling; keeping the block inline stops the module loading.
+local function stepGt3Health()
+  -- Run before map/route/ignition early returns, including route-done holds.
+  if parameters.gt3RaceEnabled then
+    M.gt3HealthElapsed = (M.gt3HealthElapsed or 0) + math.max(0, dt or 0)
+    -- Keep the interval literal: updateGFX is near LuaJIT's 60-upvalue limit,
+    -- and capturing another module-local constant prevents the AI module loading.
+    if M.gt3HealthElapsed >= 0.1 then
+      local healthDt = M.gt3HealthElapsed
+      M.gt3HealthElapsed = 0
+      local priorPlan=M.gt3SoloPlanState
+      local priorBattle=priorPlan and priorPlan.battle
+      local trafficHold=priorBattle and (priorBattle.stopHold or priorBattle.collisionVehicleId
+        or (priorBattle.followingVehicleId and (priorBattle.speedCap or math.huge)<2)) and true or false
+      -- Racing means green: the session has cleared warm-up/formation and the
+      -- launch drive, to a margin of countdown overrun. A parked car in the
+      -- garage, on the grid or in the roll is not stuck.
+      local pace=M.gt3SessionPace
+      local racing=(not pace or pace.mode=='race') and not M.gt3LaunchDrive
+        and (M.gt3StartSettleClock or 0)>-5
+      local pos,speed=obj:getPosition(),obj:getVelocity():length()
+      if M.gt3Weekend and M.gt3Weekend.flag=='red' then trafficHold=true;racing=false end
+      local recovering=M._gt3Health.unstick and M._gt3Health.unstick.phase>=5
+      local escape
+      if racing and (speed<2 or recovering) and not M.gt3PitApproach then
+        escape=M._gt3Health.escapePath(M._gt3Surface,pos,obj:getDirectionVector(),mapmgr.getObjects(),objectId,recovering)
+      end
+      M.gt3RetirementReason=M._gt3Health.update(healthDt,pos,speed,
+        (M.gt3SoloPlanState and M.gt3SoloPlanState.target) or
+          (currentRoute and currentRoute.plan and currentRoute.plan.targetSpeed) or 0,
+        lastCommand.throttle,powertrain.getDevicesByCategory('engine'),
+        {wheels=wheels.wheels,brokenBreakGroups=beamstate.brokenBreakGroups,impactDamage=beamstate.damage},
+        obj:getDirectionVectorUp().z,trafficHold,gt3RearClear(),gt3FrontClear(),racing,escape)
+      local damageState=M._gt3Health.damageState
+      if damageState~=M.gt3DamageState then
+        if damageState then
+          log('W','GT3-Damage',string.format('car %d %s at %.0f km/h; pace limit %.0f km/h',
+            objectId,damageState,obj:getVelocity():length()*3.6,(M._gt3Health.paceLimit or 0)*3.6))
+        end
+        M.gt3DamageState=damageState
+      end
+      -- Incident recorder: keep the last 10 s of driver state and log it as
+      -- GT3-Incident lines on new damage, a grip drop, or retirement.
+      local plan=M.gt3SoloPlanState
+      local battle=plan and plan.battle
+      local inc=M.gt3Incident
+      if not inc then inc={};M.gt3Incident=inc end
+      local lines=M._gt3Incident.update(inc,healthDt,{id=objectId,
+        kmh=obj:getVelocity():length()*3.6,target=plan and plan.target or 0,
+        throttle=lastCommand.throttle,brake=lastCommand.brake,steering=lastCommand.steering,
+        offset=battle and battle.offsetM or 0,mode=battle and battle.mode,reason=plan and plan.reason,
+        grip=obj:getStaticFrictionCoef(),up=obj:getDirectionVectorUp().z,
+        yaw=obj:getYawAngularVelocity(),damage=beamstate.damage,
+        damageState=damageState,retired=M.gt3RetirementReason})
+      if lines then
+        log('W','GT3-Incident',lines[1])
+        local pos=obj:getPosition()
+        local track=M._gt3Surface.project and M._gt3Surface.project(pos)
+        log('W','GT3-Incident',string.format('car %d track x=%.1f y=%.1f z=%.1f%s',objectId,pos.x,pos.y,pos.z,
+          track and string.format(' station=%.0f m road=%.1f m',track.s or 0,track.distanceM or 0) or ''))
+        for i=2,#lines do log('W','GT3-Incident',lines[i]) end
+      end
+    end
+    if M.gt3RetirementReason then
+      if not M.gt3RetirementReported then
+        M._gt3SoloBattle.reset()
+        if M._gt3SoloPlanner.plan then M._gt3SoloPlanner.reset() end
+        obj:queueGameEngineLua(string.format('if extensions.gt3RaceControl then extensions.gt3RaceControl.reportRetirement(%d,%q) end',
+          objectId,M.gt3RetirementReason))
+        M.gt3RetirementReported=true
+      end
+      M.gt3SoloPlanState={active=false,owner='retirement_hold',reason=M.gt3RetirementReason}
+      -- In Arcade, service brake at low speed selects reverse instead of
+      -- holding all four brakes. A retired car has no further shift task.
+      local main=controller.mainController
+      local gearboxMode=main and (main.gearboxBehavior or electrics.values.gearboxMode)
+      if gearboxMode=='arcade' and main.setGearboxMode then main.setGearboxMode('realistic') end
+      driveCar(0,0,1,1)
+      return true
+    end
+  else
+    M.gt3HealthElapsed = 0
+  end
+  return false
+end
+
+-- The pit director grants this path only to committed pit visitors.
+-- Use actual vehicle pose each tick, including during the box approach.
+function M._drivePit()
+  local request=M.gt3PitDrive
+  if not request then return false end
+  local lane=require('gt3/pitLane')
+  local pos,dir,vel=obj:getPosition(),obj:getDirectionVector(),obj:getVelocity()
+  if request.along then
+    pos=pos+dir*request.along+vec3(-dir.y,dir.x,0)*request.across
+  end
+  local s=lane.project(pos,dir)
+  if not s then return false end
+  ego.speed,ego.vel=vel:length(),vel
+  ego.dirVec=dir
+  ego.rightVec=dir:cross(obj:getDirectionVectorUp())
+  local turn,gas,pedal,goal=lane.drive(pos,dir,s,ego.speed,request.box,request.stop,request.gap)
+  if request.hold or (goal<.15 and ego.speed<.35) then driveCar(0,0,0,1)
+  else driveCar(turn,gas,pedal,0) end
+  return true
+end
+
+local stepGt3Drive
 local function updateGFX(dtGFX)
   dt = dtGFX
+  if M.gt3StartSettleUntil and M.gt3StartSettleUntil>0 then
+    M.gt3StartSettleClock=(M.gt3StartSettleClock or 0)+max(0,dt)
+  end
   M._applyGt3SessionSettings()
   local pace=M.gt3SessionPace
   if pace and pace.mode=='warmup' then
@@ -6043,33 +6503,25 @@ local function updateGFX(dtGFX)
     return
   end
 
-  -- Run before map/route/ignition early returns, including route-done holds.
-  if parameters.gt3RaceEnabled then
-    M.gt3RetirementReason=M._gt3Health.update(dt,obj:getPosition(),obj:getVelocity():length(),
-      (M.gt3SoloPlanState and M.gt3SoloPlanState.target) or
-        (currentRoute and currentRoute.plan and currentRoute.plan.targetSpeed) or 0,
-      lastCommand.throttle,powertrain.getDevicesByCategory('engine'),
-      {wheels=wheels.wheels,brokenBreakGroups=beamstate.brokenBreakGroups,impactDamage=beamstate.damage},
-      obj:getDirectionVectorUp().z)
-    if M.gt3RetirementReason then
-      if not M.gt3RetirementReported then
-        M._gt3SoloBattle.reset()
-        if M._gt3SoloPlanner.plan then M._gt3SoloPlanner.reset() end
-        obj:queueGameEngineLua(string.format('if extensions.gt3RaceControl then extensions.gt3RaceControl.reportRetirement(%d,%q) end',
-          objectId,M.gt3RetirementReason))
-        M.gt3RetirementReported=true
-      end
-      M.gt3SoloPlanState={active=false,owner='retirement_hold',reason=M.gt3RetirementReason}
-      -- In Arcade, service brake at low speed selects reverse instead of
-      -- holding all four brakes. A retired car has no further shift task.
-      local main=controller.mainController
-      local gearboxMode=main and (main.gearboxBehavior or electrics.values.gearboxMode)
-      if gearboxMode=='arcade' and main.setGearboxMode then main.setGearboxMode('realistic') end
-      driveCar(0,0,1,1)
-      return
-    end
+  if M.gt3PitDrive and M._drivePit() then return end
+  -- Keep following the curved line under braking until the final hold.
+  if M.gt3Weekend and M.gt3Weekend.flag=='red' and obj:getVelocity():length()<3 then
+    driveCar(0,0,0,1)
+    M.gt3PlannerCache=nil
+    return
   end
+  if stepGt3Health() then return end
 
+  stepGt3Drive()
+end
+
+-- Read once per drive step. Kept on M so stepGt3Drive stays under
+-- LuaJIT's 60-upvalue limit; module locals would make the AI module fail to load.
+M._gt3PaceEnvelope = gt3PaceEnvelope
+M._throttleBrakeController = throttleBrakeController
+M._startStopDataLog = startStopDataLog
+
+stepGt3Drive = function()
   if mapData ~= mapmgr.mapData then
     currentRoute = nil
   end
@@ -6659,7 +7111,7 @@ local function updateGFX(dtGFX)
         driveCar(0, 0, 0, 1)
         aistatus('route done', 'route')
         if dataLogger.logData ~= nop then
-          startStopDataLog()
+          M._startStopDataLog()
         end
         guihooks.message("Route done", 5, "AI debug")
         obj:queueGameEngineLua('onAiRouteDone('..objectId..')')
@@ -6730,7 +7182,7 @@ local function updateGFX(dtGFX)
       end
     end
     -- Throttle and Brake control
-    local safetySpeed,safetyNode,safetyActive=gt3PaceEnvelope.limit(ego.pos,ego.speed,obj:getStaticFrictionCoef(),parameters.gt3RaceEnabled,M.speedMode)
+    local safetySpeed,safetyNode,safetyActive=M._gt3PaceEnvelope.limit(ego.pos,ego.speed,obj:getStaticFrictionCoef(),parameters.gt3RaceEnabled,M.speedMode)
     M.gt3SafetyTargetSpeed=safetySpeed
     M.gt3SafetyTargetNode=safetyNode
     -- Checkpoints locate the car; their polygon curvature is not the racing line.
@@ -6755,12 +7207,15 @@ local function updateGFX(dtGFX)
     M.gt3Following=nil
     if parameters.gt3RaceEnabled then
       local following=M._gt3FollowingLimit()
-      if following and following.brakeFraction>0 then
+      if following then
+        -- The speed target always applies: a matched-speed car inside the
+        -- minimum following gap asks for a lift, not a brake. Direct braking
+        -- stays reserved for a closing threat.
         plan.targetSpeed=min(plan.targetSpeed,following.speedMps)
-        M.gt3Following=following
+        M.gt3Following=following.brakeFraction>0 and following or nil
       end
     end
-    local throttle, brake = throttleBrakeController(plan)
+    local throttle, brake = M._throttleBrakeController(plan)
     if parameters.gt3RaceEnabled then
       local inBattle = parameters.gt3RacecraftAttack==true or parameters.gt3RacecraftDefend==true
       plan.gt3RaceClearAir=parameters.gt3ClearAirPaceEnabled==true and (parameters.gt3ExitPace~=false) and (inBattle or M._gt3ClearAir())
@@ -6773,6 +7228,22 @@ local function updateGFX(dtGFX)
       throttle,brake,M.gt3PedalDecision=M._gt3Coast.decide(plan,ego,dt,lastCommand,electrics.values.gearIndex,M.speedMode,throttle,brake,(M.gt3ObstacleReading and M.gt3ObstacleReading.targetSpeed) or (M.gt3Following and M.gt3Following.speedMps))
       if M.gt3Following then
         throttle,brake=0,max(brake,M.gt3Following.brakeFraction)
+      end
+      local settleScale=((M.gt3StartSettleClock or 0)<(M.gt3StartSettleUntil or 0)) and .94 or 1
+      if settleScale<1 then
+        plan.targetSpeed=plan.targetSpeed*settleScale
+        if ego.speed>plan.targetSpeed then
+          throttle=0
+          brake=max(brake,clamp((ego.speed-plan.targetSpeed)/8,.12,.65))
+        end
+      end
+      local damageCap=M._gt3Health.paceLimit
+      if damageCap then
+        plan.targetSpeed=min(plan.targetSpeed,damageCap)
+        if ego.speed>damageCap+.5 then
+          throttle=0
+          brake=max(brake,clamp((ego.speed-damageCap)/8,.12,.65))
+        end
       end
     end
     if M._gt3Diagnostics then
@@ -7267,11 +7738,16 @@ M.getParameters = getParameters
 M.getGt3Diagnostics = function() return M._gt3Diagnostics end
 M.requestGt3RecoveryRetirement = function()
   if not parameters.gt3RaceEnabled or obj:getVelocity():length()>=2 then return end
+  if M._gt3Health.unstick then return end
+  -- Keep the car in the race while its pedal cycles are still running or the
+  -- stuck timeout has not elapsed. Only the health module ends its race.
+  if not M._gt3Health.recoveryReadyToRetire() then return end
   local state=M.gt3SoloPlanState
   local battle=state and state.battle
   if battle and (battle.stopHold or battle.collisionVehicleId
     or (battle.followingVehicleId and (battle.speedCap or math.huge)<2)) then return end
   M._gt3Health.retire('recovery_no_progress')
+  M.gt3RetirementReason=M._gt3Health.retired
 end
 -- Small, read-only UI snapshot. Avoid copying the full planner/tyre trace at
 -- broadcast cadence, and show applied controls rather than requested pedals.
@@ -7289,14 +7765,15 @@ M.getPilotTelemetry = function()
       entrySpeed=(M.gt3SoloPlanState and M.gt3SoloPlanState.target) or (plan and plan.targetSpeed),
       brakeEnvelope=(M.gt3SoloPlanState and M.gt3SoloPlanState.targetCeiling) or (plan and plan.targetSpeed),
       lateralG=sensors and sensors.gx and sensors.gx/9.80665,slipAngle=slip,
-      racecraft=tactical.mode,recovery=M.gt3Stability and M.gt3Stability.active and 'SLIDE RECOVERY' or nil}}
+      racecraft=tactical.mode,recovery=M.gt3Stability and M.gt3Stability.active and 'SLIDE RECOVERY' or nil},
+    damage=M._gt3Health.damageState,damagePaceLimitMps=M._gt3Health.paceLimit}
 end
 -- Read-only telemetry snapshot; planner channels update at vehicle GFX cadence.
 M.getFullTelemetryState = function()
   local plan=currentRoute and currentRoute.plan
   local n=plan and plan[math.max(1,plan.egoSeg or 1)] or {}
   local result={safetyEnvelopeActive=M.gt3SafetyActive,safetyTargetSpeed=M.gt3SafetyTargetSpeed,safetyTargetNode=M.gt3SafetyTargetNode,
-    retirementReason=M.gt3RetirementReason,recoveryNoProgressSim=M._gt3Health.trappedTime,
+    retirementReason=M.gt3RetirementReason,damageState=M._gt3Health.damageState,damagePaceLimitMps=M._gt3Health.paceLimit,startSettle=(M.gt3StartSettleClock or 0)<(M.gt3StartSettleUntil or 0),recoveryNoProgressSim=M._gt3Health.trappedTime,recoveryPhase=M._gt3Health.unstick and M._gt3Health.unstick.phaseName or nil,recoveryAttempted=M._gt3Health.unstickAttempted==true,
     lateralStyleOffsetSuppressed=parameters.gt3RaceEnabled,safetyEnvelopeMode='shadow',safetyEnvelopeWouldActivate=M.gt3SafetyWouldActivate,nativeTargetSpeedBeforeHelpers=M.gt3NativeTargetSpeed,
     routeSpeed=M.routeSpeed,routeSpeedKph=M.routeSpeed and M.routeSpeed*3.6,
     speedControlActive=M.speedMode=='set' or M.speedMode=='limit' or M.speedMode=='legal',

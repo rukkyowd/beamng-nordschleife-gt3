@@ -1,6 +1,9 @@
 local M={}
 M.MAX_OFFSET=3.0
 M.RACE_OFFSET=3.7
+-- Surveyed test envelope. Only used for an otherwise unreachable side.
+M.WIDE_OFFSET=4.25
+local WIDE_ROAD_MARGIN=.55
 local MAX_RECOVERY_OFFSET=3.85
 M.MIN_ROAD_MARGIN=.30
 M.CORNER_ROAD_MARGIN=.20
@@ -62,6 +65,15 @@ function M.setAnchors(path,anchors)
   return path
 end
 
+-- surface.sampleAtStation returns a shared, cached row. This module builds
+-- the lane line by editing the row, so it copies the row before the first
+-- write; a call that returns early leaves the cached row untouched.
+local function privateRow(row)
+  local copy={}
+  for key,value in pairs(row) do copy[key]=value end
+  return copy
+end
+
 local function point(surface,path,station)
   local row=surface.sampleAtStation(station)
   if not row then return nil end
@@ -75,7 +87,9 @@ function M.sample(surface,path,station)
   if not position then return nil end
   local distance=M.advance(path,station)
   if path.paceLine and (distance < -2.5 or distance > path.transition+2.5) then return row,0 end
+  local owned
   if path.paceLine then
+    row=privateRow(row);owned=true
     local baseline=dot(row.left,sub(row.preferred,row.center))
     row.paceBaseClearance=min(row.high-baseline,baseline-row.low)
   end
@@ -85,6 +99,7 @@ function M.sample(surface,path,station)
     -- spline across survey knots can invent lateral load on a straight.
     local scale=1-row.kL*offset
     if scale<=.2 then return nil end
+    if not owned then row=privateRow(row);owned=true end
     if path.paceLine then row.pathDistanceScale=scale end
     row.kL,row.kN=row.kL/scale,row.kN/scale
     row.preferred=position
@@ -98,6 +113,7 @@ function M.sample(surface,path,station)
   local lengthSq=dot(tangent,tangent)
   if lengthSq<1e-6 then return nil end
   local length=sqrt(lengthSq)
+  if not owned then row=privateRow(row);owned=true end
   if path.paceLine then
     local base=sub(afterRow.preferred,beforeRow.preferred)
     row.pathDistanceScale=length/max(.1,sqrt(dot(base,base)))
@@ -231,12 +247,12 @@ local function lateralSpeedLimit(surface,forceRow,speed,laneChangeLoad)
   return low
 end
 
-local function trafficClearance(traffic,travel,offset,earlier,later,width,halfLength)
+local function trafficClearance(traffic,travel,offset,earlier,later,width,halfLength,returnGap)
   local minimum=math.huge
   for _,other in ipairs(traffic) do
     local first=other.forward+other.speed*earlier
     local last=other.forward+other.speed*later
-    local buffer=halfLength+other.halfLength+1.5+min(4,later*.65)
+    local buffer=halfLength+other.halfLength+(returnGap or (1.5+min(4,later*.65)))
     if travel>min(first,last)-buffer and travel<max(first,last)+buffer then
       local firstOffset=other.offset+other.lateralSpeed*min(earlier,.7)-offset
       local lastOffset=other.offset+other.lateralSpeed*min(later,.7)-offset
@@ -279,6 +295,25 @@ function M.straightJunctionBounds(surface,station)
   return low+base,high+base
 end
 
+-- Extra offset is discretionary. Require room through the estimated
+-- point of clearing the rival, plus the first part of a checked return.
+-- This road-only screen supplements the live traffic and grip forecasts.
+function M.roomToClear(surface,station,ego,rival,target)
+  local closing=ego.speed-rival.speed
+  if closing<=0 then return false end
+  local gain=rival.forward+ego.length*.5+rival.halfLength+7+min(3,max(1,ego.speed*.05))
+  local distance=ego.speed*(gain/closing+1.2)
+  if distance>410 then return false end
+  local n=math.ceil(distance/5)
+  for i=0,n do
+    local row=surface.sampleAtStation(station+distance*i/n)
+    if not row or row.junction or not row.roadHigh or not row.roadLow then return false end
+    local side=dot(row.left,sub(row.preferred,row.center))+target*dot(row.left,row.lateral)
+    if min(row.roadHigh-side,side-row.roadLow)-ego.width*.5<WIDE_ROAD_MARGIN then return false end
+  end
+  return true
+end
+
 function M.check(surface,path,ego,traffic,braking,progress,horizon,allowSlow,condition,departure,aeroScale)
   M.surfaceReason=nil
   if not path then M.surfaceReason='no_path';return nil,'surface' end
@@ -295,7 +330,13 @@ function M.check(surface,path,ego,traffic,braking,progress,horizon,allowSlow,con
     -- reserve on top of the settled margin is what failed every dive.
     roadReserve=min(roadReserve,M.CORNER_ROAD_MARGIN)
   end
-  local segments=math.ceil(length/3)
+  local wider=path.wideLane
+  if wider then
+    if not surface.frontBodyFrame or not surface.profile.steeringCalibration
+      or not surface.profile.steeringCalibration.frontReferenceToRearAxleM then return nil,'surface' end
+    roadReserve=WIDE_ROAD_MARGIN
+  end
+  local segments=math.ceil(length/(wider and 2 or 3))
   local previousCurvature
   local steering=surface.profile.steeringCalibration
   local modeledGrip=not path.kind and condition and surface.forceBudget
@@ -309,6 +350,7 @@ function M.check(surface,path,ego,traffic,braking,progress,horizon,allowSlow,con
     if not row.roadLow then M.surfaceReason='no_roadLow';return nil,'surface' end
     local roadLow,roadHigh=row.roadLow,row.roadHigh
     if row.junction then
+      if wider then return nil,'road_clearance' end
       -- Use only width shared by the verified straight on both sides.
       -- Recovery and corner-specific paths need verified geometry throughout.
       local settled=path.settledJunction and progress>=path.transition and abs(path.target)>=.5
@@ -327,6 +369,13 @@ function M.check(surface,path,ego,traffic,braking,progress,horizon,allowSlow,con
     local rear=front-dot(row.left,direction)*ego.length
     local projectedWidth=right and width*abs(dot(row.left,right)) or width
     local edge=min(roadHigh-max(front,rear),min(front,rear)-roadLow)-projectedWidth
+    if wider then
+      -- Compare the rear corners with the road at the rear axle end.
+      -- Checking the front cross-section twice misses a narrowing verge.
+      local rearMargin=M.paceBodyMargin(surface,row,row.preferred,direction,right,ego.width,ego.length,false)
+      if not rearMargin then return nil,'road_clearance' end
+      edge=min(edge,rearMargin)
+    end
     if edge<roadReserve then return nil,'road_clearance' end
     if abs(offset)>maxOffset+.001 then return nil,'unreachable_offset' end
     local speed=max(5,ego.speed)
@@ -366,7 +415,7 @@ function M.check(surface,path,ego,traffic,braking,progress,horizon,allowSlow,con
         supported=path.joint and not row.junction and edge>=.45 and abs(row.kN)<.0015}
     else
       local elapsed=travel/speed
-      local clearance,obstacle=trafficClearance(traffic,travel,offset,M.earliestArrival(travel,speed,departure),elapsed,width,halfLength)
+      local clearance,obstacle=trafficClearance(traffic,travel,offset,M.earliestArrival(travel,speed,departure),elapsed,width,halfLength,path.returnGap)
       if not clearance then return nil,'traffic_clearance',nil,obstacle end
       minimumClearance=min(minimumClearance,clearance)
     end
@@ -397,7 +446,7 @@ function M.check(surface,path,ego,traffic,braking,progress,horizon,allowSlow,con
     for i,sample in ipairs(samples) do
       local earlier=M.earliestArrival(sample.travel,max(5,ego.speed),departure)
       if i>1 then elapsed=elapsed+2*step/max(2,sample.speed+samples[i-1].speed) end
-      local clearance,obstacle=trafficClearance(traffic,sample.travel,sample.offset,earlier,elapsed,width,halfLength)
+      local clearance,obstacle=trafficClearance(traffic,sample.travel,sample.offset,earlier,elapsed,width,halfLength,path.returnGap)
       if not clearance then return nil,'traffic_clearance',nil,obstacle end
       minimumClearance=min(minimumClearance,clearance)
     end

@@ -9,6 +9,11 @@
 -- The slats use their own shape (art/shapes/gt3/bay_slat.dae) so the module
 -- can find them by shape; a prefab does not save object names.
 --
+-- setAll keeps each slat's rest x and y and moves z only, so the rest poses
+-- must not be coplanar. deco_bay_v2.prefab steps every slat 5 mm
+-- further back along the door's normal than the slat below it, which makes the
+-- open stack a shallow wedge and stops the slats z-fighting. Keep that step.
+--
 -- Invariant: the doorway plane must be at or behind launchSteerAt minus the
 -- car's rear overhang (6.5 - 2.355 = 4.145 m). The map doorway is 2.85 m
 -- ahead, the rear face crosses at 5.20 m, 1.30 m before the turn. Keep this
@@ -87,7 +92,18 @@ local function setAll(k)
     local rest = rests[index]
     local target = rest.z + (topZ - rest.z) * k
     local ok, refused = pcall(obj.setPosition, obj, vec3(rest.x, rest.y, target))
-    if not ok or refused == false then moved = false end
+    if not ok or refused == false then
+      -- TSStatic instances authored as non-dynamic reject setPosition. The
+      -- prefab marks the shutter slats dynamic; keep a transform fallback for
+      -- builds that expose setTransform but not the convenience setter.
+      local transformed = false
+      if obj.setTransform then
+        transformed = pcall(function()
+          obj:setTransform(vec3(rest.x, rest.y, target), obj:getRotation())
+        end)
+      end
+      if not transformed then moved = false end
+    end
   end
   return moved
 end

@@ -1,7 +1,7 @@
 {
   "variables": {
-    "startTitle": "Civetta Scintilla GT3 Circuit Race",
-    "startText": "1 lap, 5 GT3 opponents. Pass them all and win the race!",
+    "startTitle": "Legacy Scintilla GT3 Race",
+    "startText": "Fixed one-lap event with the preset GT3 field and a rolling start. Use Scintilla GT3 Races for configurable laps, opponents, skill, and racecraft.",
     "finishText": "Finish!",
     "completeText": "You won the race!",
     "passText": "Race Complete!",

@@ -57,7 +57,16 @@ angular.module('beamng.apps').directive('gt3Pilot', ['$interval', '$timeout', fu
       });
 
       /* panel actions */
-      scope.togglePilot = function () { hud.pilotOpen = !hud.pilotOpen; };
+      var pilotTelemetryClient = 'GT3Pilot:' + ((element[0] && element[0].id) || Math.random().toString(36).slice(2));
+      function requestPilotTelemetry(enabled) {
+        if (!bngApi || !bngApi.engineLua) return;
+        bngApi.engineLua('if extensions.gt3RaceControl and extensions.gt3RaceControl.setPilotTelemetryClient then extensions.gt3RaceControl.setPilotTelemetryClient(' +
+          JSON.stringify(pilotTelemetryClient) + ',' + (enabled ? 'true' : 'false') + ') end');
+      }
+      scope.togglePilot = function () {
+        hud.pilotOpen = !hud.pilotOpen;
+        requestPilotTelemetry(hud.pilotOpen);
+      };
       scope.selectPilot = function (id) {
         hud.autoFollow = false; hud.selected = id;
         hud.pilot = hud.vehicles.filter(function (v) { return v.id === id; })[0] || null;
@@ -94,16 +103,10 @@ angular.module('beamng.apps').directive('gt3Pilot', ['$interval', '$timeout', fu
 
       /* watchdog + lifecycle */
       var lastMessage = 0;
-      function wake() {
-        bngApi.engineLua("if not extensions.gt3RaceControl then extensions.load('gt3RaceControl') end; " +
-          "if extensions.gt3RaceControl and extensions.gt3RaceControl.publish then extensions.gt3RaceControl.publish() end");
-      }
-      wake();
       var timer = $interval(function () {
         if (hud.feed && Date.now() - lastMessage > STALE_MS) {
           hud.feed = false; hud.pilot = null;
         }
-        if (!hud.feed) wake();
         updateFrame();
       }, 1000);
       var onResize = function () { scope.$evalAsync(updateFrame); };
@@ -111,6 +114,7 @@ angular.module('beamng.apps').directive('gt3Pilot', ['$interval', '$timeout', fu
       $timeout(updateFrame, 0);
 
       scope.$on('$destroy', function () {
+        requestPilotTelemetry(false);
         $interval.cancel(timer);
         window.removeEventListener('resize', onResize);
       });

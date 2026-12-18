@@ -2,6 +2,13 @@
 -- This extension never enrolls ambient vehicles or starts an external AI driver.
 local M = {}
 local targetMission = 'gheo_nordschleife_2026/aiRace/001-Scintilla'
+local feedPreferencePath = 'settings/gt3-race-control.json'
+local function readFeedEnabledPreference()
+  if not jsonReadFile then return true end
+  local ok, saved = pcall(jsonReadFile, feedPreferencePath)
+  return not (ok and type(saved) == 'table' and saved.enabled == false)
+end
+local feedEnabled = readFeedEnabledPreference()
 
 local function refreshMission()
   if not gameplay_missions_missionManager or not gameplay_missions_missions then
@@ -67,16 +74,28 @@ M.setEnabled = function(enabled) if enabled then refreshMission() end end
 -- this bridge translates it into the v3 payload the split UI apps consume:
 -- session / standings / flags / playerId / player.draft / events / vehicles.
 
-local NODE_COUNT = 1039   -- pathnodes in race.race.json
+local NODE_COUNT = 1268   -- pathnodes in race.race.json
 local PUBLISH_HZ = 5
 local publishAccum = 0
--- Idle feed: re-broadcast at 10 Hz only while the field, the flags or the
--- session actually change; a parked grid costs 2 Hz instead.
+-- Moving races publish at 5 Hz. Parked and staged fields are sampled at 2 Hz,
+-- with broadcasts skipped while the values remain unchanged. If the user has
+-- paused the feed, an idle garage only needs a 1 Hz mission probe; active races
+-- keep the 5 Hz local-yellow safety monitor even with UI broadcasts disabled.
 local IDLE_HZ = 2
+local DISABLED_IDLE_HZ = 1
 local lastFeedSig, lastFeedAt, broadcastCount = nil, 0, 0
+-- Explicit publisher requests (for example, from the developer console) share
+-- the scheduled poll gate, so they cannot duplicate an onUpdate snapshot.
+local lastRequestedPublishAt = -math.huge
+local noMissionProbeUntil = 0
+local lastMissionScript = nil
+local lastStatePollAt = -math.huge
+local feedPaused = false
+local layoutCheckAt = -math.huge
 local pilotClock,pilotGeneration,pilotRequestSerial=0,0,0
 local pilotScript,pilotRaceTime=nil,nil
 local pilotCache,pilotRequests={},{}
+local pilotTelemetryClients={}
 
 function M.receivePilotTelemetry(generation,requestId,id,snapshot)
   if generation~=pilotGeneration or not pilotRequests[id] or pilotRequests[id].id~=requestId or type(snapshot)~='table' then return end
@@ -117,6 +136,7 @@ local function focusedPilotIds(state)
 end
 
 local function updatePilotTelemetry(script,state)
+  if next(pilotTelemetryClients)==nil then return end
   local raceTime=state.raceTime or 0
   if pilotScript~=script or (pilotRaceTime and raceTime<pilotRaceTime) then
     pilotGeneration=pilotGeneration+1;pilotCache={};pilotRequests={};pilotScript=script
@@ -139,8 +159,26 @@ local function updatePilotTelemetry(script,state)
   end
 end
 
+-- Detailed plan and actuator snapshots are only needed while a pilot panel is
+-- open. Track each UI client independently so closing one panel cannot silence
+-- another panel that is still displaying the diagnostics.
+function M.setPilotTelemetryClient(client,enabled)
+  if type(client)~='string' or #client<1 or #client>96 then return false end
+  local wasEnabled=pilotTelemetryClients[client]==true
+  if enabled==true then
+    pilotTelemetryClients[client]=true
+  else
+    pilotTelemetryClients[client]=nil
+  end
+  if wasEnabled and next(pilotTelemetryClients)==nil then
+    pilotGeneration=pilotGeneration+1
+    pilotCache,pilotRequests={},{}
+  end
+  return true
+end
+
 local function trackLabel()
-  return 'NORDSCHLEIFE'
+  return 'NORDSCHLEIFE 24H'
 end
 
 local function up(s) return string.upper(tostring(s or '')) end
@@ -215,16 +253,30 @@ function M.getLocalYellowPosition()
   return yellow.active and yellow.lapFrac or nil
 end
 
-function M.reportRetirement(id, reason)
+local function callMissionScript(method,...)
   local missionId=gameplay_missions_missionManager.getForegroundMissionId()
   if missionId~=targetMission then return end
   local mission=missionId and gameplay_missions_missions.getMissionById(missionId)
   local script=mission and mission.script
-  if script and script.retireAi then script:retireAi(id, reason) end
+  if script and script[method] then script[method](script,...) end
+end
+
+function M.reportRetirement(id, reason)
+  callMissionScript('retireAi',id,reason)
+end
+
+-- A pinned vehicle runs its own reverse/forward pedal cycles in nativeRaceHealth.
+-- It reports that it is recovering so the mission stuck watchdog stays out of
+-- the way while the cycles are running.
+function M.reportRecovery(id,phase)
+  callMissionScript('noteRecovery',id,phase)
 end
 
 local function pushEvent(list, key, text, kind, lap)
   if seenEvents[key] then return end
+  if key == 'green' and bridgePrev.sessionFormat == 'qualifying' then
+    text = 'QUALIFYING GREEN - SOLO TIMED LAP'
+  end
   seenEvents[key] = true
   eventSeq = eventSeq + 1
   list[#list + 1] = { t = eventSeq, type = kind or 'race', text = text, key = key, lap = lap }
@@ -254,6 +306,9 @@ end
 local function endYellow(events, text, playerLap)
   local y = bridgePrev.yellow
   local episode = y.episode
+  callMissionScript('noteHazard',y.trigger,'green',next(y.watch) and 'time_limit' or 'track_clear')
+  log('I','GT3-Flag',string.format('car=%s t=%.2f value=green reason=%s',
+    tostring(y.trigger),y.lastRaceTime or 0, next(y.watch) and 'time_limit' or 'track_clear'))
   y.active = false
   y.sector = nil
   y.lapFrac = nil
@@ -278,8 +333,9 @@ local function updateYellow(state, standings, stateName, speedById, playerLap, e
   if canFlag then
     for _, c in ipairs(standings) do
       local speed = speedById[c.id]
-      if not speed or speed > YELLOW_CLEAR_KPH then y.served[c.id]=nil end
-      if speed and not c.dnf and not c.finished and not y.served[c.id] and speed < YELLOW_STOP_KPH then
+      if not speed or c.inPit or speed > YELLOW_CLEAR_KPH then y.served[c.id]=nil end
+      if speed and not c.inPit and (not c.dnf or c.obstructing) and not c.finished
+        and not y.served[c.id] and speed < YELLOW_STOP_KPH then
         stopped[c.id] = true
       end
     end
@@ -294,7 +350,8 @@ local function updateYellow(state, standings, stateName, speedById, playerLap, e
         y.stoppedSince[id] = raceTime
         y.stoppedEp[id] = (y.stoppedEp[id] or 0) + 1
       end
-      if not triggered and raceTime - y.stoppedSince[id] >= YELLOW_STOP_HOLD_S then
+      if not triggered and (not y.active or not y.watch[id])
+          and raceTime - y.stoppedSince[id] >= YELLOW_STOP_HOLD_S then
         triggered = id
         car = row
       end
@@ -311,9 +368,13 @@ local function updateYellow(state, standings, stateName, speedById, playerLap, e
     y.startedAt = raceTime
     y.watch = {}
     y.watch[triggered] = true
+    y.trigger=triggered
+    callMissionScript('noteHazard',triggered,'yellow','track_stop')
+    log('I','GT3-Flag',string.format('car=%s t=%.2f value=yellow reason=track_stop',tostring(triggered),raceTime))
     y.sector = yellowSector(car and car.lapFrac)
     y.lapFrac = car and car.lapFrac
-    y.text = string.format('#%s %s STOPPED', tostring(car and car.no or '--'), (car and car.name) or 'CAR')
+    y.text = car and car.isPlayer and 'PLAYER CAR STOPPED'
+      or string.format('#%s %s STOPPED', tostring(car and car.no or '--'), (car and car.name) or 'CAR')
     if y.sector then y.text = y.text .. ' \194\183 SECTOR ' .. tostring(y.sector) end
     pushEvent(events, string.format('yellow:%s:%d', tostring(triggered), y.stoppedEp[triggered] or 0),
       'YELLOW FLAG \226\128\148 ' .. y.text, 'yellow', playerLap)
@@ -324,11 +385,24 @@ local function updateYellow(state, standings, stateName, speedById, playerLap, e
       -- Never call a local yellow once the race is over or back on the grid.
       resetYellow()
     else
-      -- A car that stopped after the yellow came out also holds it, but a car
-      -- that has taken the flag or left the race cannot: it may be parked at
-      -- walking pace in the pits for the rest of the session.
+      -- A new incident joins the watch list only after the same stop grace
+      -- period as the first one. A car that has taken the flag or left the race
+      -- cannot hold it: it may be parked at walking pace in the pits.
+      if triggered and not y.watch[triggered] then
+        y.watch[triggered] = true
+        callMissionScript('noteHazard',triggered,'yellow','additional_stop')
+        y.startedAt = raceTime
+        y.clearSince = nil
+        local incident = car and car.isPlayer and 'PLAYER CAR STOPPED'
+          or string.format('#%s %s STOPPED', tostring(car and car.no or '--'), (car and car.name) or 'CAR')
+        local episode = y.stoppedEp[triggered] or 0
+        pushEvent(events, string.format('yellow:%s:%d', tostring(triggered), episode),
+          'YELLOW FLAG - ' .. incident .. ' DURING LOCAL YELLOW', 'yellow', playerLap)
+      end
       local finished = {}
-      for _, c in ipairs(standings) do if c.finished or c.dnf then finished[c.id] = true end end
+      for _, c in ipairs(standings) do
+        if c.inPit or c.finished or (c.dnf and not c.obstructing) then finished[c.id]=true end
+      end
       local stillSlow = false
       for id in pairs(y.watch) do
         local speed = speedById[id]
@@ -356,6 +430,7 @@ local function updateYellow(state, standings, stateName, speedById, playerLap, e
 end
 
 local function buildEvents(state, standings, stateName, speedById)
+  bridgePrev.sessionFormat = state.sessionFormat
   local events = {}
   local active = state.raceActive and true or false
   local totalLaps = state.totalLaps or 3
@@ -423,6 +498,30 @@ local function buildEvents(state, standings, stateName, speedById)
   return events
 end
 
+-- When the shared UI feed is disabled, keep race-event and local-yellow state
+-- current without constructing the much larger v4 standings/pilot payload.
+-- This lets the local caution logic continue to protect the field while the
+-- player has paused the broadcast apps.
+local function updateEventsWithoutPayload(state)
+  local standings, speedById = {}, {}
+  for i, v in ipairs(state.vehicles or {}) do
+    local no, order = carIdentity(v.id)
+    local v2no = tonumber(v.carNumber)
+    if v2no ~= nil and tostring(v2no) == tostring(v.id) then v2no = nil end
+    local name = (v.driverName and v.driverName ~= ('Car ' .. tostring(v.id))) and v.driverName
+      or ('GT3 ' .. string.format('%02d', order or 1))
+    standings[#standings + 1] = {
+      id=v.id, isPlayer=v.isPlayer == true, no=v2no or no, name=name,
+      pos=not v.dnf and (v.position or i) or nil, lap=v.lap, lapFrac=v.lapFrac,
+      bestLap=v.bestLap, dnf=v.dnf == true, finished=v.finished == true,
+      inPit=v.inPit, obstructing=v.obstructing,
+    }
+    speedById[v.id] = v.speed
+  end
+  local stateName = state.state or (state.raceActive and 'racing' or 'grid')
+  buildEvents(state, standings, stateName, speedById)
+end
+
 -- The fastest-lap trace is ~900 samples, so serializing it into every 5 Hz
 -- payload costs more than the whole rest of the row. Send it when the reference
 -- lap changes, plus a 5 s keepalive so a reloaded UI recovers it; GT3Timing
@@ -470,6 +569,7 @@ local function buildV4(state)
       pos = not v.dnf and (v.position or i) or nil,
       no = v2no or no,
       name = name,
+      driverStyle = v.driverStyle,
       gap = gap,
       interval = interval,
       lap = v.lap,
@@ -497,11 +597,16 @@ local function buildV4(state)
       referenceLapTime = v.isPlayer and v.referenceLapTime or nil,
       referenceLapNo = v.isPlayer and v.referenceLapNo or nil,
       aiControlled = v.aiControlled == true,
-      inPit = v.inPit or nil,
+      inPit = v.inPit or nil, obstructing = v.obstructing or nil,
+      raceClass=v.raceClass,classPos=v.classPos,weekFlag=v.weekFlag,damageLoss=v.damageLoss,
+      penaltySeconds=v.pitPenaltySec,
       -- `false or nil` was nil, so the blue-flag chip could never light; keep
       -- the field only when the mission actually reports a blue flag.
       blueFlag = v.blueFlag == true or nil,
       isPlayer = v.isPlayer and true or nil,
+      -- Per-car touches from the mission's always-on probe. The health panel
+      -- needs them on every broadcast, with race diagnostics off.
+      contacts = v.contacts and v.contacts > 0 and v.contacts or nil,
     }
   end
 
@@ -522,7 +627,6 @@ local function buildV4(state)
   local session = {
     track = trackLabel(),
     series = 'GT3',
-    name = 'RACE 01',
     lap = leaderLap,
     laps = totalLaps,
     sessionTime = state.raceTime or 0,
@@ -530,6 +634,8 @@ local function buildV4(state)
     finishTime = finishTime,
     finished = sessionFinished,
     green = stateName == 'racing',
+    format = state.sessionFormat == 'qualifying' and 'qualifying' or 'race',
+    name = state.sessionFormat == 'qualifying' and 'QUALIFYING' or 'RACE 01',
     rollingStart = state.rollingStart == true,
     phase = state.sessionPhase,
     aiMode = playerV ~= nil and playerV.aiControlled == true,
@@ -619,7 +725,11 @@ local function buildV4(state)
   if stateName == 'finished' then
     flags = { session = 'cheq' }
   elseif stateName == 'racing' then
-    if localYellow and localYellow.active then
+    if state.courseFlag=='red' then
+      flags={session='red',text='Stop safely and hold'}
+    elseif state.courseFlag=='fcy' then
+      flags={session='yellow',fullCourse=true,text='Full course yellow · 80 km/h'}
+    elseif localYellow and localYellow.active then
       flags = { session = 'yellow', ['local'] = true, sector = localYellow.sector, text = localYellow.text }
     else
       flags = { session = 'green' }
@@ -630,6 +740,7 @@ local function buildV4(state)
 
   return {
     version = 4,
+    contactCount = state.contactCount or 0,
     session = session,
     playerId = playerId,
     standings = standings,
@@ -710,16 +821,24 @@ local function enforceLayout()
 end
 
 -- Fetch the foreground GT3 mission's race state, re-arming the layout fight.
-local function missionState()
-  if not gameplay_missions_missionManager or not gameplay_missions_missions then return nil end
+local function missionState(force)
+  local now = os.clock()
+  if not force and now < noMissionProbeUntil then return nil end
+  if not gameplay_missions_missionManager or not gameplay_missions_missions then
+    noMissionProbeUntil = now + 1
+    return nil
+  end
   local id = gameplay_missions_missionManager.getForegroundMissionId()
   if not id or id:lower() ~= targetMission:lower() then
+    noMissionProbeUntil = now + 1
+    lastMissionScript = nil
     if layoutState.mission ~= nil then
       local compact = layoutState.compact
       layoutState = { mission = nil, attempts = 0, lastTry = 0, compact = compact }
     end
     return nil
   end
+  noMissionProbeUntil = 0
   -- Re-arm the layout fight when a (re)start of the mission is detected.
   if layoutState.mission ~= id then
     local compact = layoutState.compact
@@ -727,25 +846,29 @@ local function missionState()
   end
   -- Mission manager does not manage this mission; bail before publishing.
   local mission = gameplay_missions_missions.getMissionById(id)
-  if not mission or not mission.script or not mission.script.getRaceState then return nil end
+  if not mission or not mission.script or not mission.script.getRaceState then
+    lastMissionScript = nil
+    return nil
+  end
+  lastMissionScript = mission.script
   local ok, state = pcall(function() return mission.script:getRaceState() end)
   if not ok or not state then return nil end
   return state, mission
 end
 
 -- Cheap change detector for the idle feed: everything the panels draw is in
--- here. 0.5 m of travel is about 1/41600 of the 20.8 km lap.
+-- here. Quantize progress to half-metre steps on the 24h lap.
 local function stateSignature(state)
   local parts = {}
   local vehicles = state.vehicles or {}
   for i, v in ipairs(vehicles) do
     parts[i] = string.format('%d|%d|%d|%d|%.1f', v.id or 0, v.position or 0, v.lap or 0,
-      math.floor((v.lapFrac or 0) * 41600), v.gapToLeader or 0)
+      math.floor((v.lapFrac or 0) * 50738), v.gapToLeader or 0)
   end
   local yellow = bridgePrev.yellow
   parts[#parts + 1] = table.concat({
     tostring(state.state), tostring(state.raceActive), tostring(state.totalLaps),
-    tostring(state.sessionPhase), tostring(state.rollingStart), tostring(state.finished),
+    tostring(state.sessionPhase), tostring(state.sessionFormat), tostring(state.rollingStart), tostring(state.finished),
     tostring(state.focusedVehicleId), tostring(state.cars or #vehicles),
     (yellow and yellow.active) and ('y' .. tostring(yellow.sector)) or 'g',
   }, ':')
@@ -766,7 +889,9 @@ local function emitPayload(state)
 end
 
 local retirementLabels = {
-  severe_crash_damage='crash', rollover='rollover',
+  severe_crash_damage='crash damage', rollover='rollover',
+  aero_attachment_failure='aero damage', wheel_failure='wheel or tyre failure',
+  engine_failure='engine failure', recovery_no_progress='could not recover',
 }
 
 local function captureClassification(data, startOrder)
@@ -775,6 +900,8 @@ local function captureClassification(data, startOrder)
     local status = car.dq and 'DSQ' or car.dnf and 'DNF' or car.finished and 'Finished' or 'Unfinished'
     local row = {
       no=car.no, name=car.name, status=status, bestLap=car.bestLap,
+      raceClass=car.raceClass,classPos=car.classPos,penaltySeconds=car.penaltySeconds,
+      driverStyle=car.driverStyle,
       isPlayer=car.isPlayer or car.id==data.playerId,
       fastest=data.fastestLap and data.fastestLap.id==car.id or nil,
       startPos=startOrder and startOrder[car.id] or nil,
@@ -847,15 +974,23 @@ function M.captureRun(script)
 end
 
 function M.publish()
-  local state, mission = missionState()
+  if not feedEnabled then return nil end
+  local now = os.clock()
+  local requestInterval = feedPaused and 1 or
+    (lastMissionScript and lastMissionScript.raceActive == true and (1 / PUBLISH_HZ) or (1 / IDLE_HZ))
+  -- App wake requests share the update loop's poll gate. Without this second
+  -- check, opening a HUD beside a scheduled tick builds and broadcasts the
+  -- same full standings payload twice.
+  if now - lastRequestedPublishAt < requestInterval or now - lastStatePollAt < requestInterval then return nil end
+  lastRequestedPublishAt = now
+  local state, mission = missionState(true)
   if not state then return nil end
+  lastStatePollAt = os.clock()
   updatePilotTelemetry(mission.script, state)
   local payload = emitPayload(state)
   if payload then lastFeedSig, lastFeedAt = stateSignature(state), os.clock() end
   return payload
 end
-
-local feedPaused = false
 
 -- The events app pauses the feed while the game window is hidden.
 function M.setFeedPaused(paused)
@@ -863,11 +998,52 @@ function M.setFeedPaused(paused)
   return feedPaused
 end
 
--- Continuous feed: 5 Hz while something moves, 2 Hz while nothing does. The
--- apps' stale watchdog is 1.5 s, so the idle floor keeps every panel live.
+function M.publishFeedPreference()
+  if guihooks and guihooks.trigger then
+    guihooks.trigger('GT3RaceControlFeedPreference', {enabled = feedEnabled})
+  end
+  return feedEnabled
+end
+
+-- A garage switch can silence the shared race-control feed without touching
+-- the race controller, session flow, or the rolling-start procedure.
+function M.setFeedEnabled(enabled)
+  local nextEnabled = enabled == true
+  if feedEnabled == nextEnabled then return feedEnabled end
+  feedEnabled = nextEnabled
+  if jsonWriteFile then pcall(jsonWriteFile, feedPreferencePath, {enabled = feedEnabled}, true) end
+  if feedEnabled then
+    lastStatePollAt, lastRequestedPublishAt = -math.huge, -math.huge
+    lastFeedSig, lastFeedAt = nil, 0
+    noMissionProbeUntil = 0
+  else
+    -- Discard in-flight snapshots so a reply from before the pause cannot be
+    -- mistaken for current pilot data after the feed is re-enabled.
+    pilotGeneration = pilotGeneration + 1
+    pilotCache, pilotRequests = {}, {}
+  end
+  M.publishFeedPreference()
+  return feedEnabled
+end
+
+-- Build the full race state at the rate the UI actually needs: 5 Hz in a race,
+-- 2 Hz while staged, and 1 Hz while the UI is hidden. The apps' stale watchdog
+-- is 1.5 s, so even the hidden interval remains within its liveness window.
 local function publishFeed()
+  local now = os.clock()
+  local racing = lastMissionScript and lastMissionScript.raceActive == true
+  local interval = (feedPaused or (not feedEnabled and not racing)) and (1 / DISABLED_IDLE_HZ) or
+    (racing and (1 / PUBLISH_HZ) or (1 / IDLE_HZ))
+  if now - lastStatePollAt < interval then return nil end
+  lastStatePollAt = now
   local state, mission = missionState()
   if not state then return nil end
+  if not feedEnabled then
+    -- Keep local-yellow and event episode state current while skipping pilot
+    -- snapshots, full standings shaping, and every UI broadcast.
+    if state.raceActive then pcall(updateEventsWithoutPayload, state) else resetYellow() end
+    return nil
+  end
   local sig = stateSignature(state)
   local now = os.clock()
   local idleInterval = feedPaused and 1 or (1 / IDLE_HZ)
@@ -878,7 +1054,8 @@ local function publishFeed()
   return payload
 end
 
--- Continuous feed for the UI apps (~5 Hz) while a GT3 mission is foreground.
+-- The update hook runs at the active cadence; publishFeed cheaply skips state
+-- construction between polls and missionState backs off when no event is active.
 function M.onUpdate(dt)
   pilotClock=pilotClock+math.max(0,dt or 0)
   publishAccum = publishAccum + dt
@@ -886,15 +1063,16 @@ function M.onUpdate(dt)
   publishAccum = 0
   publishFeed()
 
-  -- Layout enforcement: ~1 Hz while our mission is foreground and the current
+  -- Layout enforcement: check ~1 Hz while our mission is foreground and the current
   -- layout isn't ours (the flowgraph may re-assert timeTrialMission for a few
   -- seconds after the loading screen); after 25 tries it degrades to a slow
   -- 5 s retry so a stubborn override still gets corrected.
-  if layoutState.mission then
+  local now = os.clock()
+  if layoutState.mission and now - layoutCheckAt >= 1 then
+    layoutCheckAt = now
     if layoutSettled(currentLayoutKey()) then
-      layoutState.attempts = 25 -- settled; stop fast checks until next mission start
+      layoutState.attempts = 25 -- settled; stop enforcement until next mission start
     else
-      local now = os.clock()
       local slow = layoutState.attempts >= 25
       if now - layoutState.lastTry >= (slow and 5 or 1) then
         layoutState.lastTry = now

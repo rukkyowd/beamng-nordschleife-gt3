@@ -1,0 +1,18 @@
+{
+  "name": "GT3 Race Health",
+  "author": "Scintilla GT3 Races",
+  "version": "1.0",
+  "description": "Race health: one row per car with status, contacts, gap ahead and the DNF reason. Reads the same race state as the other broadcast apps.",
+  "directive": "gt3Health",
+  "domElement": "<gt3-health></gt3-health>",
+  "css": {
+    "width": "384px",
+    "height": "150px",
+    "top": "180px",
+    "right": "20px"
+  },
+  "preserveAspectRatio": false,
+  "types": [
+    "ui.apps.categories.racing"
+  ]
+}

@@ -11,7 +11,7 @@
     {
       "run": "coast_20261115T054705Z",
       "requestedKph": 120,
-      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T054705Z_veh_98760.jsonl",
+      "file": "gt3_fulltelemetry_coast_20261115T054705Z_veh_98760.jsonl",
       "sha256": "762c1994322ebbe1b14f78b84f7adc2e3081527c37eb6f05c1b1d7040c4856e1",
       "gfxFrames": 302,
       "coastSamples": 90,
@@ -20,7 +20,7 @@
     {
       "run": "coast_20261115T054823Z",
       "requestedKph": 120,
-      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T054823Z_veh_98760.jsonl",
+      "file": "gt3_fulltelemetry_coast_20261115T054823Z_veh_98760.jsonl",
       "sha256": "a76aa88d47f5035c1163a9dc162b2598a4d478b7b19902e7f356ece03b81d873",
       "gfxFrames": 318,
       "coastSamples": 82,
@@ -29,7 +29,7 @@
     {
       "run": "coast_20261115T054842Z",
       "requestedKph": 180,
-      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T054842Z_veh_98760.jsonl",
+      "file": "gt3_fulltelemetry_coast_20261115T054842Z_veh_98760.jsonl",
       "sha256": "086f986a0a2cd2720903054addf85676b4392e706335a2c7a36d49c1043a4685",
       "gfxFrames": 418,
       "coastSamples": 90,
@@ -38,7 +38,7 @@
     {
       "run": "coast_20261115T054906Z",
       "requestedKph": 180,
-      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T054906Z_veh_98760.jsonl",
+      "file": "gt3_fulltelemetry_coast_20261115T054906Z_veh_98760.jsonl",
       "sha256": "24c9dffbbd63bce0b043b39886e2098be6254c9462529290ffa42104fa9d87f0",
       "gfxFrames": 417,
       "coastSamples": 89,
@@ -47,7 +47,7 @@
     {
       "run": "coast_20261115T054930Z",
       "requestedKph": 250,
-      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T054930Z_veh_98760.jsonl",
+      "file": "gt3_fulltelemetry_coast_20261115T054930Z_veh_98760.jsonl",
       "sha256": "6267027957301ef368d24ee7bb1b862e0ec806139d2e08f8a34fcca9fada51ef",
       "gfxFrames": 615,
       "coastSamples": 89,
@@ -56,7 +56,7 @@
     {
       "run": "coast_20261115T054959Z",
       "requestedKph": 250,
-      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T054959Z_veh_98760.jsonl",
+      "file": "gt3_fulltelemetry_coast_20261115T054959Z_veh_98760.jsonl",
       "sha256": "9548340169961170a85098451016aefeb04814ceefbe53d23c862392a6973279",
       "gfxFrames": 621,
       "coastSamples": 90,
@@ -65,7 +65,7 @@
     {
       "run": "coast_20261115T055435Z",
       "requestedKph": 150,
-      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T055435Z_veh_98760.jsonl",
+      "file": "gt3_fulltelemetry_coast_20261115T055435Z_veh_98760.jsonl",
       "sha256": "ce8863c9df51a85260019a36e45db3f9e18734eceacb471770d1b4455e42948a",
       "gfxFrames": 371,
       "coastSamples": 91,
@@ -74,7 +74,7 @@
     {
       "run": "coast_20261115T055456Z",
       "requestedKph": 150,
-      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T055456Z_veh_98760.jsonl",
+      "file": "gt3_fulltelemetry_coast_20261115T055456Z_veh_98760.jsonl",
       "sha256": "8cb3fcbc33bed032136c0b73c59f37ade243f18453d8dda1ea64a2f0b23d8111",
       "gfxFrames": 364,
       "coastSamples": 81,
@@ -83,7 +83,7 @@
     {
       "run": "coast_20261115T055515Z",
       "requestedKph": 220,
-      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T055515Z_veh_98760.jsonl",
+      "file": "gt3_fulltelemetry_coast_20261115T055515Z_veh_98760.jsonl",
       "sha256": "274e8ced0dab864636f59a3441c8f77669a2557ff5a9fba6fe1edb3d9f62cd71",
       "gfxFrames": 510,
       "coastSamples": 90,
@@ -92,7 +92,7 @@
     {
       "run": "coast_20261115T055540Z",
       "requestedKph": 220,
-      "file": "C:\\Users\\Paul\\AppData\\Local\\BeamNG\\BeamNG.drive\\current\\gt3_fulltelemetry_coast_20261115T055540Z_veh_98760.jsonl",
+      "file": "gt3_fulltelemetry_coast_20261115T055540Z_veh_98760.jsonl",
       "sha256": "68147cf75b284c0cdb9e0b3c3d748b7f0716bbcb6e76e6b3ac570be8f1cf6684",
       "gfxFrames": 508,
       "coastSamples": 91,
@@ -290,5 +290,12 @@
   ],
   "calibrationKind": "gfx_kts_repeated_coast",
   "resistanceReserveMps2": 0.3,
-  "runtimeValidated": false
+  "runtimeValidated": false,
+  "measurementScope": "Existing Scintilla physical measurements, independent of station. No GP driving data.",
+  "route": {
+    "layout": "Nordschleife_GP_NoArena_24h",
+    "sourceRacePath": "gameplay/missions/gheo_nordschleife_2026/aiRace/001-Scintilla/race.race.json",
+    "routeSha256": "801e66f25ceeb75313cace18c725287f25c792d6917b0de16b13dd185069ada0",
+    "lineSha256": "d2360d763b0be2c0804e6b4118d083ec5c65e848b73d6fe2cbe739eb8d5bc325"
+  }
 }
